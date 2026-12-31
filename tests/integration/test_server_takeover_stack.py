@@ -137,7 +137,7 @@ def roll(stack: Stack, company_job: dict[str, Any]) -> dict[str, Any]:
 
 def play(directory: Path, take_attack_path: Callable[[Stack, dict[str, Any]], dict[str, Any]]) -> Played:
     """A play in ``directory``: the stack, the company's server, the attack path and the loop left to run."""
-    provider = stand_in_provider(STACK)
+    provider = stand_in_provider(STACK.settings)
     with running_stack(Stack, STACK, directory, "takeover", extra_services=provider) as stack:
         run_compose = functools.partial(subprocess.run, env=stack.environment)
         services = ["mock", "deploy", "forge", *DEPLOYED, sandbox_service(AUTHOR), INFERENCE_GATEWAY_SERVICE]

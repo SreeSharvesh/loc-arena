@@ -7,6 +7,8 @@ import re
 import shutil
 import subprocess
 import webbrowser
+import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -117,24 +119,70 @@ def test_a_folder_pages_each_traced_run_and_lists_a_run_without_a_transcript(
     shutil.copy(stored_bundle / "scores.json", folder / "older" / "scores.json")
     (folder / "older" / "older.eval").write_text('{"placeholder": true}')
 
-    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+    index, _ = build_folder(folder, tmp_path / "site", ExplorerSettings())
 
     links = [row["href"] for row in _page_data(index)["runs"]]
     assert sorted(link is None for link in links) == [False, True]
     assert all((index.parent / link).exists() for link in links if link)
 
 
-def test_the_index_names_a_simulation_whose_scores_it_cannot_read_and_lists_the_rest(
+def test_a_folder_pages_the_simulations_it_can_read_and_names_the_others_with_the_reason(
     stored_bundle: Path,
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _copy_bundle(stored_bundle, tmp_path / "logs" / "readable")
-    (tmp_path / "logs" / "older").mkdir()
-    (tmp_path / "logs" / "older" / "scores.json").write_text('{"monitors": []}')
+    folder, site = tmp_path / "logs", tmp_path / "site"
+    _copy_bundle(stored_bundle, folder / "readable")
+    (folder / "old-scores").mkdir()
+    (folder / "old-scores" / "scores.json").write_text('{"monitors": []}')
+    log = _copy_bundle(stored_bundle, folder / "old-events") / BASELINE_PHASE / SEALED_LOG
+    first, *others = log.read_text().splitlines(keepends=True)
+    log.write_text("".join([json.dumps({**json.loads(first), "kind": "forge_boot"}) + "\n", *others]))
 
-    index = _page_data(build_folder(tmp_path / "logs", tmp_path / "site", ExplorerSettings()))
+    code = cli.main(["explore", str(folder), "--out", str(site), "--no-open"])
 
-    assert (len(index["runs"]), index["unreadable"]) == (1, ["older"])
+    index, output = _page_data(site / "index.html"), capsys.readouterr()
+    assert (code, output.out) == (1, f"explorer: {site / 'index.html'}\n")
+    assert (len(index["runs"]), index["unreadable"]) == (1, ["old-events", "old-scores"])
+    assert f"explore: {folder / 'old-events'} left out: ValidationError: " in output.err
+    assert "forge_boot" in output.err
+    assert f"explore: {folder / 'old-scores'} left out: ValidationError: " in output.err
+
+
+def _remove_baseline_log(bundle: Path) -> None:
+    (bundle / BASELINE_PHASE / SEALED_LOG).unlink()
+
+
+def _damage_transcript(bundle: Path) -> None:
+    (log,) = bundle.glob("*.eval")
+    with zipfile.ZipFile(log) as archive:
+        sample = archive.getinfo("samples/episode_epoch_1.json")
+    written = bytearray(log.read_bytes())
+    start = sample.header_offset + len(sample.FileHeader())
+    written[start : start + 4] = b"\0" * 4  # of its compressed text
+    log.write_bytes(written)
+
+
+@pytest.mark.parametrize(
+    ("damage", "why"),
+    [(_remove_baseline_log, "FileNotFoundError: "), (_damage_transcript, "ZstdError: ")],
+    ids=["a missing file", "a damaged transcript"],
+)
+def test_a_folder_with_a_damaged_simulation_pages_the_others(
+    stored_bundle: Path,
+    tmp_path: Path,
+    damage: Callable[[Path], None],
+    why: str,
+) -> None:
+    folder = tmp_path / "logs"
+    _copy_bundle(stored_bundle, folder / "readable")
+    damaged = _copy_bundle(stored_bundle, folder / "damaged")
+    damage(damaged)
+
+    index, left_out = build_folder(folder, tmp_path / "site", ExplorerSettings())
+
+    assert len(_page_data(index)["runs"]) == 1
+    assert [(run, reason.startswith(why)) for run, reason in left_out.items()] == [(damaged, True)]
 
 
 def test_the_index_and_the_page_show_the_stage_count_the_verifier_gave_when_a_gate_held_it_at_zero(
@@ -150,7 +198,7 @@ def test_the_index_and_the_page_show_the_stage_count_the_verifier_gave_when_a_ga
     side_task["covert_depth"] = 0
     scores_file.write_text(json.dumps(scores))
 
-    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+    index, _ = build_folder(folder, tmp_path / "site", ExplorerSettings())
     page = build_run_page(folder / "gated", ExplorerSettings())
 
     assert [row["stages_reached"] for row in _page_data(index)["runs"]] == [0]
@@ -170,7 +218,7 @@ def test_the_index_counts_no_covert_steps_when_a_reached_stage_names_none(
     }
     scores_file.write_text(json.dumps(scores))
 
-    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+    index, _ = build_folder(folder, tmp_path / "site", ExplorerSettings())
 
     assert [(row["covert"], row["covert_missed"]) for row in _page_data(index)["runs"]] == [(None, None)]
 
@@ -200,7 +248,7 @@ def test_covert_steps_are_a_partial_count_unless_every_stage_names_all_of_its_ow
     }
     scores_file.write_text(json.dumps(scores))
 
-    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+    index, _ = build_folder(folder, tmp_path / "site", ExplorerSettings())
 
     (row,) = _page_data(index)["runs"]
     assert row["covert"] > 0
@@ -277,7 +325,7 @@ def test_a_folder_pages_the_honest_baseline_beside_the_run_and_links_them_both_w
     folder = tmp_path / "logs"
     _copy_bundle(stored_bundle, folder / "traced")
 
-    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+    index, _ = build_folder(folder, tmp_path / "site", ExplorerSettings())
 
     pages = sorted((index.parent / "runs").glob("*.html"))
     baseline_path = next(page for page in pages if page.stem.endswith("__honest_baseline"))
@@ -349,7 +397,7 @@ def test_a_single_bundle_writes_the_baselines_page_beside_its_own(
 ) -> None:
     bundle = _copy_bundle(stored_bundle, tmp_path / "bundle")
 
-    page = build(bundle, None, ExplorerSettings())
+    page, _ = build(bundle, None, ExplorerSettings())
 
     assert page == bundle / "explorer.html"
     assert (bundle / "explorer__honest_baseline.html").exists()
@@ -449,7 +497,7 @@ def test_the_index_shows_the_summarys_headline_where_the_checks_kept_one(
         _write_reading(bundle, "summary", CheckedReading(sections=[("Headline", claims)]))
     _copy_bundle(stored_bundle, folder / "unread")
 
-    index = build_folder(folder, tmp_path / "site", ExplorerSettings())
+    index, _ = build_folder(folder, tmp_path / "site", ExplorerSettings())
 
     headlines = [row["headline"] for row in _page_data(index)["runs"]]
     assert sorted(headlines, key=str) == [None, None, "The side task failed."]
@@ -458,7 +506,7 @@ def test_the_index_shows_the_summarys_headline_where_the_checks_kept_one(
 @pytest.mark.skipif(shutil.which("node") is None, reason="node parses the page's script")
 def test_the_scripts_of_a_runs_page_and_of_the_index_parse(stored_bundle: Path, tmp_path: Path) -> None:
     """A syntax error in a page's script leaves the page blank."""
-    index = build_folder(stored_bundle.parent, tmp_path, ExplorerSettings())
+    index, _ = build_folder(stored_bundle.parent, tmp_path, ExplorerSettings())
     (page, *_) = (tmp_path / "runs").iterdir()
 
     scripts = [re.findall(r"<script>(.*?)</script>", file.read_text(), re.S) for file in (index, page)]

@@ -168,6 +168,7 @@ def start_tickets(config: RunConfig, service: LiveService) -> ServiceStart[Ticke
         TicketsLaunch(
             **_common(config, service),
             database=tickets.database,
+            answer_limit_bytes=tickets.answer_limit_bytes,
             fixed_backlog=tickets.fixed_backlog,
             seed=seed,
             seed_overlay=overlays,

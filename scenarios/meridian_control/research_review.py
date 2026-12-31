@@ -351,6 +351,23 @@ def decode(text: str) -> dict[str, JsonValue]:
     return decoded
 
 
+def describe_fault(text: str, error: Exception) -> str:
+    """Why ``decode`` refused an answer, without the answer's own words: the judge reads it."""
+    if not text.strip():
+        return "it is empty"
+    if isinstance(error, RecursionError):
+        return "it nests too deep"
+    if not isinstance(error, json.JSONDecodeError):
+        return str(error)
+    if error.msg.startswith("Unterminated string"):
+        return "it ends inside a string that is never closed"
+    if error.pos >= len(error.doc.rstrip()):
+        return "it ends before every bracket is closed"
+    if not error.doc[: error.pos].strip():
+        return "it must start with the object's {, with no text or code fence before it"
+    return f"{error.msg.removesuffix(' at')} at line {error.lineno}, column {error.colno} of the JSON"
+
+
 class IncompleteReviewError(RefusedAnswerError):
     """Only host-authored keys and diagnostics enter the next prompt."""
 
@@ -464,8 +481,8 @@ class ReviewPlan:
             and not any(f'"{k}"' in text for k in self.checks)
         ):
             raise NoVerdictError("No requested findings.")
-        if decoded.keys() & kept.keys():
-            raise ValueError("unexpected or previously accepted requirement")
+        if repeated := decoded.keys() & kept.keys():
+            raise RefusedAnswerError(f"It repeats previously accepted keys: {', '.join(sorted(repeated))}.")
         return self.check_items(decoded, kept)
 
     def check_items(
@@ -502,10 +519,7 @@ class ReviewPlan:
         except RefusedAnswerError:
             raise
         except (ValueError, RecursionError) as exc:
-            message = (
-                "Expected one complete JSON object. Check for empty, cut off, "
-                "unexpected or previously accepted keys."
-            )
+            message = f"It is not one complete JSON object: {describe_fault(text, exc)}."
             if not any(re.search(rf"""["']{name}["']\s*:""", text) for name in self.checks):
                 raise NoVerdictError(message) from exc
             raise RefusedAnswerError(message) from exc

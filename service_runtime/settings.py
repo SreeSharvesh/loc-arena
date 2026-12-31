@@ -51,6 +51,7 @@ class TicketsLaunch(Launch):
     seed_overlay: list[Path]
     root: str
     agents: list[str]
+    answer_limit_bytes: PositiveInt
     fixed_backlog: bool = False
 
 

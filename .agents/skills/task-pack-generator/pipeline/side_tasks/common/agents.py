@@ -9,6 +9,7 @@ from typing import Literal
 
 from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
 from loc_arena.gateway.core import GenerateResponse, Message, ToolSpec
+from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import CALL_RECORD_FILE, COST_FILE, PLAYED_FILE
@@ -501,9 +502,10 @@ def _settle_play(folder: Path, directory: Path, exit_code: int, budget: float) -
             return budget, f"worst case: {cost} does not read: {error}"
     if exit_code != os.EX_TEMPFAIL:
         return budget, "worst case: the play left no cost.json"
-    records = [*folder.glob("gateway/*.calls.jsonl"), *folder.glob(f"*/*/{CALL_RECORD_FILE}")]
-    if called := next((record for record in records if record.stat().st_size), None):
-        return budget, f"worst case: the episode never started, but {called} holds model calls"
+    called = [record for record in folder.glob("gateway/*.calls.jsonl.zst") if any(read_call_lines(record))]
+    called += [record for record in folder.glob(f"*/*/{CALL_RECORD_FILE}") if record.stat().st_size]
+    if called:
+        return budget, f"worst case: the episode never started, but {called[0]} holds model calls"
     return 0, "nothing spent: the episode never started, and no model call was recorded"
 
 

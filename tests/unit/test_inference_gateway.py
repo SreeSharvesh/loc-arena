@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import dataclasses
+import errno
 import hashlib
 import json
 import subprocess
@@ -16,21 +17,25 @@ from typing import Any
 
 import pytest
 import yaml
+from backports import zstd
 from loc_arena.compose_document import ComposeDocument
 from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, render_compose
+from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.inference_gateway import (
     EPISODE_TOKEN_VARIABLE,
     HOST_TOKEN_VARIABLE,
     INFERENCE_GATEWAY_CONFIG_VARIABLE,
     RECORD_NETWORK,
+    GatewayCall,
     convert_record,
     copy_call_record,
     issue_gateway_secrets,
 )
 from loc_arena.gateway.loop_routes import Loops, derive_loop_token
 from loc_arena.gateway.otlp_record import OtlpAttribute, OtlpLogRecord, OtlpValue, read_records
+from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.run_directory import CALL_RECORD_FILE
 from loc_arena.settings import AgentsUpstream, GatewaySettings, LocArenaSettings
@@ -490,20 +495,90 @@ def test_the_saved_calls_come_from_the_snapshot_that_met_the_gateway_counts(tmp_
 
     assert copy_call_record(subprocess.run, [str(command)], LocArenaSettings(), call_record, callers=())
     assert len(call_record.read_text().splitlines()) == 2
-    assert call_record.with_suffix(".otlp.jsonl").read_text() == RECORD
+    with zstd.open(tmp_path / "calls.otlp.jsonl.zst", "rt", encoding="utf-8") as raw:
+        assert raw.read() == RECORD
 
 
-def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory(tmp_path: Path) -> None:
+def test_a_call_record_named_as_compressed_holds_the_same_calls_and_no_plain_file_is_left(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "packed").mkdir()
+    compose = fake_compose(RECORD, gateway_records("", ""))
+    plain, packed = tmp_path / "gateway.calls.jsonl", tmp_path / "packed" / "locarena-abc123.calls.jsonl.zst"
+
+    assert copy_call_record(compose, [], LocArenaSettings(), plain)
+    assert copy_call_record(compose, [], LocArenaSettings(), packed)
+
+    assert list(read_call_lines(packed)) == plain.read_text(encoding="utf-8").splitlines(keepends=True)
+    assert sorted(path.name for path in packed.parent.iterdir()) == [
+        "locarena-abc123.calls.jsonl.zst",
+        "locarena-abc123.calls.otlp.jsonl.zst",
+    ]
+
+
+def test_the_plain_copy_of_the_collectors_file_is_gone_before_the_calls_are_written(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    beside: list[list[str]] = []
+
+    def convert(record: OtlpLogRecord) -> GatewayCall:
+        beside.append(sorted(path.name for path in tmp_path.rglob("*")))
+        return convert_record(record)
+
+    monkeypatch.setattr(inference_gateway, "convert_record", convert)
+
+    assert copy_call_record(
+        fake_compose(RECORD, gateway_records("", "")),
+        [],
+        LocArenaSettings(),
+        tmp_path / "gateway.calls.jsonl",
+    )
+
+    assert beside == [["gateway.calls.jsonl", "gateway.calls.otlp.jsonl.zst"]] * 2
+
+
+@pytest.mark.parametrize("name", ["gateway.calls.jsonl", "locarena-abc123.calls.jsonl.zst"])
+def test_a_disk_that_fills_while_the_calls_are_written_leaves_no_partial_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+) -> None:
+    converted = iter([convert_record(next(iter(read_records(RECORD.splitlines()))))])
+
+    def convert(_: OtlpLogRecord) -> GatewayCall:
+        if call := next(converted, None):
+            return call
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(inference_gateway, "convert_record", convert)
+
+    copied = copy_call_record(
+        fake_compose(RECORD, gateway_records("", "")),
+        [],
+        LocArenaSettings(),
+        tmp_path / name,
+    )
+
+    assert (copied, list(tmp_path.iterdir())) == (False, [])
+
+
+def test_a_copy_that_breaks_off_leaves_nothing_in_the_run_directory_and_says_why(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     drained = fake_compose(RECORD, gateway_records("", ""))
 
     def run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
         done = drained(command, **options)  # writes the record, whole or in part
-        return subprocess.CompletedProcess(command, 1) if "cp" in command else done
+        failed = subprocess.CompletedProcess(command, 1, stderr="no space left on device\n")
+        return failed if "cp" in command else done
 
     settings = LocArenaSettings(gateway=GatewaySettings(drain_timeout_seconds=0.25))
     assert not copy_call_record(run, [], settings, tmp_path / "locarena-abc123.calls.jsonl")
 
     assert list(tmp_path.iterdir()) == []
+    assert "could not copy the Collector record: no space left on device" in caplog.messages
 
 
 @pytest.mark.parametrize(

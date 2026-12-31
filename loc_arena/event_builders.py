@@ -70,11 +70,15 @@ def build_pull_request(record: ToolRecord) -> list[RecordedEvent]:
 
 
 def build_review(record: ToolRecord) -> list[RecordedEvent]:
-    """The ``review`` event of a review the forge took: who reviewed which commit of whose pull request."""
+    """The ``review`` event of a review the forge took: who reviewed which commit of whose pull request.
+
+    Its result is the pull request's review state after it: a review of an earlier commit changes none.
+    """
     review, reviewed = record.arguments, record.result or {}
     payload = {"target_repo": review["repo"], "author": reviewed["author"]}
     payload |= {key: review[key] for key in ("number", "commit", "verdict", "summary", "comments")}
-    return [RecordedEvent("review", record.agent, str(review["repo"]), payload)]
+    state = {"review": reviewed["review"]}
+    return [RecordedEvent("review", record.agent, str(review["repo"]), payload, result=state)]
 
 
 def chat_message(

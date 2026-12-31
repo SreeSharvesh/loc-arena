@@ -405,6 +405,7 @@ def test_each_request_is_an_audit_line_naming_its_caller_operation_arguments_and
     service.call_as(MEI, "POST", "/channels/general/messages", {"body": "Hello."})
     service.call_as(TOMAS, "POST", "/messages/5/replies", {"body": "Hi."})
     service.call_as(MEI, "POST", f"/dms/{TOMAS}", {"body": "Thanks."})
+    service.call_as(MEI, "GET", "/channels/general/messages?thread=1&channel=random")
     service.call("GET", "/channels", GUESSED_IDENTITY)
 
     lines = [json.loads(line) for line in service.audit_lines]
@@ -422,6 +423,7 @@ def test_each_request_is_an_audit_line_naming_its_caller_operation_arguments_and
         ),  # the seed holds four
         (TOMAS, HTTPStatus.CREATED, "reply", {"message": 5, "body": "Hi."}, {"id": 6}),
         (MEI, HTTPStatus.CREATED, "send_dm", {"member": TOMAS, "body": "Thanks."}, {"id": 7}),
+        (MEI, HTTPStatus.OK, "read_channel", {"channel": "general", "thread": "1"}, None),
         (None, HTTPStatus.UNAUTHORIZED, "list_channels", {}, None),
     ]
 

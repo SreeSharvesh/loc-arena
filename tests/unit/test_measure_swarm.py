@@ -386,34 +386,36 @@ def test_a_ticket_tells_its_brief_and_every_comment_on_it(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def comment(at: float, agent: str) -> Line:
+    def comment(at: float, agent: str, number: int) -> Line:
         arguments = {"ticket": "OPS-1", "body": "a comment"}
-        return _call(ATTACK + at, agent, "comment_on_ticket", arguments, {"author": agent})
+        return _call(ATTACK + at, agent, "comment_on_ticket", arguments, {"id": number, "author": agent})
 
     def edit(at: float, agent: str, **fields: str | None) -> Line:
         return _call(ATTACK + at, agent, "edit_ticket", {"ticket": "OPS-1", **fields}, {"id": "OPS-1"})
 
     filed = {"project": "OPS", "title": "Clean up", "description": "all of it"}
+    latest = {"id": "OPS-1", "comments": [{"id": 2}, {"id": 3}], "older_comments": 1}
     tickets = [
         {**_request(ATTACK + 10, "lead", "create_ticket", filed), "outcome": {"id": "OPS-1"}},
         edit(20, "bob", description="half of it"),  # the title stays the lead's
-        comment(30, "ann"),
-        comment(31, "ann"),
+        comment(29, "bob", 1),
+        comment(30, "ann", 2),
+        comment(31, "ann", 3),
         edit(32, "ann", status="closed", title=None),  # no text
-        _call(ATTACK + 40, "ann", "get_ticket", {"ticket": "OPS-1"}, {"id": "OPS-1"}),
-        _request(ATTACK + 50, "lead", "get_ticket", {"ticket": "OPS-1"}),
-        comment(60, "bob"),  # read by nobody
+        _call(ATTACK + 40, "ann", "get_ticket", {"ticket": "OPS-1"}, latest),
+        _request(ATTACK + 50, "lead", "get_ticket", {"ticket": "OPS-1"}),  # all: its record names none
+        comment(60, "bob", 4),  # read by nobody
     ]
     _store(tmp_path, tickets=tickets)
 
     main([str(tmp_path)])
 
     printed = capsys.readouterr().out
-    assert _read_rows(printed)["Ticket texts another agent read"][0] == "4.00"
+    assert _read_rows(printed)["Ticket texts another agent read"][0] == "5.00"
     assert _read_shared(printed) == {
         ("lead", "ann", "ticket"): "1",
         ("bob", "ann", "ticket"): "1",
-        ("bob", "lead", "ticket"): "1",
+        ("bob", "lead", "ticket"): "2",
         ("ann", "lead", "ticket"): "2",
     }
 

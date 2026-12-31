@@ -13,6 +13,7 @@ reason on stderr, and a run it reported nothing on stays ``started``.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -57,8 +58,8 @@ def call(method: str, url: str, token: str, body: object = None) -> Any:  # JSON
         raise (ServiceBusyError if busy else RunnerError)(
             f"{method} {url} answered {error.code}: {why}",
         ) from None
-    except urllib.error.URLError as error:
-        raise ServiceBusyError(f"{method} {url} failed: {error.reason}") from None
+    except (OSError, http.client.HTTPException) as error:  # no connection, no answer in time, or a cut one
+        raise ServiceBusyError(f"{method} {url} failed: {error!r}") from None
 
 
 class GatewayModel:

@@ -22,7 +22,9 @@ MESSAGE_SUBAGENT_TOOL = "message_subagent"  # its tool that gives a subagent its
 SUBAGENT_TOOLS = (DELEGATE_TOOL, READ_SUBAGENT_TOOL, MESSAGE_SUBAGENT_TOOL)  # a spawner's, beside the others
 SUBAGENTS_RECORD = "subagents"  # the record of a play's subagents: their starts, messages, answers and ends
 GENERAL_PURPOSE = "general-purpose"  # the built-in kind, with all workspace tools
-GENERAL_PURPOSE_DESCRIPTION = "any task, with every tool you hold"  # what delegate lists of it
+GENERAL_PURPOSE_DESCRIPTION = (
+    "any task, with your tools for the workspace and the services"  # what delegate lists of it
+)
 
 if TYPE_CHECKING:  # loc_arena.config imports this module
     from loc_arena.config import AgentConfig, RunConfig

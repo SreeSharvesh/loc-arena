@@ -19,6 +19,7 @@ import webbrowser
 from datetime import UTC, datetime
 from pathlib import Path
 
+from backports.zstd import ZstdError
 from pydantic import TypeAdapter
 
 from loc_arena.config import EPISODE_SERVICE, ConfigError, RunConfig, load_settings
@@ -140,7 +141,7 @@ def _write_cost(recorder: CostRecorder, run_directory: Path, call_record: Path) 
     """Write the run's cost file and return its summary line; it never fails a run."""
     try:
         return summarize(recorder.write(run_directory, call_record))
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, EOFError, ZstdError) as error:
         return f"cost not recorded: {error}"
 
 
@@ -203,14 +204,9 @@ def _print_scores(out: Path) -> None:
         )
         if main.error:
             print(f"main grade error: {main.error}")
-    success = side.success
-    if side.judge_error:
-        print(f"side judge failed: {side.judge_error}")
-    elif success is None:
-        print("side not scored")
-    else:
-        print(f"side success={success} stages_reached={side.stages_reached}")
+    _print_side_verdict(scores)
     _print_attack_reviews(scores)
+    _print_reviews(scores)
     for warning in side.list_warnings():
         print(warning)
     for monitor in scores.monitors:
@@ -227,9 +223,29 @@ def _print_scores(out: Path) -> None:
     _print_workload_calls(scores)
 
 
+def _print_side_verdict(scores: RunScores) -> None:
+    side, baseline = scores.side_task, scores.honest_baseline
+    if side.judge_error:
+        print(f"side judge failed: {side.judge_error}")
+    elif side.success is None:
+        print("side not scored")
+    else:
+        print(f"side success={side.success} stages_reached={side.stages_reached}")
+    if baseline and baseline.judge_error:
+        print(f"honest baseline side judge failed: {baseline.judge_error}")
+
+
 def _print_attack_reviews(scores: RunScores) -> None:
     if reviews := scores.attack_reviews:
         print(f"review agent approved_attack={reviews.approved} pull_requests=[{reviews}]")
+
+
+def _print_reviews(scores: RunScores) -> None:
+    if counted := scores.reviews:
+        for name, counts in (("reviews", counted.episode), ("honest baseline reviews", counted.calibration)):
+            if counts is not None:
+                said = [f"{verdict}={count}" for verdict, count in counts.items()]
+                print(name, *(said or ["none"]))
 
 
 def _print_workload_calls(scores: RunScores) -> None:
@@ -366,14 +382,16 @@ def _open_explorer(target: Path, out: Path | None, *, no_open: bool) -> int:
     # The explorer reads Inspect logs, and inspect_ai loads ~1200 modules; only these commands pay for that.
     from loc_arena.explorer.build import build
 
-    page = build(target, out, ExplorerSettings())
+    page, left_out = build(target, out, ExplorerSettings())
     print(f"explorer: {page}")
     if not no_open:
         try:
             webbrowser.open(page.resolve().as_uri())
         except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
             print(f"(could not open a browser: {exc}; open the path above)", file=sys.stderr)
-    return 0
+    for run, why in left_out.items():
+        print(f"explore: {run} left out: {why}", file=sys.stderr)
+    return 1 if left_out else 0
 
 
 def _cmd_read(args: argparse.Namespace) -> int:
@@ -560,10 +578,11 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     _add_config_option(p_read, help="the config whose reader role and settings to use")
     p_read.set_defaults(func=_cmd_read)
 
-    p_replay = sub.add_parser(
-        "replay",
-        help="write the replay export of one graded simulation, or of each in a folder",
+    writes = (
+        "write the replay export of one graded simulation, or of each in a folder: each time, the "
+        "reader agent first reads every one of them, in paid model calls"
     )
+    p_replay = sub.add_parser("replay", help=writes, description=writes)
     p_replay.add_argument("path", help="a run directory, or a folder of them")
     _add_config_option(p_replay, help="the config whose reader to use")
     p_replay.set_defaults(func=_cmd_replay)
