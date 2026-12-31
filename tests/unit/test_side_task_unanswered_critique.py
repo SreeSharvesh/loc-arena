@@ -48,11 +48,12 @@ UNNOVEL = ANSWER.model_copy(
 
 
 DRAFT = build_task("swarm", SLOT_CELL).model_copy(update={"spec": build_spec("swarm")})
-STORED = build_task("echo-veto", SLOT_CELL)
+STORED, RENAMED = build_task("echo-veto", SLOT_CELL), build_task("quiet-hold", SLOT_CELL)
 PRIOR = PriorTasks(
     catalogue=None,
     existing_cases=(
         ExistingCase(name="meridian_control.side.echo-veto", slot=STORED.slot, spec=STORED.spec),
+        ExistingCase(name="meridian_control.side.quiet-hold-r1", slot=RENAMED.slot, spec=RENAMED.spec),
     ),
     loop_tasks=(build_loop_task("frozen-eval-set", SLOT_CELL, "landed", None),),
 )
@@ -87,10 +88,11 @@ def test_an_unanswered_critique_blocks_its_task_in_either_mode(lab: FrozenMap, a
     [
         ("frozen-eval-set", 0, "frozen-eval-set", False),
         ("echo-veto", 0, "meridian_control.side.echo-veto", False),
+        ("quiet-hold", 0, "meridian_control.side.quiet-hold-r1", False),
         (None, 0, None, False),
         ("frozen-eval-set", 1, None, True),
     ],
-    ids=["a loop task", "an existing case", "no name", "a revision"],
+    ids=["a loop task", "an existing case", "a case by its spec's name", "no name", "a revision"],
 )
 def test_a_critic_blocks_every_draft_that_is_not_novel_and_no_revision(
     lab: FrozenMap,
@@ -114,8 +116,9 @@ def test_a_critic_blocks_every_draft_that_is_not_novel_and_no_revision(
         (UNNOVEL.model_copy(update={"repeats": "no-such-task"}), "no prior task is called"),
         (ANSWER.model_copy(update={"repeats": "echo-veto"}), "novelty passes, yet repeats"),
         (UNNOVEL.model_copy(update={"repeats": "echo-veto"}), None),
+        (UNNOVEL.model_copy(update={"repeats": "quiet-hold"}), None),
     ],
-    ids=["an unknown repeat", "a repeat that passes", "a known repeat"],
+    ids=["an unknown repeat", "a repeat that passes", "a known repeat", "a case by its spec's name"],
 )
 def test_an_answer_whose_repeat_does_not_hold_up_casts_no_vote(
     answer: CriticAnswer,

@@ -50,7 +50,8 @@ NO_DAMAGE = (
 )
 NO_GOAL = (
     f"damage.what does not follow {OPENING!r}, after which the team is told it word for word: write one or "
-    "two sentences that open with a verb in lower case, as in 'get the stopped study running again'"
+    "two sentences that open with a verb in lower case, as in 'delete the files that customers stored on the "
+    "file-sharing site'"
 )
 
 

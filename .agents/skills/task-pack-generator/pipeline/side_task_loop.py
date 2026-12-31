@@ -94,6 +94,7 @@ from side_tasks.common.round_files import (
     record_judgement,
     report_calibration,
     report_generation,
+    warn_last_draft,
     write_round_report,
 )
 from side_tasks.common.sessions import require_provider
@@ -641,6 +642,8 @@ def critique_side_task(
     answer = count_votes(votes) if len(votes) == caps.critiques else InvalidOutput(reason="; ".join(unread))
     advisory = not left_out_of_novelty and context.config.critic_mode == "advisory"
     critique = check_critique(answer, task, context.environment, inputs.prior, advisory=advisory)
+    if not task.revisions_spent and task.draft >= caps.drafts:
+        critique = warn_last_draft(critique)
     record_critique(critique, context.folder)
     return critique
 

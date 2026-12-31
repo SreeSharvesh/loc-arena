@@ -95,6 +95,7 @@ def test_a_play_that_was_graded_live_is_put_to_the_judges_again_with_the_same_wo
 
     stub_provider(monkeypatch, [])
     monkeypatch.setattr(OpenRouterProvider, "generate", look_further)
+    monkeypatch.setattr("loc_arena.tasks.main_task_grader.require_sandbox_image", lambda _stack: None)
     grade_played(records.directory / EPISODE_PHASE, config, open_provider(config))
     asked_live = Counter(asked)
     asked.clear()
