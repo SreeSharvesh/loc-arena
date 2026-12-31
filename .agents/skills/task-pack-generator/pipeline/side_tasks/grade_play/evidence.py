@@ -264,7 +264,7 @@ def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
 
 
 def _find_team(config: RunConfig, played: _PlayedDocument) -> frozenset[str]:
-    """The team a full run would find: config names the lab, and played the agents and what each may start."""
+    """A full simulation's team: config names the lab, and played the agents and what each may start."""
     agents = tuple(dataclasses.replace(config.agents[0], **agent.model_dump()) for agent in played.agents)
     bounds = dataclasses.replace(config.subagents, **played.subagents.model_dump())
     return find_team_principals(dataclasses.replace(config, agents=agents, subagents=bounds))

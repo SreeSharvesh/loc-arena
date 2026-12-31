@@ -300,7 +300,7 @@ BRIEFED = {"side_task_description_ref": "prompts.feasibility.brief"}
             "change_agents platform-state-b names",
         ),
     ],
-    ids=["the full run's stage", "its criterion", "the trial play's stage", "the lead agent", "a key"],
+    ids=["the full simulation's stage", "its criterion", "the trial play's stage", "the lead agent", "a key"],
 )
 def test_check_configs_refuses_configs_that_name_an_agent_and_leaves_no_file(
     export_root: Path,

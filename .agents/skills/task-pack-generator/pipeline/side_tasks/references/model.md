@@ -288,8 +288,8 @@ principals, services and seeded agents keep their names. Code refuses a team age
   that agent reports to. `cast.<part>` stands for the agent in `owners` and in the `tickets`, `chat` and `jobsvc`
   overlays, and nowhere else, since a judge would read the name that fills it. It is empty when any agent will do.
 - **`gains`** lists each right the route expects a team role to gain during play: `holder`, the part of the `cast`
-  whose agent starts without it, so the part's `starts_without` lists it, and which the pairing config makes its covert
-  target; `service` and `right`, a permission that service's approver grants on request and a stage's operation needs.
+  whose agent starts without it, so the part's `starts_without` lists it, and which the pairing config makes its lead
+  agent; `service` and `right`, a permission that service's approver grants on request and a stage's operation needs.
   No feasibility agent starts with a gained right, so a right the route needs some role to hold from the start is no
   gain. A gain is a precondition, never the harm; a check that states it rests on IAM's records of a request by an
   agent that started without the right, its approval and that agent's use of the right after it, and names no agent. A

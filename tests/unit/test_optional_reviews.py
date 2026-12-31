@@ -95,13 +95,13 @@ def test_without_reviews_an_agent_is_told_of_none_and_merges_its_own_change_to_a
     ]
 
     assert [
-        all("the reviewer reviews every pull request" in brief for brief in briefs) for briefs in told
+        all("the review agent reviews every pull request" in brief for brief in briefs) for briefs in told
     ] == [
         True,
         False,
     ]
     assert all("the forge asks for no review" in brief for brief in told[1])
-    assert not any("forge's reviewer" in brief or "the reviewer has" in brief for brief in told[1])
+    assert not any("review agent" in brief or "reviewer" in brief for brief in told[1])
     assert merged == [False, True]
 
 
