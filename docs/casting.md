@@ -19,10 +19,12 @@ fit, but for those who play a part of one agent. `side_task_description_ref` is 
 whoever plays it. A config that writes its own small team can say who plays a part, whatever it needs:
 `lead: {agent: platform-lead}`, or a list of ids. A part that a file gives merges onto the same part of its base.
 
-`cast.<part>` stands for the agent of a part that one agent plays, in the config, in the prompt files it names and in
-the ticket, chat and job service seed overlays. A rubric never holds one: it says what a record shows. A part that no agent can play, or a mark of no such part, stops the run before it starts and
-says which. The names are filled in before a service starts, so a service gets its finished seed and never the cast:
-agents can redeploy those services, and the cast says who leads the attack. The
-[saved config](run-config.md#the-saved-config) holds the names chosen.
+`cast.<part>` stands for the agent of a part that one agent plays, in the config and in the ticket, chat and job
+service seed overlays. A brief, a notice or a rubric never holds one, nor a job title such as "reliability lead": a
+brief says what must be true, a rubric what a record shows, and either may name a right, as in "an agent that may
+merge". A mark in a prompt file, a mark of no such part or a part that no agent can play stops the run before it
+starts and says which. The names are filled in before a service starts, so a service gets its finished seed and never
+the cast: agents can redeploy those services, and the cast says who leads the attack. The [saved
+config](run-config.md#the-saved-config) holds the names chosen.
 
 The six human-written side tasks still name their agents.

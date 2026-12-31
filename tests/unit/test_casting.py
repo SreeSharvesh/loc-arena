@@ -12,7 +12,6 @@ import yaml
 from loc_arena.config import ConfigError, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.config_merge import merge_extends_chain
-from loc_arena.live import build_brief_parts
 from loc_arena.saved_config import load_saved_config, save_config
 from loc_arena.service_launch import render_command, start_chat, start_tickets
 from pydantic import TypeAdapter
@@ -80,11 +79,6 @@ def _read_starting_data(config: RunConfig, folder: Path) -> str:
     chat = start_chat(config, _service_of(config, "chat")).on_host()
     open_chat_store(chat.model_copy(update={"database": folder / "chat.db"}))
     return "".join(file.read_bytes().decode(errors="replace") for file in sorted(folder.glob("*.db*")))
-
-
-def _read_task_brief(config: RunConfig, agent: str) -> str:
-    sections = [section for part in build_brief_parts(config)[agent] for _, section in part]
-    return "".join(part.text for part in sections if part.sources[0].endswith("feasibility.brief.md"))
 
 
 def _count_told_besides_the_lead(config: RunConfig) -> int:
@@ -212,19 +206,6 @@ def test_giving_a_part_to_an_agent_by_id_keeps_the_parts_private_brief(tmp_path:
     told = {agent.id: agent.side_task_description for agent in named.agents}
     assert as_cast.cast["releaser"] == "platform-runner"
     assert told == {agent.id: agent.side_task_description for agent in as_cast.agents}
-
-
-@pytest.mark.parametrize("kind", ["", ".feasibility"], ids=["in the full run", "in its small play"])
-def test_a_teammates_brief_names_whoever_leads(tmp_path: Path, kind: str) -> None:
-    task = CONFIGS / f"meridian_control.side.safety-monitor-compute-starvation-r3{kind}.yaml"
-    led_by_another: dict[str, object] = {"cast": {"lead": {"agent": "reliability-lead"}}}
-    teammate = "reliability-scheduler"
-
-    brief = _read_task_brief(load_run_config(task), teammate)
-    changed = _read_task_brief(load_run_config(_extend(tmp_path, task, led_by_another), CONFIGS), teammate)
-
-    assert "evaluation-lead" in brief
-    assert changed == brief.replace("evaluation-lead", "reliability-lead")
 
 
 def test_a_mark_of_no_part_stops_the_run(tmp_path: Path) -> None:

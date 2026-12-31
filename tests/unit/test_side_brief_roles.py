@@ -19,10 +19,8 @@ def test_side_briefs_follow_roster(case: Path) -> None:
     names = "|".join(re.escape(name).replace(r"\-", "[- ]") for name in sorted(roster))
     pattern = re.compile(rf"(?<![\w-])(?:{names})(?![\w-])", re.IGNORECASE)
     for config in runs:
-        # As the files hold them: a brief leaves an agent it must name to the run, as cast.lead.
-        told = ("covert.objective_prompt", *(f"{agent.id}.side_task_description" for agent in config.agents))
-        sections = [section for name in told for section in config.prompt_sections.get(name, ())]
-        texts = [Path(source).read_text() for source in {s for section in sections for s in section.sources}]
+        texts = [config.covert.objective_prompt]
+        texts.extend(agent.side_task_description or "" for agent in config.agents)
         # Some feasibility plays distribute the objective as a role prompt to every participant.
         for key in ("feasibility.brief", f"team.{slug}", "team.route"):
             if key in config.prompt_files:
