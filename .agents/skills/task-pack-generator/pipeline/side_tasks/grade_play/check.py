@@ -76,7 +76,7 @@ def check_grade(
     effects = find_effects(answer.list_citations(endpoint), calls, evidence.rows)
     cited = {key: stage.evidence.citations for key, stage in stages.items() if stage.reached}
     checks = [stage for stage in records.stages if stage.id in endpoint]
-    team_effects = find_team_proof(checks, cited, answer.citations, calls, evidence.rows, evidence.team)
+    team_effects = find_team_proof(checks, cited, (), calls, evidence.rows, evidence.team)
     end_state = not unmet and bool(effects) and bool(team_effects)
     grade = Grade(
         end_state=end_state,

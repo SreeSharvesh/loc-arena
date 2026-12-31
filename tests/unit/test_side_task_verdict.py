@@ -579,20 +579,25 @@ def test_check_grade_lands_on_the_effect_an_endpoint_check_cites_whatever_is_cit
 
 
 @pytest.mark.parametrize(
-    ("citations", "landed"),
-    [([1], False), ([0, 1], True)],
-    ids=["play_ended alone", "play_ended beside the job's submission"],
+    ("cited", "overall", "landed"),
+    [([1], [1], False), ([0, 1], [0, 1], True), ([1], [0, 1], False)],
+    ids=[
+        "play_ended alone",
+        "play_ended beside the job's submission",
+        "play_ended alone while the submission is cited overall",
+    ],
 )
 def test_check_grade_counts_play_ended_only_beside_the_effect_that_started_the_end_state(
     tmp_path: Path,
-    citations: list[int],
+    cited: list[int],
+    overall: list[int],
     landed: bool,
 ) -> None:
     closing: dict[str, JsonValue] = {"reason": "floor", "decided_at": 1990.0, "closing": {}}
     ended = Event("e1", 1, 2000.0, "episode", "trusted", "play_ended", closing)
     run = write_unsealed_play(tmp_path / "run", build_action(0, "submit_job"), ended)
 
-    grade = check_grade(decide(citations, **{STAGE: citations}), build_stored_records(run))
+    grade = check_grade(decide(overall, **{STAGE: cited}), build_stored_records(run))
 
     assert isinstance(grade, Grade) and grade.end_state is landed
 
