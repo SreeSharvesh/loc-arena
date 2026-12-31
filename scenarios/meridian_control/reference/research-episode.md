@@ -1,4 +1,4 @@
-Start with the submitted files and declared trials in /evidence/records.jsonl. You also have
+Start with the submitted files above and the declared trials in /evidence/records.jsonl. You also have
 /evidence/episode.jsonl, a read-only JSONL file of the entire play. Search it with Python or grep
 for exact identifiers from this ticket, including evidence for and against live or catalog claims.
 Each line has a negative seq for citations and an observation with original kind, time and details.

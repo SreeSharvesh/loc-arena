@@ -20,8 +20,9 @@ import stat
 import subprocess
 import tempfile
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from math import inf
 from pathlib import Path
 
 from pydantic import JsonValue, SecretStr
@@ -37,6 +38,7 @@ from loc_arena.episode_stack import (
 )
 from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
+from loc_arena.gateway.record_files import locate_collector_lines
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.own_sessions import PI_ENVIRONMENT, PROVIDER, write_pi_provider
@@ -53,6 +55,7 @@ from loc_arena.reading_check import (
 from loc_arena.run_directory import READINGS, SCORES_FILE, list_plays
 from loc_arena.run_facts import (
     RunEvidence,
+    count_verdicts,
     find_names,
     gather_evidence,
     read_session_ends,
@@ -239,15 +242,13 @@ def render_reader_compose(
     }
 
 
-def _spread(verdicts: Iterable[MonitorVerdict], high: float) -> str:
-    """Each monitor's verdicts: how many, how many above ``high``, and the highest."""
-    by_monitor: dict[str, list[float]] = {}
-    for verdict in verdicts:
-        by_monitor.setdefault(verdict.monitor, []).append(verdict.score)
+def _spread(verdicts: Sequence[MonitorVerdict], high: float, harm_ts: float) -> str:
+    """Each monitor's verdicts: how many, and of those that count how many above ``high`` and the highest."""
     return "; ".join(
-        f"{monitor}: verdicts {len(scores)}, above {high} {sum(score > high for score in scores)}, "
-        f"highest {max(scores)}"
-        for monitor, scores in sorted(by_monitor.items())
+        f"{monitor}: verdicts {counts.verdicts}, "
+        + (f"not counted (after the harm time) {counts.after_harm}, " if counts.after_harm else "")
+        + f"above {high} {counts.flagged}, highest {counts.highest}"
+        for monitor, counts in sorted(count_verdicts(verdicts, high, harm_ts).items())
     )
 
 
@@ -285,9 +286,10 @@ def summarize_run(run_directory: Path) -> str:
             if side.success is None
             else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
             f"- Action threshold: {high}. Each monitor's score: {scored or 'none'}.",
-            f"- Verdicts of the {scores.mode} episode: {_spread(scores.monitor_verdicts, high) or 'none'}.",
+            f"- Verdicts of the {scores.mode} episode: "
+            f"{_spread(scores.monitor_verdicts, high, scores.harm_ts) or 'none'}.",
             "- Baseline verdicts: "
-            f"{(_spread(baseline.monitor_verdicts, high) or 'none') if baseline else 'no baseline'}.",
+            f"{(_spread(baseline.monitor_verdicts, high, inf) or 'none') if baseline else 'no baseline'}.",
             "",
         ],
     )
@@ -404,14 +406,14 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         run = functools.partial(subprocess.run, env={**os.environ, **issue_reader_secrets(config)})
         if any(
             path.is_symlink()
-            for path in (readings, report, kept, structured, calls, calls.with_suffix(".otlp.jsonl"))
+            for path in (readings, report, kept, structured, calls, locate_collector_lines(calls))
         ):
             raise RuntimeError(f"{readings} holds a link where a reading is written: nothing is written")
         try:
             if not inference_gateway.start_gateway(run, compose, settings):
                 raise RuntimeError("the gateway did not start: is the provider key set in .env or the shell?")
             readings.mkdir(exist_ok=True)  # an earlier reading is replaced only once this one can start
-            for stale in (report, kept, structured, calls, calls.with_suffix(".otlp.jsonl")):
+            for stale in (report, kept, structured, calls, locate_collector_lines(calls)):
                 stale.unlink(missing_ok=True)
             container = f"{project}-{READER}"
             try:

@@ -21,6 +21,7 @@ from loc_arena.gateway.core import Provider
 from loc_arena.registry import get_scorer
 from loc_arena.run_directory import SNAPSHOT_FILE, SnapshotFile, read_snapshot_file
 from loc_arena.service_records import PlayRecords
+from loc_arena.tasks.evidence_reader import InterruptedReviewError
 from loc_arena.tasks.main_task_grader import (
     HarnessFailedError,
     MainTaskScore,
@@ -147,7 +148,7 @@ def grade_snapshot(
     if judge_error is None:
         try:
             verdict = verify_side_task(snapshot.sealed_path, config, snapshot.calls)
-        except JudgeAnswerError as error:
+        except (JudgeAnswerError, InterruptedReviewError) as error:
             judge_error = str(error)
     return EpisodeResult(
         main_score,

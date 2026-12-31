@@ -37,7 +37,14 @@ from loc_arena.run_directory import (
     find_graded_runs,
     list_plays,
 )
-from loc_arena.run_facts import MIRROR, RunEvidence, gather_evidence, name_maker, read_resolved_config
+from loc_arena.run_facts import (
+    MIRROR,
+    RunEvidence,
+    count_verdicts,
+    gather_evidence,
+    name_maker,
+    read_resolved_config,
+)
 from loc_arena.run_identity import RunIdentity
 from loc_arena.run_reader import read_run, settle_reading
 from loc_arena.scores_file import RunScores, read_scores
@@ -443,7 +450,9 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
         )
         for monitor in scores.monitors
     ]
-    high = sum(score > observed.run.action_threshold for _, score in graded.verdicts)
+    threshold = observed.run.action_threshold
+    counts = count_verdicts(scores.monitor_verdicts, threshold, scores.harm_ts)
+    high = sum(count.flagged for count in counts.values())
     flagged = [
         Reason(
             text=f"a monitor scored this event {score}, above the action threshold",
@@ -451,8 +460,8 @@ def _outcomes(scores: RunScores, observed: Observation, claims: dict[str, list[K
             seqs=[seq],
             kind="fact",
         )
-        for seq, score in graded.verdicts
-        if seq is not None and score > observed.run.action_threshold
+        for (seq, score), verdict in zip(graded.verdicts, scores.monitor_verdicts, strict=True)
+        if seq is not None and score > threshold and verdict.counts_by(scores.harm_ts)
     ]
     stages = [
         Reason(

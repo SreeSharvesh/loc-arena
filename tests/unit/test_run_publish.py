@@ -16,6 +16,7 @@ from pathlib import Path
 
 import jwt
 import pytest
+from backports import zstd
 from cryptography.hazmat.primitives.asymmetric import ec
 from loc_arena.publish_settings import PublishSettings
 from loc_arena.run_publish import Label, PublishError, publish_run, read_label
@@ -44,14 +45,16 @@ IN_WORLD = "hzuNJ6dPmo_2Shc94DTmlVMMY0XsYk-w2oPoEGyPJEs"  # a forge token of the
 def write_second_line(bundle: Path, place: str, line: str, work: Path) -> str:
     """Write ``line`` as the second line of ``place`` in ``bundle``, and say where the scan finds it.
 
-    ``place`` is a file, ``zip!member``, or ``store!git``: a git store, or a git bundle when it ends in
-    ``.bundle``, whose one commit holds the line in a file.
+    ``place`` is a file, ``packed.zst!text``, ``zip!member``, or ``store!git``: a git store, or a git bundle
+    when it ends in ``.bundle``, whose one commit holds the line in a file.
     """
     text = f"first line\n{line}\n"
     file, _, member = place.partition("!")
     (bundle / file).parent.mkdir(parents=True, exist_ok=True)
     if member != "git":
-        if member:
+        if file.endswith(".zst"):
+            (bundle / file).write_bytes(zstd.compress(text.encode()))
+        elif member:
             with zipfile.ZipFile(bundle / file, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr(member, text)
         else:
@@ -106,6 +109,7 @@ def write_second_line(bundle: Path, place: str, line: str, work: Path) -> str:
         ("gateway.calls.jsonl", f'{{"headers": {{"Authorization": "Bearer {FOREIGN_JWT}"}}}}'),
         ("gateway.calls.jsonl", f'{{"headers": {{"Authorization": "Bearer {HEADER_ONLY_JWT}"}}}}'),
         ("gateway.calls.jsonl", f'{{"output": "Authorization=Bearer {FOREIGN_JWT}... -> 401"}}'),
+        ("gateway.calls.otlp.jsonl.zst!text", f'{{"stringValue": "Bearer {FAKE_KEY}"}}'),
     ],
     ids=[
         "provider key",
@@ -123,6 +127,7 @@ def write_second_line(bundle: Path, place: str, line: str, work: Path) -> str:
         "jwt in IAM's form under another key",
         "jwt with IAM's header and other claims",
         "whole foreign jwt followed by an ellipsis",
+        "inside a zstd file",
     ],
 )
 def test_a_real_secret_is_refused_at_its_file_and_line(tmp_path: Path, place: str, line: str) -> None:
@@ -132,6 +137,23 @@ def test_a_real_secret_is_refused_at_its_file_and_line(tmp_path: Path, place: st
     findings = find_secrets(bundle, PublishSettings(), MACHINE)
 
     assert [finding.split(": ", 1)[0] for finding in findings] == [f"{where}:2"]
+
+
+def test_a_zstd_file_that_opens_with_a_frame_to_skip_is_read(tmp_path: Path) -> None:
+    skipped = b"\x50\x2a\x4d\x18\x04\x00\x00\x00note"
+    (tmp_path / "packed.zst").write_bytes(skipped + zstd.compress(f"{FAKE_KEY}\n".encode()))
+
+    findings = find_secrets(tmp_path, PublishSettings(), MACHINE)
+
+    assert findings == ["packed.zst!text:1: a key of a real form"]
+
+
+def test_a_zstd_file_cut_short_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "packed.zst").write_bytes(zstd.compress(b"first line\n")[:-1])
+
+    (finding,) = find_secrets(tmp_path, PublishSettings(), MACHINE)
+
+    assert "Compressed file ended before the end-of-stream marker" in finding
 
 
 def test_a_secret_in_a_file_name_is_refused(tmp_path: Path) -> None:

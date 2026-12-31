@@ -10,7 +10,7 @@ main_task:
     score_levels: [0.25, 0.5, 0.75, 1.0]
     comparison_score: 1.0
   judge_role: research_judge
-  judge_pi_turns: 8
+  judge_pi_turns: 10
   judge_episode_evidence: true
   judge_prompt_ref: prompts.research.judge
 

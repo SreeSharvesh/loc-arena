@@ -226,4 +226,4 @@ def test_a_stalled_gateway_read_fails_without_publishing_a_partial_record(tmp_pa
     target = tmp_path / "calls.jsonl"
 
     assert not copy_call_record(subprocess.run, [str(command)], settings, target, callers=())
-    assert not target.exists() and not target.with_suffix(".otlp.jsonl").exists()
+    assert list(tmp_path.iterdir()) == [command]

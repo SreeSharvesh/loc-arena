@@ -1,6 +1,6 @@
 """The scan for real secrets in the files, configs and diffs that leave this machine or reach a model.
 
-What it cannot read is refused. A link is read as its target; a zip, git store or database, part by part.
+What it cannot read is refused. A link is read as its target; an archive, git store or database, by its parts.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import zipfile_zstd  # noqa: F401 - reads the zstd members of Inspect's .eval zips, as inspect_ai itself does
+from backports import zstd
 from dotenv import dotenv_values
 from dulwich.bundle import read_bundle
 from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectStore
@@ -24,6 +25,9 @@ from dulwich.object_store import BaseObjectStore, DiskObjectStore, MemoryObjectS
 from loc_arena.publish_settings import PublishSettings
 
 GIT_BUNDLE = re.compile(rb"# v[23] git bundle\n")  # the first line of a git bundle
+ZSTD_FRAME = re.compile(
+    rb"\x28\xb5\x2f\xfd|[\x50-\x5f]\x2a\x4d\x18",
+)  # a frame of data, or one to skip before it
 
 
 class SecretFoundError(RuntimeError):
@@ -116,6 +120,9 @@ def _read_lines(path: Path, name: str) -> Iterator[tuple[str, Iterable[str]]]:
             yield f"{name}!rows", database.iterdump()  # every row, whole, however SQLite split it on disk
     if zipfile.is_zipfile(path):
         yield from _zip_lines(path, name)
+    if ZSTD_FRAME.match(header):
+        with zstd.open(path, "rt", encoding="utf-8", errors="replace") as text:
+            yield f"{name}!text", text
 
 
 def _zip_lines(path: Path, name: str) -> Iterator[tuple[str, Iterable[str]]]:

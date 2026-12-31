@@ -51,7 +51,7 @@ wrote in a left-out checkout go with it. The scan skips what is left out.
 
 ## The scan
 
-The publish writes nothing until the scan passes. It reads the members of a zip,
+The publish writes nothing until the scan passes. It reads the members of a zip, the text of a zstd file,
 every object of a git store or bundle, every row of a SQLite file, a link's target and every file's and member's
 name. It refuses the publish on any of these, and names each file and line:
 

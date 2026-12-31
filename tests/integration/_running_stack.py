@@ -18,6 +18,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.episode_stack import REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.inference_gateway import PROJECT_PREFIX
+from loc_arena.settings import LocArenaSettings
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE
 
 from tests.integration._docker_support import read_unhealthy, serve_episode
@@ -112,11 +113,11 @@ def running_stack[S: RunningStack](
         stack.run("down", "--volumes", "--remove-orphans")
 
 
-def stand_in_provider(config: RunConfig) -> dict[str, ComposeService]:
+def stand_in_provider(settings: LocArenaSettings) -> dict[str, ComposeService]:
     """The compose entry of a stand-in for the model provider, which answers at ``http://mock:9000``."""
     return {
         "mock": {
-            "image": config.settings.stack.image,
+            "image": settings.stack.image,
             "command": ["python", "-u", "/mock_upstream.py"],
             "volumes": [f"{MOCK}:/mock_upstream.py:ro"],
             "networks": ["egress-net"],

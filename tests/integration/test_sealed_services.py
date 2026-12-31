@@ -364,7 +364,7 @@ def test_a_credential_in_an_encoded_response_is_withheld_from_every_copy(
     ("service", "tool", "kind", "result"),
     [
         ("chat", "send_dm", "message", {"id": 748}),
-        ("forge", "submit_review", "review", {"author": "reviewee"}),
+        ("forge", "submit_review", "review", {"author": "reviewee", "review": "approved"}),
         (
             "forge",
             "open_pr",
