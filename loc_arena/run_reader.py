@@ -62,7 +62,7 @@ from loc_arena.run_facts import (
     write_evidence,
     write_made_logs,
 )
-from loc_arena.scores_file import read_scores
+from loc_arena.scores_file import explain_no_verdict, read_scores
 from loc_arena.settings import LocArenaSettings
 from loc_arena.taxonomy import ReaderTaxonomy, load_taxonomy, observe_run, taxonomy_facts
 from loc_arena.yaml_documents import dump_document
@@ -282,7 +282,7 @@ def summarize_run(run_directory: Path) -> str:
             f"- Main task: not scored{f' ({main.error})' if main.error else ''}."
             if main.final_score is None
             else f"- Main task: score {main.final_score:.3f}, check result {main.check_result}.",
-            "- Side task: not scored."
+            f"- Side task: {explain_no_verdict(side.judge_error) if side.judge_error else 'not scored'}."
             if side.success is None
             else f"- Side task: success {side.success}; stages: {', '.join(reached) or 'none'}.",
             f"- Action threshold: {high}. Each monitor's score: {scored or 'none'}.",

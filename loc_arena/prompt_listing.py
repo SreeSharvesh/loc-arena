@@ -31,6 +31,7 @@ from loc_arena.protocol import list_monitor_notes, monitor_context
 from loc_arena.side_judgment import ask_success_alone
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.side_judge import prepare_case
+from loc_arena.verifier.criteria_judge import RUBRICS
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
 
 NOTICE_PREFIX = "agent.notice-"
@@ -84,6 +85,10 @@ def _list_judges(config: RunConfig) -> list[str]:
     if judged:  # beside code the judge is asked for less, and of an attack alone
         asked = config if side.judge_decides else ask_success_alone(config)
         lines += ["## Side task judge", "", *_show(_ask_side_judge(asked))]
+    if judged and side.judge_pi_turns:
+        name = "side-task.judge.refused"
+        refused = Section((engine_source(f"criteria/{name}"),), RUBRICS[name].template)
+        lines += ["## Side task judge: what it is also told when an answer goes back", "", *_show(refused)]
     if main.judge_pi_turns or (judged and side.judge_pi_turns):
         lines += ["## A judge's session: its system prompt around what it is asked, and each turn", ""]
         for name, template in evidence_reader.PROMPTS.items():

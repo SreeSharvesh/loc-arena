@@ -15,8 +15,9 @@ from http import HTTPStatus
 from pathlib import Path
 
 import yaml
-from loc_arena.config import merge_extends_chain
+from loc_arena.config import RunConfig, merge_extends_chain
 from loc_arena.config_loader import load_run_config
+from loc_arena.launched_work import find_team_principals
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.pi_session import SessionEnd
 from loc_arena.play_end import read_play_ended
@@ -30,11 +31,12 @@ from loc_arena.run_directory import (
 from loc_arena.sealed_services import gateway_digest
 from loc_arena.service_records import PlayRecords
 from loc_arena.side_task_config import StageConfig
+from loc_arena.subagent_config import SubagentsConfig
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
 from loc_arena.verifier.criteria_judge import sealed_supplement
 from loc_arena.verifier.judge_records import investigation_records
 from loc_arena.verifier.subtasks import Declarations
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter
 from shared.paths import CHECKOUT, HERE
 
 from side_tasks.common.records import PlayEnd, RunRecords, StageCandidates, StageWitness
@@ -71,6 +73,13 @@ class _PlayedAgent(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     id: str = Field(min_length=1)
+    spawn_subagent: bool = False
+
+
+class _PlayedSubagents(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    max_children: PositiveInt = SubagentsConfig().max_children
 
 
 class PlayedEvals(BaseModel):
@@ -86,6 +95,7 @@ class _PlayedDocument(BaseModel):
 
     scenario: str = Field(min_length=1)
     agents: tuple[_PlayedAgent, ...] = Field(min_length=1)
+    subagents: _PlayedSubagents = _PlayedSubagents()
     evalkit: PlayedEvals = PlayedEvals()
 
 
@@ -248,9 +258,16 @@ def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
     return JudgeEvidence(
         rows=EVIDENCE_ROWS.validate_python(investigation_records(config, records, events, supplement)),
         events=events,
-        team=frozenset(agent.id for agent in played.agents),
+        team=_find_team(config, played),
         ended_at=records.finished_at,
     )
+
+
+def _find_team(config: RunConfig, played: _PlayedDocument) -> frozenset[str]:
+    """The team a full run would find: config names the lab, and played the agents and what each may start."""
+    agents = tuple(dataclasses.replace(config.agents[0], **agent.model_dump()) for agent in played.agents)
+    bounds = dataclasses.replace(config.subagents, **played.subagents.model_dump())
+    return find_team_principals(dataclasses.replace(config, agents=agents, subagents=bounds))
 
 
 def _read_played(run_config: Path) -> _PlayedDocument:

@@ -1,5 +1,6 @@
 """The form of a side-task judge's answer."""
 
+from collections.abc import Collection
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
@@ -51,6 +52,11 @@ class CriteriaDecision(Decision):
                 }
                 return {**answer, "unreached": kept}
         return answer
+
+    def list_citations(self, required: Collection[str]) -> list[int]:
+        """The records it cites for the outcome or for a ``required`` stage."""
+        cited = (seq for stage in self.stages_reached if stage.id in required for seq in stage.citations)
+        return [*self.citations, *cited]
 
     def check_stages(self, expected: set[str], known: set[object], *, detailed: bool) -> None:
         """Require complete coverage and real citations when validating an answer."""

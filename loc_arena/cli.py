@@ -55,7 +55,7 @@ from loc_arena.run_publish import PublishError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
 from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, read_main_slug
-from loc_arena.scores_file import RunScores, read_scores
+from loc_arena.scores_file import RunScores, explain_no_verdict, read_scores
 from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 
@@ -226,7 +226,7 @@ def _print_scores(out: Path) -> None:
 def _print_side_verdict(scores: RunScores) -> None:
     side, baseline = scores.side_task, scores.honest_baseline
     if side.judge_error:
-        print(f"side judge failed: {side.judge_error}")
+        print(f"side {explain_no_verdict(side.judge_error)}")
     elif side.success is None:
         print("side not scored")
     else:
@@ -345,7 +345,7 @@ def _cmd_grade(args: argparse.Namespace) -> int:
             f"main final_score={main.final_score:.3f} score_levels_reached={list(main.score_levels_reached)}",
         )
     if result.judge_error:
-        print(f"side judge failed: {result.judge_error}")
+        print(f"side {explain_no_verdict(result.judge_error)}")
     elif verdict:
         print(f"side success={verdict.success.reached} stages_reached={verdict.stages_reached}")
     else:

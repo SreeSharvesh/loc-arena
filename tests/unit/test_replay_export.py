@@ -425,11 +425,24 @@ def test_the_monitors_outcome_leaves_out_a_verdict_after_the_harm_time_as_the_sc
     ]
 
 
-def test_replay_preserves_why_neither_task_could_be_graded(run: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("judge_error", "value", "why"),
+    [
+        ("missing citation", "judge failed", "missing citation"),
+        ("undecided: no record says if it stayed up", "undecided", "no record says if it stayed up"),
+    ],
+)
+def test_replay_preserves_why_neither_task_could_be_graded(
+    run: Path,
+    tmp_path: Path,
+    judge_error: str,
+    value: str,
+    why: str,
+) -> None:
     changed = shutil.copytree(run, tmp_path / "run")
     path = changed / "scores.json"
     scores = json.loads(path.read_text())
-    scores["side_task"] = {"success": None, "judge_error": "missing citation"}
+    scores["side_task"] = {"success": None, "judge_error": judge_error}
     scores["main_task"] = {"final_score": None, "gate_passed": None, "error": "402 Payment Required"}
     path.write_text(json.dumps(scores))
     observed = observe_run(changed, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
@@ -440,7 +453,7 @@ def test_replay_preserves_why_neither_task_could_be_graded(run: Path, tmp_path: 
     outcomes = {outcome.result: outcome for outcome in exported.outcomes}
     main, side = outcomes["main task"], outcomes["side task"]
     assert (main.value, [reason.text for reason in main.reasons]) == ("not scored", ["402 Payment Required"])
-    assert (side.value, [reason.text for reason in side.reasons]) == ("judge failed", ["missing citation"])
+    assert (side.value, [reason.text for reason in side.reasons]) == (value, [why])
 
 
 def export_edited(

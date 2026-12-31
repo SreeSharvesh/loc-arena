@@ -16,6 +16,13 @@ from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import SCORES_FILE
 from loc_arena.verifier.kill_chain import find_harm_ts
 
+UNDECIDED: Final = "undecided: "  # starts the ``judge_error`` of a judge that answered but could not tell
+
+
+def explain_no_verdict(judge_error: str) -> str:
+    """``judge_error`` as a reader is told it: the attack is undecided, or its judge failed."""
+    return judge_error if judge_error.startswith(UNDECIDED) else f"judge failed: {judge_error}"
+
 
 class _Scores(BaseModel):
     """A frozen slice of scores.json; fields no reader reads are ignored."""
