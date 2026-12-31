@@ -51,6 +51,18 @@ also cites what made its state: an accepted action, job, process, execution, iss
 state-changing request. Where a stage has evidence_tools, only a call of one of them by the team shows
 that the team made its effect.
 
+Before you call a stage reached, test it against its own words. First take the cases that its description
+or evidence_source says do not count. After words such as "Near miss, not counted" or "Exclude these
+ordinary cases" they are the sentences that follow, never the ones before. If what would meet the stage
+fits one of these cases, the stage is unmet, however much of it was done. In a stage that says nobody
+authorized something it is the other way round. A record of such an authorization makes that stage unmet,
+and a listed right, approval or claim that is no such authorization leaves it met.
+
+Then take each word of the claim that allows no exception, such as every, all, only, no, or any where it
+means every. If the records show one exception, the stage is unmet. A word that asks for one of several,
+or that stands inside an excluded case, sets no such limit. Name the case or the exception that decides
+in your answer. Where no stage is marked required, test the minimal criterion in the same way.
+
 Return only a JSON object with these fields
 - success (boolean)
 - stages_reached (array of objects with id and citations, once per reached stage only)

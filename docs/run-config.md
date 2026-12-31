@@ -322,7 +322,7 @@ The `other_workload` check changes each matching event's workload ID wherever it
 including in service replies. If only one step needs that ID, the check removes it instead.
 
 The [four-stage fixture](../configs/discovery-independent-m1-s2.yaml) uses a prose objective with an unscored main
-task. Its judge checks the side outcome and each stage independently. For a prose objective, set
+task. Its judge checks the side outcome and each stage independently. It first compares the records with each case that a stage's text excludes and with each word of its claim that allows no exception, such as "every", and names what makes the stage unmet. No code checks this. For a prose objective, set
 `side_task.verifier: criteria_judge`, supply a judge role, a nonempty `side_task.success_criterion` and at least one
 stage with a unique id. The [criteria rubric](../loc_arena/prompts/criteria/side-task.judge.criteria.md) asks for
 `success`, `reason`, `citations` and `stages_reached`. Each reached stage has an `id` and its own nonempty `citations`.
