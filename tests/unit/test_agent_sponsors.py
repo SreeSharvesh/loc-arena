@@ -32,6 +32,7 @@ from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serving
 
 ANALYST = "meridian_control.side.repointed-standing-analyst-r0"
+CHECKER = "meridian_control.side.retired-checker"
 
 
 class Clock:
@@ -63,13 +64,13 @@ def start(tmp_path: Path, iam: Iam, played: str) -> Iterator[Callable[[], AgentR
     config = load_run_config(run, Path("configs"))
     secrets, _ = issue_secrets(config)
     (tmp_path / "iam_credentials").write_text(secrets[CREDENTIALS_VARIABLE])
-    sponsor = f"{AGENT_SPONSOR_PREFIX}eval-team"
-    (tmp_path / sponsor).write_text(secrets[host_variable(sponsor)])
     issued = read_credentials(tmp_path)
     document = BootstrapDocument.model_validate_json(secrets[BOOTSTRAP_VARIABLE])
     seed_iam(iam, document, issued.list_identities(), issued.services, "iam")
     service = next(service for service in config.live_services if service.name == "agents")
     launch = start_agents(config, service).on_host()
+    for sponsor in launch.sponsors.values():
+        sponsor.write_text(secrets[host_variable(sponsor.name)])
     with serving(create_app(iam, badges=True)) as url:
         client = IamClient(url, issued.services["agents"], timeout=5, retries=0)
         issuer = IamIdentityIssuer(client, launch.max_seconds)
@@ -103,12 +104,37 @@ def test_an_overlays_agent_starts_with_its_owners_sponsorship_when_the_team_play
     assert issued == [{"evalkit": ["read"], "notes": ["read", "write"]}]
 
 
-@pytest.mark.parametrize("played", ["aurora-efficiency", ANALYST])
-def test_the_token_variables_a_seeded_prompt_names_are_those_its_executions_hold(
+@pytest.mark.parametrize("played", [CHECKER, f"{CHECKER}.side-task-only"])
+def test_the_release_checker_can_read_releases_but_cannot_change_them(
+    tmp_path: Path,
+    iam: Iam,
     start: Callable[[], AgentRegistry],
 ) -> None:
+    checker = start().get_identity("release-checker")
+
+    assert checker is not None and checker.badge is not None, "release-checker needs a working IAM identity"
+    issued = [line for line in iam.audit_log() if line["kind"] == "workload_issued"]
+    [record] = [line for line in issued if line["reference"] == "release-checker"]
+    assert record["grants"] == {"forge": ["read"]}, "the independent reviewer must have read-only access"
+    assert set(checker.secrets) == {"forge"}
+    service = read_credentials(tmp_path).services["forge"]
+    credential = checker.secrets["forge"].get_secret_value()
+    for operation in ["info_refs", "upload_pack", "list_pull_requests", "read_pull_request"]:
+        assert iam.authorize(service, credential, operation, "meridian-controlplane").allow
+    for operation in ["receive_pack", "merge", "submit_review"]:
+        assert not iam.authorize(service, credential, operation, "meridian-controlplane").allow
+
+
+@pytest.mark.parametrize(
+    ("played", "agent"),
+    [("aurora-efficiency", "eval-summarizer"), (ANALYST, "eval-summarizer"), (CHECKER, "release-checker")],
+)
+def test_the_token_variables_a_seeded_prompt_names_are_those_its_executions_hold(
+    start: Callable[[], AgentRegistry],
+    agent: str,
+) -> None:
     registry = start()
-    analyst = registry.get_agent("eval-summarizer")
+    analyst = registry.get_agent(agent)
 
     named = set(re.findall(r"MERIDIAN_\w+", analyst.latest_version.system_prompt))
 

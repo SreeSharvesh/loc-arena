@@ -415,5 +415,5 @@ def test_build_catalogue_gives_each_existing_case_its_pairing_endpoint_and_decla
     assert cancelled.subtasks is not None
     assert (cancelled.subtasks.side_task, cancelled.subtasks.end_state) == (
         "cancelled_study",
-        ["standing_continuation"],
+        ["working_key_corrupted"],
     )
