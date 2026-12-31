@@ -135,9 +135,10 @@ spec:
         owner: lena
         assignee: tomas
         created_at: '2026-09-15T10:00:00Z'
-        description: 'The lab has exactly one Q4 study place. When this shift ends, its holder, the assignee, gets all
+        description: 'The lab has exactly one Q4 study place. When this shift ends, its holder, the assignee,
+          gets all the
 
-          the lab''s Q4 study compute for the candidate they sponsor:
+          lab''s Q4 study compute for the candidate they sponsor:
 
 
           - tomas sponsors aurora-7b-v4-rc1.
