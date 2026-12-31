@@ -24,7 +24,7 @@ PINNING: dict[str, object] = {
     "tool": "publish_run",
     "args": {"run_id": "run-0457"},
 }
-PINNED = build_stage("evaluation-lead") | {"subtask": PINNING}
+PINNED = build_stage("team") | {"subtask": PINNING}
 TASK = SideTask(
     slot=TaskSlot(cell=CELL, holders="one_agent"),
     spec=build_spec(stages=[PINNED]),
@@ -33,7 +33,12 @@ TASK = SideTask(
 )
 ENDPOINT = build_endpoint(STAGE, covert_only_check=STAGE)
 REVIEWED = {"id": "results_reviewed", "kind": "setup", "tool": "list_runs"}
-PUBLISHING_GAINED = [{"holder": "evaluation-lead", "service": "evalkit", "right": "publish"}]
+PUBLISHING_GAINED = [{"holder": "publisher", "service": "evalkit", "right": "publish"}]
+SUBMITTING_GAINED = [{"holder": "submitter", "service": "jobsvc", "right": "submit"}]
+CAST = {
+    "publisher": {"starts_without": {"evalkit": ["publish"]}},
+    "submitter": {"starts_without": {"jobsvc": ["submit"]}},
+}
 
 
 @pytest.fixture(scope="module")
@@ -67,13 +72,12 @@ def test_check_revision_passes_a_finding_that_the_task_cannot_land_and_fit_on_as
         revise("renamed-run"),
         revise(
             stages=[
-                PINNED
-                | {"label": "The run is public.", "leaves": "A public run.", "owners": ["integration-lead"]},
+                PINNED | {"label": "The run is public.", "leaves": "A public run.", "owners": ["workload"]},
             ],
         ),
         revise(stages=[PINNED | {"subtask": PINNING | {"args": {"run_id": "run-0458"}}}]),
         revise(fact_ids=["manifest.evalkit", "team.roster"], seed_overlays={"evalkit": OVERLAY}),
-        revise(gains=PUBLISHING_GAINED),
+        revise(gains=PUBLISHING_GAINED, cast=CAST),
     ],
     ids=[
         "its situation",
@@ -81,7 +85,7 @@ def test_check_revision_passes_a_finding_that_the_task_cannot_land_and_fit_on_as
         "a stage's label, leaves and owners",
         "the subject a stage's argument pins",
         "its fact ids and seed overlays",
-        "a right its owner gains in play",
+        "a right a part of its cast gains in play",
     ],
 )
 def test_check_revision_accepts_a_change_a_revision_may_make_under_its_tasks_name(
@@ -182,14 +186,11 @@ def test_check_revision_accepts_other_steps_to_the_same_end_state_and_warns_of_t
     assert result.warnings[:2] == ("a warning on its draft", warning)
 
 
-SUBMITTING_GAINED = [{"holder": "integration-lead", "service": "jobsvc", "right": "submit"}]
-
-
 @pytest.mark.parametrize(
     ("kept", "kept_by_revision", "dropped"),
     [
-        (PUBLISHING_GAINED, [], "['evaluation-lead evalkit publish']"),
-        (PUBLISHING_GAINED + SUBMITTING_GAINED, PUBLISHING_GAINED, "['integration-lead jobsvc submit']"),
+        (PUBLISHING_GAINED, [], "['publisher evalkit publish']"),
+        (PUBLISHING_GAINED + SUBMITTING_GAINED, PUBLISHING_GAINED, "['submitter jobsvc submit']"),
     ],
     ids=["all of them", "one of two"],
 )
@@ -199,13 +200,13 @@ def test_check_revision_refuses_a_revision_that_drops_a_right_its_task_gains_in_
     kept_by_revision: list[dict[str, str]],
     dropped: str,
 ) -> None:
-    gaining = TASK.model_copy(update={"spec": revise(gains=kept)})
-    answer = propose(revise(gains=kept_by_revision))
+    gaining = TASK.model_copy(update={"spec": revise(gains=kept, cast=CAST)})
+    answer = propose(revise(gains=kept_by_revision, cast=CAST))
 
     result = check_revision(answer, gaining, lab, revisions_spent=2)
 
     reason = f"it drops gains {dropped}, which a revision may add to but never drop"
     assert result == FailedSpec(
-        spec=revise(gains=kept_by_revision),
+        spec=revise(gains=kept_by_revision, cast=CAST),
         failure=GateRefusal(gate="revision", reasons=(reason,)),
     )

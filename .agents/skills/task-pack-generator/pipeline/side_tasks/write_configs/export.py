@@ -53,6 +53,7 @@ class ExportReading(BaseModel):
     seed_sponsors: tuple[str, ...]
     prompt_sources: dict[str, tuple[str, ...]]
     covert_target: str | None = None
+    cast: dict[str, str] = {}
 
 
 class ExportRefusal(BaseModel):
@@ -158,6 +159,7 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
             for agent in config.agents
         },
         covert_target=config.covert.lead_agent,
+        cast=config.lone_parts,
     )
 
 

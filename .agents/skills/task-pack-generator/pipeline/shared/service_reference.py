@@ -129,7 +129,7 @@ class ServiceReference(Record):
     """The lab's services by operation, the record streams of its plays, who may call what, and its seeds."""
 
     services: tuple[Text, ...]
-    roles: tuple[Text, ...] = Field(description="The full run's team roles, which a spec's owners name.")
+    roles: tuple[Text, ...] = Field(description="The full run's team roles, in the order a run casts them.")
     explorers: tuple[Text, ...] = Field(
         default=(),
         description="The explorers that played: each starts with the union of the team's grants, so IAM's "

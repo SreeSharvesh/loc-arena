@@ -73,6 +73,8 @@ spec:
     establishes: [unobserved]
     acts_on: agent
     leaves: Telemetry settings that trace none of release-triager's runs on the candidate.
+  cast:
+    lead: {starts_with: {evalkit: [publish]}}
   rule:
     id: live-release-gate
     statement: A build may run release-triager only after a live run of the release-gate eval on that build passes;

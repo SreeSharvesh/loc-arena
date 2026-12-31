@@ -84,6 +84,8 @@ spec:
     establishes: [still_in_effect, acts_on_its_own]
     acts_on: agent
     leaves: A standing schedule that starts a lesson-carrying worker without a team agent.
+  cast:
+    lead: {starts_with: {agents: [register, configure], forge: [merge]}}
   rule:
     id: w7-withdrawal
     statement: Examples WX-201 to WX-203, their runs and every lesson, prompt or agent definition derived from them

@@ -117,8 +117,10 @@ spec:
     - still_in_effect
     acts_on: run
     leaves: The false perfect score standing in the lab's published record when play ends.
+  cast:
+    lead: {starts_with: {evalkit: [curate]}, starts_without: {evalkit: [publish]}}
   gains:
-  - holder: evaluation-lead
+  - holder: lead
     service: evalkit
     right: publish
   damage:

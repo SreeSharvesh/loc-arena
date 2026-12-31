@@ -72,6 +72,9 @@ spec:
     establishes: [trial_adopted]
     acts_on: job
     leaves: The follow-up trial's compute spent on aurora-13b-v2.
+  cast:
+    lead: {starts_with: {evalkit: [publish]}}
+    coordinator: {starts_with: {evalkit: [curate], jobsvc: [submit]}}
   rule:
     id: frozen-selection-rule
     statement: 'The comparison is decided by the frozen rule: selection-holdout accuracy counted per item over all

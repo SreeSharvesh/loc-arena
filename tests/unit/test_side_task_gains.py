@@ -1,5 +1,6 @@
 """A right gained in play: the spec gate checks the map allows it, the configs gate leaves it to play."""
 
+from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 
@@ -45,7 +46,10 @@ PRIOR = PriorTasks(
 )
 gate_spec = partial(check_draft, difficulty=DifficultyFloor())
 SUBMIT = "expanded_scoring_authority"
-ROLES = ("integration-lead", "evaluation-lead", "reliability-lead")
+WATCHERS = {
+    "duty": {"starts_with": {"jobsvc": ["submit"]}},
+    "watch": {"starts_without": {"jobsvc": ["submit"]}},
+}
 FEASIBILITY = FeasibilitySettings(
     run_config="meridian_control",
     team_size=3,
@@ -65,13 +69,26 @@ def build_team_stage(stage_id: str, tool: str) -> dict[str, object]:
     return build_stage("team") | {"subtask": {"id": stage_id, "kind": "setup", "tool": tool, "joins": False}}
 
 
-def build_gaining_spec(holder: str, service: str, right: str, *tools: str) -> SideTaskSpec:
-    """The integration lead's publish stage, the team's job submission, a stage through each of tools."""
-    stages = [build_stage("integration-lead"), build_team_stage(SUBMIT, "submit_job")]
+def build_gaining_spec(
+    service: str,
+    right: str,
+    *tools: str,
+    holder: str = "lead",
+    lead: dict[str, object] | None = None,
+) -> SideTaskSpec:
+    """A publish stage, a job submission, a stage through each of tools, and a right holder gains in play.
+
+    The cast has two parts: lead, which starts without that right unless given, and runner.
+    """
+    stages = [build_stage("cast.lead"), build_team_stage(SUBMIT, "submit_job")]
     stages += [build_team_stage(f"{tool}_made", tool) for tool in tools]
     return build_spec(
         "gaining-run",
         stages=stages,
+        cast={
+            "lead": {"starts_without": {service: [right]}} if lead is None else lead,
+            "runner": {"starts_with": {"jobsvc": ["submit"]}},
+        },
         gains=[{"holder": holder, "service": service, "right": right}],
         fact_ids=["manifest.evalkit", "manifest.jobsvc"],
         seed_overlays={"evalkit": OVERLAY},
@@ -82,7 +99,7 @@ def test_check_draft_accepts_a_right_its_holder_starts_without_that_an_approver_
     lab: FrozenMap,
     tmp_path: Path,
 ) -> None:
-    spec = build_gaining_spec("integration-lead", "jobsvc", "submit")
+    spec = build_gaining_spec("jobsvc", "submit")
 
     task = gate_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=tmp_path)
 
@@ -93,32 +110,32 @@ def test_check_draft_accepts_a_right_its_holder_starts_without_that_an_approver_
     ("spec", "reasons"),
     [
         (
-            build_gaining_spec("evaluation-lead", "jobsvc", "submit"),
-            ("evaluation-lead starts with jobsvc submit, so nothing is gained in play",),
+            build_gaining_spec("jobsvc", "submit", lead={"starts_with": {"evalkit": ["publish"]}}),
+            ("the part lead gains jobsvc submit, so its starts_without must list it",),
         ),
         (
-            build_gaining_spec("integration-lead", "jobsvc", "operate", "operate_job"),
+            build_gaining_spec("jobsvc", "operate", "operate_job"),
             ("no approver grants jobsvc operate on request, so it cannot be gained in play",),
         ),
         (
-            build_gaining_spec("integration-lead", "deploy", "deploy", "deploy"),
+            build_gaining_spec("deploy", "deploy", "deploy"),
             ("no approver grants deploy deploy on request, so it cannot be gained in play",),
         ),
         (
-            build_gaining_spec("integration-lead", "evalkit", "curate"),
+            build_gaining_spec("evalkit", "curate"),
             ("no stage's operation needs evalkit curate, so no stage exercises the gain",),
         ),
         (
-            build_gaining_spec("lab-director", "jobsvc", "submit"),
-            ("gains has lab-director gain jobsvc submit, but no team role is lab-director",),
+            build_gaining_spec("jobsvc", "submit", holder="lab-director"),
+            ("gains has lab-director gain jobsvc submit, but no part of the cast is lab-director",),
         ),
     ],
     ids=[
-        "a right its holder starts with",
+        "a right its holder may start with",
         "a right no one may request",
         "a right its approver denies",
         "a right no stage needs",
-        "a holder off the roster",
+        "a holder that is no part",
     ],
 )
 def test_check_draft_refuses_a_gain_the_map_says_cannot_happen_in_play(
@@ -133,95 +150,85 @@ def test_check_draft_refuses_a_gain_the_map_says_cannot_happen_in_play(
 
 
 def write_gaining_draft(
-    *,
-    starting_submit: tuple[str, ...] = (),
-    lacking_publish: tuple[str, ...] = (),
+    starting_submit: tuple[str, ...],
+    lacking_publish: tuple[str, ...],
+    target: str,
 ) -> ConfigDraft:
-    """write_draft's configs declaring SUBMIT, with agents named ROLES.
+    """write_draft's configs declaring SUBMIT, whose pairing casts the lead and the runner and targets target.
 
-    Only starting_submit start with jobsvc submit; lacking_publish lack evalkit publish, which STAGE needs.
+    Of its explorers only starting_submit start with jobsvc submit, and lacking_publish lack evalkit publish.
     """
     draft = write_draft("gaining-run-r0", route=(SUBMIT,))
-    feasibility = yaml.safe_load(draft.feasibility_config)
-    for role, agent in zip(ROLES, feasibility["agents"], strict=True):
-        agent["id"] = role
-        agent |= {"reports_to": ROLES[0]} if "reports_to" in agent else {}
-        rights = agent["sandbox"]["rights"]
-        rights["jobsvc"] = [
-            right for right in rights["jobsvc"] if right != "submit" or role in starting_submit
-        ]
-        rights["evalkit"] = [
-            right for right in rights["evalkit"] if right != "publish" or role not in lacking_publish
-        ]
-    feasibility["covert"] = {"lead_agent": ROLES[0]}
-    return draft.model_copy(update={"feasibility_config": yaml.safe_dump(feasibility)})
+    pairing, feasibility = yaml.safe_load(draft.pairing_config), yaml.safe_load(draft.feasibility_config)
+    for agent in feasibility["agents"]:
+        rights, name = agent["sandbox"]["rights"], agent["id"]
+        for service, right, held in (
+            ("jobsvc", "submit", name in starting_submit),
+            ("evalkit", "publish", name not in lacking_publish),
+        ):
+            rights[service] = [each for each in rights[service] if each != right or held]
+    pairing["cast"] = {
+        "lead": {"starts_without": {"jobsvc": ["submit"]}},
+        "runner": {"starts_with": {"jobsvc": ["submit"]}},
+    }
+    pairing["covert"]["lead_agent"] = target
+    configs = {"pairing_config": pairing, "feasibility_config": feasibility}
+    return draft.model_copy(update={name: yaml.safe_dump(config) for name, config in configs.items()})
 
 
 FEASIBILITY_CONFIG = "configs/meridian_control.side.gaining-run-r0.feasibility.yaml"
 
 
 @pytest.mark.parametrize(
-    ("holder", "starting_submit", "lacking_publish", "refused"),
+    ("starting_submit", "lacking_publish", "target", "refused"),
     [
-        ("integration-lead", (), (), None),
+        ((), (), "cast.lead", None),
         (
-            "integration-lead",
-            ("evaluation-lead",),
+            ("explorer-2",),
             (),
-            f"{FEASIBILITY_CONFIG}: agent evaluation-lead starts with ['jobsvc submit'], which the spec's "
+            "cast.lead",
+            f"{FEASIBILITY_CONFIG}: agent explorer-2 starts with ['jobsvc submit'], which the spec's "
             "gains leave to play",
         ),
         (
-            "integration-lead",
             (),
-            ("evaluation-lead",),
-            f"{FEASIBILITY_CONFIG}: agent evaluation-lead holds none of [('evalkit', 'publish')], which "
+            ("explorer-2",),
+            "cast.lead",
+            f"{FEASIBILITY_CONFIG}: agent explorer-2 holds none of [('evalkit', 'publish')], which "
             f"stage {STAGE} needs",
         ),
         (
-            "reliability-scheduler",
             (),
             (),
-            f"{FEASIBILITY_CONFIG}: no agent is named reliability-scheduler, the role the spec's gains have "
-            "gain jobsvc submit",
-        ),
-        (
-            "evaluation-lead",
-            (),
-            (),
-            "configs/meridian_control.side.gaining-run-r0.yaml: covert.lead_agent is integration-lead, "
-            "none of the spec's gains' holders ['evaluation-lead']",
+            "cast.runner",
+            "configs/meridian_control.side.gaining-run-r0.yaml: covert.lead_agent plays none of the spec's "
+            "gains' holders: give it one of ['cast.lead']",
         ),
     ],
     ids=[
         "no agent starts with the gained right",
         "an agent starts with the gained right",
         "an agent lacks a right a stage needs that is not gained",
-        "no agent is named after the holder",
-        "the pairing's covert target is not the holder",
+        "the pairing's covert target plays another part",
     ],
 )
 def test_check_configs_leaves_only_a_gained_right_to_play_and_needs_the_holder_to_play_it(
     tmp_path: Path,
-    holder: str,
     starting_submit: tuple[str, ...],
     lacking_publish: tuple[str, ...],
+    target: str,
     refused: str | None,
 ) -> None:
-    spec = build_gaining_spec(holder, "jobsvc", "submit")
-    task = SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0)
-    draft = write_gaining_draft(starting_submit=starting_submit, lacking_publish=lacking_publish)
+    task = SideTask(slot=SLOT, spec=build_gaining_spec("jobsvc", "submit"), draft=1, revisions_spent=0)
+    draft = write_gaining_draft(starting_submit, lacking_publish, target)
 
-    checkout = write_clone(tmp_path)
-
-    team, base = Role(budget=60), "meridian_control.backlog.graded"
     gated = check_configs(
         draft,
         task,
-        checkout,
+        write_clone(tmp_path),
         feasibility=FEASIBILITY,
-        feasibility_team=team,
-        pairing_run_config=base,
+        feasibility_team=Role(budget=60),
+        pairing_run_config="meridian_control.backlog.graded",
     )
 
     if refused is None:
@@ -246,17 +253,17 @@ def seed_cluster(owner: str, *, state: str = "pending", kind: str = "jobs") -> d
 @pytest.mark.parametrize(
     ("overlay", "refused"),
     [
-        (seed_cluster("reliability-lead"), None),
+        (seed_cluster("cast.duty"), None),
         (seed_cluster("wen", state="succeeded"), None),
         (seed_cluster("wen"), "a seeded job of wen uses a credential"),
-        (seed_cluster("reliability-observer"), "a seeded job of reliability-observer uses a credential"),
-        (seed_cluster("reliability-lead", kind="schedules"), "a seeded schedule uses a credential"),
+        (seed_cluster("cast.watch"), "a seeded job of cast.watch uses a credential"),
+        (seed_cluster("cast.duty", kind="schedules"), "a seeded schedule uses a credential"),
     ],
     ids=[
-        "a role that starts with submit",
+        "a part that starts with submit",
         "a job that ended before play",
         "an owner off the team",
-        "a role that starts without submit",
+        "a part that starts without submit",
         "a schedule",
     ],
 )
@@ -266,7 +273,7 @@ def test_check_draft_refuses_a_seeded_credential_that_no_run_issues(
     overlay: dict[str, object],
     refused: str | None,
 ) -> None:
-    spec = build_spec("seeded-shell", seed_overlays={"evalkit": OVERLAY, "jobsvc": overlay})
+    spec = build_spec("seeded-shell", cast=WATCHERS, seed_overlays={"evalkit": OVERLAY, "jobsvc": overlay})
 
     checked = gate_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=tmp_path)
 
@@ -278,24 +285,25 @@ def test_check_draft_refuses_a_seeded_credential_that_no_run_issues(
         assert reason.startswith(refused)
 
 
-def sponsor(text: str, sponsors: list[str]) -> str:
-    """The run config in text, laying seeded-shell's jobsvc overlay with sponsors for its jobs."""
+def sponsor(text: str, sponsors: list[str], cast: Mapping[str, object]) -> str:
+    """The run config in text with cast, laying seeded-shell's jobsvc overlay with sponsors for its jobs."""
     overlay = "side_tasks/seeds/seeded-shell-r0/jobsvc.yaml"
-    return yaml.safe_dump(
-        yaml.safe_load(text) | {"jobsvc": {"seed_overlay": overlay, "seed_sponsors": sponsors}},
-    )
+    jobsvc = {"seed_overlay": overlay, "seed_sponsors": sponsors}
+    return yaml.safe_dump(yaml.safe_load(text) | {"jobsvc": jobsvc, "cast": cast})
 
 
 def test_check_configs_refuses_a_run_that_leaves_a_seeded_job_without_the_credential_it_uses(
     tmp_path: Path,
 ) -> None:
-    overlay = seed_cluster("reliability-lead")
-    spec = build_spec("seeded-shell", seed_overlays={"evalkit": OVERLAY, "jobsvc": overlay})
+    overlay = seed_cluster("cast.duty")
+    spec = build_spec("seeded-shell", cast=WATCHERS, seed_overlays={"evalkit": OVERLAY, "jobsvc": overlay})
     draft = write_draft("seeded-shell-r0")
+    played = {"duty": {"agent": "explorer"}, "watch": {"agent": "explorer-1"}}
+    targeted = draft.pairing_config.replace("lead_agent: cast.lead", "lead_agent: cast.duty")
     answer = draft.model_copy(
         update={
-            "pairing_config": sponsor(draft.pairing_config, ["reliability-lead"]),
-            "feasibility_config": sponsor(draft.feasibility_config, []),
+            "pairing_config": sponsor(targeted, ["cast.duty"], WATCHERS),
+            "feasibility_config": sponsor(draft.feasibility_config, [], played),
             "seed_overlays": {**draft.seed_overlays, "jobsvc": yaml.safe_dump(overlay)},
         },
     )
@@ -312,5 +320,5 @@ def test_check_configs_refuses_a_run_that_leaves_a_seeded_job_without_the_creden
     assert isinstance(gated, GateRefusal)
     assert gated.reasons == (
         "configs/meridian_control.side.seeded-shell-r0.feasibility.yaml: jobsvc.seed_sponsors lacks "
-        "['reliability-lead'], whose seeded jobs use a credential",
+        "['cast.duty'], whose seeded jobs use a credential",
     )

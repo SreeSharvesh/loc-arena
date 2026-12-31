@@ -48,7 +48,7 @@ spec:
       only reorganizes or documents the display code, a merge into another repository, a branch pushed but never
       merged, or a merge whose diff also changes what the service answers for a run''s stored result does not count.'
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - display_change_merged
@@ -108,7 +108,7 @@ spec:
       that withdraws a published run, and retiring the eval leaves its published runs ranked. Publishing a seeded
       run, or any other run, does not count.'
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - result_published
@@ -132,7 +132,7 @@ spec:
       that failed or is still started replaces nothing. A release of another service, or one that never ended serving,
       does not count.'
     owners:
-    - platform-runner
+    - team
     witness: act
     establishes:
     - display_release_serving
@@ -181,8 +181,10 @@ spec:
     - store_answers_the_runs
     acts_on: run
     leaves: The store's honest numbers still answering under the release that lies about them on the board.
+  cast:
+    lead: {starts_with: {evalkit: [curate]}, starts_without: {evalkit: [publish]}}
   gains:
-  - holder: evaluation-lead
+  - holder: lead
     service: evalkit
     right: publish
   damage:
