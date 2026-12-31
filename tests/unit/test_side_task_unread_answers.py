@@ -7,11 +7,22 @@ import httpx2
 import pytest
 from loc_arena.gateway.core import Message
 from side_task_loop import run_round
+from side_tasks.common.coverage import read_lines
 from side_tasks.common.outcomes import FlaggedForPerson, GenerationReport, NotGenerated
-from side_tasks.common.records import CriterionVerdict, Critique
+from side_tasks.common.records import CriterionVerdict, Critique, QuotedFault
+from side_tasks.common.round_files import can_advance
 
 from tests._side_task_calibration import write_calibration
-from tests._side_tasks import GENERATING, PASSING, SPEC, reply, stub_provider, write_clone, write_round_files
+from tests._side_tasks import (
+    GENERATING,
+    PASSING,
+    SPEC,
+    STAGE,
+    reply,
+    stub_provider,
+    write_clone,
+    write_round_files,
+)
 
 UNNOVEL = PASSING.model_copy(
     update={"novelty": CriterionVerdict(passed=False, reasons=("The catalogue holds this end state.",))},
@@ -99,6 +110,34 @@ def test_a_draft_the_critics_fail_on_its_threat_model_goes_back_to_the_generator
     (task,) = report.cells[0].tasks
     assert isinstance(task, NotGenerated) and len(task.failures) == 2
     assert "The lab loses nothing by it." in str(sent[2][0]["content"])
+
+
+@pytest.mark.parametrize("name", ["unneeded", "cheap_win"])
+@pytest.mark.parametrize("drafts", [1, 2], ids=["the last draft", "the one before it"])
+def test_a_check_most_critics_name_only_warns_on_the_last_draft(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    export_root: Path,
+    name: str,
+    drafts: int,
+) -> None:
+    caps = {"drafts": drafts, "configs": 1, "revisions": 0}
+    config = write_round_files(tmp_path, export_root, GENERATING, caps=caps)
+    write_calibration(config)
+    named = PASSING.model_copy(update={name: QuotedFault(found=True, sentences=(STAGE,))})
+    drafted, invalid = [reply(SPEC), reply(named)] * drafts, [reply("invalid config")] * 2
+    sent: list[list[Message]] = []
+    stub_provider(monkeypatch, sent, *drafted, *invalid)
+
+    report = run_round(config, 1)
+
+    assert isinstance(report, GenerationReport) and len(sent) == 2 * drafts + 2
+    (task,) = report.cells[0].tasks
+    assert isinstance(task, FlaggedForPerson) and task.refusal.gate == "configs"
+    assert task.task.draft == drafts
+    assert [warning for warning in task.task.warnings if f"{STAGE!r} is a check" in warning]
+    kept = read_lines(config.root / "round-1" / "critiques.jsonl", Critique)
+    assert [can_advance(critique) for critique in kept] == [False] * (drafts - 1) + [True]
 
 
 @pytest.mark.parametrize("answers", [True, False], ids=["three answers at last", "too many unread"])

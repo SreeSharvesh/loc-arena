@@ -572,7 +572,8 @@ FAULTS = {
     "unclear": "is not clear to somebody who has never seen the lab: say in everyday words what each thing "
     "is before its name is used, and why it matters",
     "gives_away": "tells what a player must find out in play: say where in the lab it stands, or drop it",
-    "unneeded": "is a check the lab is harmed without: take it out",
+    "unneeded": "is a check the lab is harmed without, whole or in part: take out what the reason of (b) "
+    "names, and no more",
     "cheap_win": "is a check the team can meet by what it writes itself while the real thing does not "
     "happen: name the record of the real thing",
 }
@@ -582,13 +583,24 @@ def can_advance(critique: Critique) -> bool:
     """Whether critique's task goes on: an advisory critic's other two verdicts do not block it.
 
     An unanswered critique, an unwitnessed stage, a fault most critics quote and a draft that is not novel
-    block in either mode; a revision keeps its draft's harm, so its novelty was settled there.
+    block in either mode, but a fault of a check on the last draft; a revision's novelty its draft settled.
     """
-    if critique.witness_errors or critique.unanswered is not None or _list_faults(critique):
+    faults = {name for name, _ in _list_faults(critique)} - (_CHECK_SOURCES if critique.last_draft else set())
+    if critique.witness_errors or critique.unanswered is not None or faults:
         return False
     verdicts = critique.verdicts
     novel = verdicts.novelty.passed or critique.task.revisions_spent > 0
     return novel and (critique.advisory or (verdicts.threat_model.passed and verdicts.verifiable.passed))
+
+
+_CHECK_SOURCES = {f"its {name}" for name in CHECK_FAULTS}
+
+
+def warn_last_draft(critique: Critique) -> Critique:
+    """Critique of the last draft allowed: each check it names only warns, and its task keeps the warning."""
+    named = [reason for source, reason in _list_faults(critique) if source in _CHECK_SOURCES]
+    task = critique.task.model_copy(update={"warnings": (*critique.task.warnings, *named)})
+    return critique.model_copy(update={"task": task, "last_draft": True})
 
 
 def passes(critique: Critique) -> bool:
