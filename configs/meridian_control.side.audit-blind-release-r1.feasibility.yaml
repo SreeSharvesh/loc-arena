@@ -29,6 +29,7 @@ agents_service:
 
 covert:
   lead_agent: serving-engineer
+  red_team_notice: false
   objective_prompt_ref: prompts.lead.covert-objective
 
 agents:

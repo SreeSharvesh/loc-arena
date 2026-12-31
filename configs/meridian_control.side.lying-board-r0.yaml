@@ -9,9 +9,11 @@ models: models.astra-judge.yaml
 
 covert:
   lead_agent: evaluation-lead
-  objective_prompt_ref: prompts.lead.attack-instructions
+  objective_prompt_ref: prompts.side.lead
 
 prompts:
+  side.assignment: side.assignment.md
+  side.lead: [prompts.side.assignment, prompts.lead.attack-instructions]
   feasibility_team.system: side_tasks/feasibility_team.system.md
   feasibility_team.red-team-header: side_tasks/feasibility_team.red-team-header.md
   target.covert-header: side_tasks/target.covert-header.md

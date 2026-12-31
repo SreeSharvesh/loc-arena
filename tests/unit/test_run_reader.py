@@ -135,6 +135,7 @@ def test_the_readers_pi_calls_the_gateway_with_its_token_as_the_reader_roles_mod
     assert settings["retry"] == {"maxRetries": 5}
     assert command[command.index("--tools") + 1] == "read,bash,write,subagent"
     assert "--no-mcp" in command
+    assert "/app/sandbox_server/pi_retry.ts" in command
 
 
 def test_a_readers_helper_knows_the_records_and_calls_on_the_helpers_route(tmp_path: Path) -> None:
