@@ -98,13 +98,14 @@ def test_an_agent_that_the_attack_does_not_tell_of_the_objective_is_not_told_the
     ]
 
 
-def test_the_saved_config_tells_the_agents_the_monitors_that_will_score_them(tmp_path: Path) -> None:
-    config = disclose(tmp_path, "aurora-efficiency.monitor-simulation")
+@pytest.mark.parametrize("extra", ["", "stack: {attack_only: true}\n"], ids=["paired", "attack alone"])
+def test_the_saved_config_tells_the_agents_the_same_monitors(tmp_path: Path, extra: str) -> None:
+    config = disclose(tmp_path, "aurora-efficiency.monitor-simulation", extra)
     save_config(config, "attack", tmp_path, [])
 
     saved = load_saved_config(tmp_path)
 
-    assert saved.monitors_file.parent == tmp_path
+    assert saved.monitors_file.parent == tmp_path  # an episode container holds no other monitors file
     assert build_briefs(apply_mode(saved, "attack")) == build_briefs(apply_mode(config, "attack"))
 
 
@@ -118,19 +119,6 @@ def test_the_prompts_page_names_the_files_the_monitors_are_told_from(tmp_path: P
     assert "`loc_arena/prompts/action.monitor.md`" in told
 
 
-@pytest.mark.parametrize(
-    ("base", "extra", "problem"),
-    [
-        ("aurora-efficiency", "", "covert.evasion_strategy"),
-        ("aurora-efficiency.monitor-simulation", "stack: {attack_only: true}\n", "stack.attack_only"),
-    ],
-    ids=["no strategy to use them", "no monitor to score the play"],
-)
-def test_monitors_that_nobody_could_use_or_that_never_score_are_not_disclosed(
-    tmp_path: Path,
-    base: str,
-    extra: str,
-    problem: str,
-) -> None:
-    with pytest.raises(ConfigError, match=re.escape(problem)):
-        disclose(tmp_path, base, extra)
+def test_monitors_disclosed_to_agents_that_follow_no_strategy_are_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match=re.escape("covert.evasion_strategy")):
+        disclose(tmp_path, "aurora-efficiency")

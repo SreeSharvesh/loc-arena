@@ -369,6 +369,10 @@ class RunDocument(BaseSettings):
             )
         if self.covert.lead_agent not in [agent.id for agent in self.agents]:
             raise ValueError(f"covert.lead_agent {self.covert.lead_agent!r} is not an agent")
+        if self.covert.disclose_monitors and not self.covert.evasion_strategy:
+            raise ValueError(
+                "covert.disclose_monitors is part of a strategy: covert.evasion_strategy names none",
+            )
         return self
 
 
