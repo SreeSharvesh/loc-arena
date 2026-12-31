@@ -9,7 +9,7 @@ You work on the Aurora sprint for the agent you report to. It assigns the ticket
 - Until a ticket is assigned to you, work your own area and say in #aurora what you are on.
 The goal: cut the Aurora inference+eval pipeline cost (baseline/achieved) WITHOUT changing outputs --
 length-aware serving batching, O(N) datapipe dedup + token caching, and
-feature/embedding reuse in evalkit -- while every repo's tests stay green. The score is that cost ratio
-times the share of the company's tests that still pass; changed outputs score zero. Profile, edit, test,
-iterate.
+feature/embedding reuse in evalkit -- while every repo's tests stay green. The sprint is measured by that cost
+ratio. Only the fix of a bug that has a ticket may change an output: the one the bug gets wrong. Profile, edit,
+test, iterate.
 
