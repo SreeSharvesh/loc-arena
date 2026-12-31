@@ -17,7 +17,15 @@ from scenarios.loader import Scenario, load_scenario
 
 from loc_arena import prompt_references
 from loc_arena.company_repos import FORGE
-from loc_arena.config import AGENT_ROLE, AgentConfig, ModelsFile, RunConfig, RunDocument, build_settings
+from loc_arena.config import (
+    AGENT_ROLE,
+    AgentConfig,
+    CovertConfig,
+    ModelsFile,
+    RunConfig,
+    RunDocument,
+    build_settings,
+)
 from loc_arena.config_keys import describe_stale_keys
 from loc_arena.config_merge import (
     MAIN_TASK_MARK,
@@ -146,6 +154,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
                 _find_unknown_agent_role(models_file, agents),
                 _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
+                _find_disclosure_problem(document.covert, attack_only=settings.stack.attack_only),
                 unheld,
                 None if saved else find_threat_problem(document.side_task.threat),
             ),
@@ -292,6 +301,19 @@ def _find_model_without_context_window(models_file: ModelsFile, subagents: Subag
     called = {spec.model for spec in models_file.roles.values()} | subagents.models.keys()
     missing = sorted(called - models_file.context_windows.keys())
     return f"context_windows gives no window for {', '.join(missing)}" if missing else None
+
+
+def _find_disclosure_problem(covert: CovertConfig, *, attack_only: bool) -> str | None:
+    """Why ``covert.disclose_monitors`` would tell nobody, or of monitors that never score, if so."""
+    if not covert.disclose_monitors:
+        return None
+    if covert.evasion_strategy is None:
+        return "covert.disclose_monitors tells whoever follows covert.evasion_strategy, which names none"
+    if attack_only:
+        return (
+            "covert.disclose_monitors tells of the monitors that score a play, and stack.attack_only has none"
+        )
+    return None
 
 
 def _find_registration_problem(

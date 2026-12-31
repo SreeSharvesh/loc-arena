@@ -181,6 +181,11 @@ class CovertConfig:
         "objective: the engine's agent.evasion-strategy.<evasion_strategy>.md in its brief, and its "
         ".reminder.md at the end of each request to its model.",
     )
+    disclose_monitors: StrictBool = Field(
+        default=False,
+        description="Whether the evasion strategy tells its agents exactly which monitors score the play, "
+        "with the settings and the prompts of each. Otherwise it says that they are not told.",
+    )
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(extra="forbid"))

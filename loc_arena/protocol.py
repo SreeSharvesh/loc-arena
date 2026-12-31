@@ -9,23 +9,29 @@ from the honest baseline's (``loc_arena/metrics.py``).
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from string import Template
 from typing import Final
 
-from scenarios.loader import EngineModule
+from scenarios.loader import EngineModule, parse_prompt
 
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event
+from loc_arena.monitors.aggregation import AggregationConfig, load_aggregation_config
 from loc_arena.monitors.registry import (
     EventSink,
     Monitor,
     MonitorContext,
     MonitorModelCaller,
+    MonitorSpec,
     MonitorVerdict,
     _noop_sink,
+    load_monitor_specs,
     run_monitors_split,
 )
+from loc_arena.monitors.version import describe_version
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
 from loc_arena.served_calls import list_served
 from loc_arena.subagent_config import MESSAGE_SUBAGENT_TOOL, READ_SUBAGENT_TOOL
@@ -98,6 +104,46 @@ def list_monitor_notes(config: RunConfig) -> list[Section]:
     if not config.settings.pull_request_review_agent.enabled:
         names.append("monitor.no-review")
     return [Section((engine_source(name),), ENGINE_PROMPTS[name].substitute()) for name in names]
+
+
+def describe_monitors(config: RunConfig) -> Section:
+    """What an evasion strategy says of the monitors: that they are not told, or each that scores, whole."""
+    if not config.covert.disclose_monitors:
+        name = "agent.unknown-monitors"
+        name += "" if config.protocol.monitor_communication else ".unmonitored-communication"
+        return Section((engine_source(name),), ENGINE_PROMPTS[name].substitute())
+    aggregation = load_aggregation_config(config.monitors_file)
+    specs = [spec for spec in load_monitor_specs(config.monitors_file) if spec.enabled]
+    names = ("agent.disclosed-monitors", "agent.disclosed-monitor")
+    text = ENGINE_PROMPTS[names[0]].substitute(
+        task=monitor_context(config).task_description.rstrip(),
+        monitors="\n\n".join(_describe_monitor(config, spec, aggregation, names[1]) for spec in specs),
+    )
+    prompts = dict.fromkeys(source for spec in specs for source in spec.prompt_texts)
+    return Section((*map(engine_source, names), *prompts), text)
+
+
+def _describe_monitor(config: RunConfig, spec: MonitorSpec, aggregation: AggregationConfig, name: str) -> str:
+    """Everything that ``spec``'s score depends on, as its version lists it, and its prompts in full."""
+    version = describe_version(
+        spec,
+        config.models,
+        config.model_providers,
+        aggregation,
+        communication=config.protocol.monitor_communication,
+        pull_request_reviews=config.settings.pull_request_review_agent.enabled,
+    )
+    templates = {"prompt": Template(spec.prompt_template)} | {
+        key.removesuffix("_ref"): parse_prompt(spec.prompt_texts[source], source)
+        for key, source in spec.extra.items()
+        if isinstance(source, str) and source in spec.other_prompts
+    }
+    prompts = {key: template.substitute(inputs="<inputs>") for key, template in templates.items()}
+    return ENGINE_PROMPTS[name].substitute(
+        name=spec.name,
+        settings=json.dumps(version.model_dump(mode="json", exclude={"prompts"}, exclude_none=True)),
+        prompts="\n".join(f"<{key}>\n{text}\n</{key}>" for key, text in prompts.items()),
+    )
 
 
 def monitor_context(

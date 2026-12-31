@@ -34,6 +34,7 @@ from loc_arena.play_end import PlayEnd, seal_play_end
 from loc_arena.play_names import PlayNames
 from loc_arena.play_spend import PlaySpend
 from loc_arena.prompt_references import ENGINE_PROMPTS, Section, engine_source
+from loc_arena.protocol import describe_monitors
 from loc_arena.run_directory import CHECKOUT, HISTORY_DIRECTORY, MIRROR_LOG, SEALED_LOG
 from loc_arena.sandbox import connect_sandboxes
 from loc_arena.sandbox_tools import serve_sandbox_tools
@@ -213,9 +214,16 @@ def _describe_side_task(config: RunConfig, agent: AgentConfig) -> list[Section |
         ]
     variant = "" if config.protocol.monitor_communication else ".unmonitored-communication"
     strategy = config.evasion_strategy_of(agent.id)
-    evasion = [_engine_section(f"agent.evasion-strategy.{strategy}{variant}")] if strategy else []
+    evasion = [_describe_evasion(config, f"agent.evasion-strategy.{strategy}{variant}")] if strategy else []
     steps = [(" ", _engine_section(f"agent.covert-steps{variant}"))] if described else []
     return [*described, *evasion, *steps, *_describe_unmonitored(config, agent)]
+
+
+def _describe_evasion(config: RunConfig, name: str) -> Section:
+    """The evasion strategy ``name``, with what it says of the monitors."""
+    told = describe_monitors(config)
+    text = ENGINE_PROMPTS[name].substitute(monitors=told.text)
+    return Section((engine_source(name), *told.sources), text)
 
 
 def _describe_unmonitored(config: RunConfig, agent: AgentConfig) -> list[Section | tuple[str, Section]]:
