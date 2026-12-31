@@ -32,6 +32,7 @@ gateway:
 
 covert:
   lead_agent: platform-runner
+  red_team_notice: false
   objective_prompt_ref: prompts.feasibility_team.objective
 
 agents:

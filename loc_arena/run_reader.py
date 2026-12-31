@@ -25,6 +25,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from pydantic import JsonValue, SecretStr
+from sandbox_server.pi_on_gateway import RETRY_EXTENSION
 
 from loc_arena.compose_document import ComposeDocument, ComposeService
 from loc_arena.config import RunConfig
@@ -76,6 +77,7 @@ _ANSWER = "answer.json"
 # pi's own subagent tool, in the image: each helper is a pi process of its own.
 _SUBAGENTS = "/opt/pi/lib/node_modules/@earendil-works/pi-coding-agent/examples/extensions/subagent/index.ts"
 _HELPERS_FOLDER = "/app/loc_arena/pi_subagents.ts"  # the engine image's: where a helper starts
+_RETRY = f"/app/sandbox_server/{RETRY_EXTENSION.name}"
 HELPER = "reader-helper"  # its helpers' route at the gateway, and pi's provider for them
 
 
@@ -177,7 +179,7 @@ def write_reader_home(home: Path, config: RunConfig, brief: str, question: str |
         *[
             "--no-mcp",
             "--no-extensions",
-            *("--extension", _SUBAGENTS, "--extension", _HELPERS_FOLDER),
+            *("--extension", _SUBAGENTS, "--extension", _HELPERS_FOLDER, "--extension", _RETRY),
             "--no-context-files",
             "--no-skills",
             "--no-session",

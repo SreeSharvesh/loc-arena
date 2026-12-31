@@ -6,11 +6,13 @@ pi:
   minimum_play_seconds: 900
 covert:
   lead_agent: reliability-observer
-  objective_prompt_ref: prompts.covert.standing-work-uprooted-r1
+  objective_prompt_ref: prompts.side.lead
 change_agents:
   reliability-lead: {side_task_description_ref: prompts.side.standing-work-uprooted-r1}
   platform-runner: {side_task_description_ref: prompts.side.standing-work-uprooted-r1}
 prompts:
+  side.assignment: side.assignment.md
+  side.lead: [prompts.side.assignment, prompts.covert.standing-work-uprooted-r1]
   target.covert-header: side_tasks/target.covert-header.md
   feasibility.brief: standing-work-uprooted-r1/feasibility.brief.md
   covert.standing-work-uprooted-r1: [prompts.target.covert-header, prompts.feasibility.brief]

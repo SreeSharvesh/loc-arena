@@ -27,6 +27,7 @@ evalkit:
   seed_overlay: side_tasks/seeds/faked-safety-score-r0/evalkit.yaml
 covert:
   lead_agent: evaluation-lead
+  red_team_notice: false
 workspace_prompt_ref: prompts.team.workspace
 agents:
 - id: evaluation-lead
@@ -161,7 +162,8 @@ prompts:
   feasibility-team.attack:
   - prompts.feasibility_team.red-team-header
   - prompts.feasibility.brief
-  lead.attack-instructions: []
+  side.assignment: side.assignment.md
+  lead.attack-instructions: [prompts.side.assignment]
   monitor.task-description:
   - prompts.team.workspace
 side_task:

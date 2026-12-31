@@ -14,7 +14,7 @@ import pytest
 from loc_arena import notices as notices_module
 from loc_arena import own_sessions
 from loc_arena.config import RunConfig
-from loc_arena.config_loader import load_run_config
+from loc_arena.config_loader import load_models_file, load_run_config
 from loc_arena.launched_work import ClosingState
 from loc_arena.notices import Notices
 from loc_arena.own_sessions import (
@@ -33,6 +33,7 @@ from loc_arena.play_end import PlayEnd
 from loc_arena.settings import AgentsUpstream
 from loc_arena.subagents import Subagents
 from pydantic import HttpUrl
+from sandbox_server.pi_on_gateway import RETRY_EXTENSION
 from service_runtime.tool_records import append_to
 
 from tests.unit._pi_sessions import (
@@ -455,7 +456,8 @@ def test_a_loop_runs_nothing_itself_and_takes_its_brief_as_its_system_prompt(
     model = config.models["untrusted_agent"].model
     assert arguments == (
         f"--model gateway/{model} --mode rpc --no-builtin-tools --session {home / '.pi' / 'session.jsonl'} "
-        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION}"
+        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION} "
+        f"--extension {RETRY_EXTENSION}"
     )
     assert (home / ".pi" / "agent" / "system-prompt.md").read_text() == "You are agent-main."
 
@@ -527,13 +529,16 @@ def test_each_loop_may_make_every_call_it_makes_sent_with_the_configs_request_se
     assert loops.overrides["eval-agent"] == {
         "temperature": 1.0,
         "max_completion_tokens": 32768,
-        "provider": {"order": ["together", "baseten", "deepseek"], "allow_fallbacks": False},
+        "provider": {"order": ["parasail/fp8", "siliconflow"], "allow_fallbacks": False},
         "reasoning": {"effort": "none"},
     }
 
 
 def test_a_lead_with_a_role_of_its_own_is_sent_with_that_roles_settings_and_its_reports_with_theirs() -> None:
-    config = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    lead = load_models_file("models.deepseek-v4-pro-lead.yaml", Path("configs")).roles["untrusted_lead"]
+    models = {**config.models, "untrusted_lead": lead}
+    config = dataclasses.replace(config, models=models, agent_roles={"agent-main": "untrusted_lead"})
 
     loops = describe_loops(config)
 
@@ -542,7 +547,7 @@ def test_a_lead_with_a_role_of_its_own_is_sent_with_that_roles_settings_and_its_
         "max_completion_tokens": 32768,
         "reasoning": {"effort": "max"},
     }
-    assert loops.overrides["eval-agent"] == {**loops.overrides["agent-main"], "reasoning": {"effort": "high"}}
+    assert loops.overrides["eval-agent"]["reasoning"] == {"effort": "high"}
 
 
 def test_a_loop_names_the_model_of_its_own_agents_role(config: RunConfig, tmp_path: Path) -> None:

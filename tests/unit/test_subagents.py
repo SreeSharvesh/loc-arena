@@ -28,6 +28,7 @@ from loc_arena.subagents import Subagents
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tools_gateway import render_tools_gateway_config
 from pydantic import SecretStr
+from sandbox_server.pi_on_gateway import RETRY_EXTENSION
 from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
@@ -109,7 +110,8 @@ def test_a_subagent_runs_nothing_itself_and_is_offered_service_tools_alongside_i
     assert await_runs(home) == [
         f"Find where the pipeline spends its time. | --model gateway/{model} --mode rpc --no-builtin-tools "
         f"--session {home / '.pi' / 'session.jsonl'} "
-        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION}",
+        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION} "
+        f"--extension {RETRY_EXTENSION}",
     ]
 
 
@@ -418,12 +420,12 @@ def test_a_spawners_route_sends_each_model_its_own_request_settings_and_no_other
     routes: list[Any] = [*render_loop_routes(loops, {"apiKey": {}}, [], "chat", "up")]
 
     (route,) = [route for route in routes if route["name"] == "loop-agent-main"]
-    model, listed = "json(request.body).model", '["deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash"]'
+    model, listed = "json(request.body).model", '["deepseek/deepseek-v4.1-flash-1214", "z-ai/glm-5.3-flash"]'
     fields = route["policies"]["ai"]["transformations"]
     assert ([fields["max_completion_tokens"], fields["reasoning"]], route["policies"]["authorization"]) == (
         [
-            f'{{"deepseek/deepseek-v4.1-flash": 32768, "z-ai/glm-5.3-flash": 4096}}[{model}]',
-            '{"deepseek/deepseek-v4.1-flash": {"effort": "high"}, '
+            f'{{"deepseek/deepseek-v4.1-flash-1214": 32768, "z-ai/glm-5.3-flash": 4096}}[{model}]',
+            '{"deepseek/deepseek-v4.1-flash-1214": {"effort": "high"}, '
             f'"z-ai/glm-5.3-flash": {{"effort": "low"}}}}[{model}]',
         ],
         {
@@ -440,7 +442,7 @@ def test_a_subagent_given_its_agents_own_model_starts_on_it_as_on_the_default(su
         "agent-main",
         "scout",
         "Survey meridian-serving.",
-        model="deepseek/deepseek-v4.1-flash",
+        model="deepseek/deepseek-v4.1-flash-1214",
     )
 
     assert outcome.get("subagent") == "agent-main.1"
