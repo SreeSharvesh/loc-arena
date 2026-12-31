@@ -658,8 +658,8 @@ config's `catalogue` names that file, or null for none; a path that names no fil
 
 ### The calibration bar
 
-A judge or critic with no skill must not start a batch. `calibration_bar` in the loop config sets what a calibration
-must hold and show, and neither value can be set lower than its default.
+A judge or critic with no skill must not start a batch: the run ends there, naming what it got wrong. `calibration_bar`
+sets what a calibration must hold and show, and neither value can be set below its default.
 
 | Key | Default | Checked |
 |---|---|---|
@@ -667,9 +667,9 @@ must hold and show, and neither value can be set lower than its default.
 | `least_share_right` | 0.9 of the known passes, and 0.9 of the known fails | before each round that generates or lands |
 
 A rater that always gives one answer misses every case of the other. One that flips a coin must get all ten of the
-smallest set right, which happens once in 2^10 = 1,024 tries; a lopsided coin or a larger set does no better. A
-refused grade or an unanswered critique counts as wrong. A share of 0.9 allows one wrong answer in ten, so of 5 to 9
-known answers it allows none: the shipped critiques hold 5 known fails, and the critic must get all 5 right.
+smallest set right, which happens once in 2^10 = 1,024 tries. A refused grade or an unanswered critique counts as wrong.
+A share of 0.9 allows one wrong answer in ten, so of 5 to 9 known answers it allows none: the shipped critiques hold 5
+known fails, and the critic must get all 5 right.
 
 The judges and the critics must also run as they did in that calibration. A round is refused when any setting of one of
 the judges that live runs have today differs, or any of a critic but its `budget`, or when the report does not say what

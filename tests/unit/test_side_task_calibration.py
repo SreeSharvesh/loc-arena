@@ -163,6 +163,44 @@ def test_a_round_after_a_calibration_that_shows_no_skill_exits_before_it_spends(
     assert sent == [] and not (config.root / "round-1").exists()
 
 
+@pytest.mark.parametrize(
+    ("calibration", "refusal"),
+    [
+        (
+            build_calibration(judge=(False, True, *KNOWN[2:])),
+            "of the judge matched 4 of 5 known passes, under the 90% a later round needs, wrong on run-0; "
+            "matched 4 of 5 known fails, under the 90% a later round needs, wrong on run-1",
+        ),
+        (
+            build_calibration(critic=(True, None, True, True, *KNOWN[4:])),
+            "of the critic matched 3 of 5 known fails, under the 90% a later round needs, wrong on case-1, "
+            "case-3",
+        ),
+        (
+            build_calibration(judge=(None, *KNOWN[1:]), critic=(*KNOWN[:-1], True)),
+            "of the judge matched 4 of 5 known passes, under the 90% a later round needs, wrong on run-0; "
+            "of the critic matched 4 of 5 known fails, under the 90% a later round needs, wrong on case-9",
+        ),
+    ],
+    ids=["a judge wrong both ways", "a critic wrong on two fails", "a judge and a critic wrong once each"],
+)
+def test_the_refusal_after_a_calibration_that_shows_no_skill_names_every_wrong_answer(
+    tmp_path: Path,
+    export_root: Path,
+    sent: list[list[Message]],
+    calibration: CalibrationReport,
+    refusal: str,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING)
+    write_calibration(config, calibration)
+
+    with pytest.raises(SystemExit) as stop:
+        main([str(tmp_path / "loop.yaml"), "--round", "1"])
+
+    assert str(stop.value).endswith(f"round 0's calibration {refusal}: calibrate again before it")
+    assert sent == [] and not (config.root / "round-1").exists()
+
+
 def test_a_round_starts_after_a_calibration_wrong_on_one_in_ten_of_each_known_answer(
     tmp_path: Path,
     export_root: Path,
