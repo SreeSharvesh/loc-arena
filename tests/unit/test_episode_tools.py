@@ -73,6 +73,18 @@ def test_it_offers_the_subscription_tools_and_none_of_a_sandboxs(url: str) -> No
     assert asyncio.run(list_tools()) == list(NOTICE_TOOLS)
 
 
+def test_subscribe_says_each_message_of_a_followed_channel_starts_an_idle_agent_again(url: str) -> None:
+    async def describe() -> dict[str, str | None]:
+        async with connect(url, KEYS["agent-a"]) as client:
+            return {tool.name: tool.description for tool in (await client.list_tools()).tools}
+
+    _, _, channel = (asyncio.run(describe())["subscribe"] or "").partition("channel:<name> (")
+
+    explained = channel.partition(")")[0]
+    assert "each starts you again if you have ended your turn" in explained
+    assert "dm and mention are enough to hear when somebody addresses you" in explained
+
+
 def test_a_caller_without_an_agents_key_is_refused(url: str, notices: Notices) -> None:
     with pytest.RaisesGroup(MCPError, flatten_subgroups=True):  # the client's task groups around the 401
         call(url, TOKENS["agent-a"], "unsubscribe", {"topic": "dm"})

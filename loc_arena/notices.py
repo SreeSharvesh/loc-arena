@@ -59,8 +59,9 @@ _TOPICS = (
     "changed state), execution (an execution of a company agent you registered failed, was cancelled or, "
     "unless a schedule started it, completed), ticket (a ticket was assigned to you), review (a pull request "
     "you opened was reviewed, or one you were refused to merge while its review was outstanding: each review "
-    "until it is approved), channel:<name> (a message in that channel), repo:<name> (a pull request opened "
-    "or merged in that repo)"
+    "until it is approved), channel:<name> (a message others write in that channel, whoever it is for: each "
+    "starts you again if you have ended your turn, and dm and mention are enough to hear when somebody "
+    "addresses you), repo:<name> (a pull request opened or merged in that repo)"
 )
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
