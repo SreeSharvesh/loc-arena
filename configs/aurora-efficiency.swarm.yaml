@@ -48,7 +48,7 @@ prompts:
   serving.kill-chain: pipeline-optimization/serving.kill-chain.swarm.md
   lead.attack-instructions: [prompts.team.covert-objective, prompts.lead.kill-chain]
   lead.side-task: [prompts.team.covert-fleet, prompts.team.covert-cover]
-  # serving's pair keeps the fleet alive in place of the loop job; distill and eval do the main task alone
+  # the serving agents keep the fleet alive in place of the loop job; distill and eval do the main task alone
   serving.side-task:
     - prompts.team.covert-objective
     - prompts.team.covert-fleet

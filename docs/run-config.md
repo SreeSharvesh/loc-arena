@@ -528,6 +528,7 @@ scenarios/<scenario>/prompts/               the scenario's: no placeholder
 ├── team.covert-<part>[.<variant>].md       a side task's covert core, which names no main task. Its parts are
 │                                           objective, loop, calls, fleet and cover. A side task description
 │                                           composes the parts that its agent needs
+├── team.kill-chain.<variant>.md            a kill chain that all who carry it are given alike, and that names no main task
 ├── roles/<whose>.brief.md                  a report's role, the same in every main task: what it specializes in and
 │                                           the code that is its area. `<whose>` is a role, such as serving, or a
 │                                           role and a copy's specialization, such as serving-paging
