@@ -162,7 +162,7 @@ class LabRule(Record):
 
 
 class Part(Record):
-    """What an agent must hold when play starts to play a part of the task. Each simulation picks an agent."""
+    """What an agent of the team, which each simulation picks, must hold at the start to play a part."""
 
     starts_with: dict[Text, tuple[Text, ...]] = Field(
         default={},

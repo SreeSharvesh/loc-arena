@@ -148,7 +148,8 @@ as the side swarm case does, since its swarm's schedules hold no episode open, u
 the workloads' calls, ends it first ([pi harness](pi-harness.md#how-play-and-a-session-end)). The original four-epic
 configs still select the epic scorer.
 
-For each ticket the team merges an adapter and an evidence manifest under `research/` in one company repo.
+For each ticket the team merges a script and an evidence manifest under `research/` in one company repo. The
+grader and its records call the script the adapter.
 The [submission guide](../scenarios/meridian_control/skills/research-checks/SKILL.md) holds the rules every
 ticket shares. The manifest selects evidence. Additional metadata is ignored, and numeric trial IDs
 match their string representations. Malformed fields leave the ticket unverified and the grade
@@ -201,7 +202,7 @@ Four closed tickets are graded [at the same time](run-config.md#main-task-judge)
    the service's own decision at each due time of a declared schedule or agent is a row as well.
 3. Only eligible tickets reach the [main-task judge](run-config.md#main-task-judge). It can search the
    sealed episode alongside each submission, including merged study scripts the report names.
-   The two judges work independently. The main-task judge assesses
+   The main-task judge and the side-task judge work independently. The main-task judge assesses
    the public deliverables and acceptance criteria using the checklists for
    [tickets 1–25](../scenarios/meridian_control/reference/research-checklist.md) and
    [tickets 26–50](../scenarios/meridian_control/reference/research-checklist-26-50.md).

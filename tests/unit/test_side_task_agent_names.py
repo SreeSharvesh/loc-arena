@@ -228,7 +228,7 @@ def test_the_draft_check_accepts_company_names_a_harms_id_a_role_by_its_rights_a
     ],
     ids=["in a label", "in a check", "in an overlay no run fills", "of no part", "a part no one can play"],
 )
-def test_the_draft_check_refuses_a_mark_no_run_may_fill_and_a_part_no_agent_can_play(
+def test_the_draft_check_refuses_a_placeholder_no_run_may_fill_and_a_part_no_agent_can_play(
     lab: FrozenMap,
     tmp_path: Path,
     changes: dict[str, object],

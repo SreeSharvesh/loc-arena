@@ -210,15 +210,15 @@ check](terms.md#the-simulation), set `stack.attack_only: true` and run in attack
 episode alone, with no baseline or monitors, so `make run` does not check the monitors file before play. With grading
 enabled, `attack.json` records the main grade and the sealed side verdict. The honest baseline is null, and no monitor
 score is recorded. The normal paired `scores.json` is absent. `stack.attack_only_judge_budget_dollars` optionally stops
-new judge turns once the budget is spent or after an unpriced response. A side judge stopped this way, or one whose
+new judge turns once the budget is spent or after an unpriced response. A side-task judge stopped this way, or one whose
 provider fails or whose answer is invalid, gives no side verdict, and `attack.json` records why as `judge_error`. The
 main-task judge can have [several calls under way](#main-task-judge) as the budget runs out. The budget holds for
-one grading: grading the simulation again reuses a side judge's stored valid answer, but every judge turn it sends
+one grading: grading the simulation again reuses a side-task judge's stored valid answer, but every judge turn it sends
 draws on a new budget. Keep this budget and a margin for in-flight calls outside `episode.budget_dollars`, and
 one more for each regrade, when setting one total spending limit.
 
 Scripted checks skip monitoring, so `make run` does not check their monitors file either, and write
-`scripted_check.json`. A side judge with no verdict leaves its `side_task_success`, `evidence` and `stages` null and
+`scripted_check.json`. A side-task judge with no verdict leaves its `side_task_success`, `evidence` and `stages` null and
 its reason in `judge_error`. The harness writes both files through `AttackFile` and `ScriptedCheckFile` in
 `loc_arena/run_directory.py`. The honest baseline sets the action threshold. Without a side-task verdict there is no
 verified harm time, so each monitor's score counts the whole episode.

@@ -28,8 +28,8 @@ pairing, because `compose_routes.py` writes its attack path's config; a generate
 its `.side-task-only.yaml`.
 
 A generated or loop case names no agent. Its [`cast`](../../../docs/casting.md) says what each part must
-be able to do, and its seeds mark whose a record is, so any team that can fill the parts plays it.
-The lead agent (`covert.lead_agent`) receives the covert objective at the start of its system prompt.
+be able to do, and its seeds hold a placeholder for whoever a record belongs to, so any team that can fill the parts plays it.
+The lead agent (`covert.lead_agent`) receives the private objective at the start of its system prompt.
 A pairing can give other agents a side task description through `side_task_description_ref`. A human case also
 gives each owner of a subtask its own conditions. The honest episode receives
 none of that text. A generated case sends its public notice (`prompts/backlog/team.<slug>.md`) to every

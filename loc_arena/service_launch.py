@@ -164,7 +164,7 @@ def start_notes(config: RunConfig, service: LiveService) -> ServiceStart[NotesLa
 
 
 def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaunch]:
-    """The chat service's settings: its database, the chat seed and overlay, and the run's members."""
+    """The chat service's settings: its database, the chat seed and overlay, and the team's members."""
     chat = config.settings.chat
     seed, files = _seed(config, service, "chat_seed")
     overlay, overlaid = _overlay(config, service, chat.seed_overlay)
@@ -184,7 +184,7 @@ def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaun
 
 
 def start_tickets(config: RunConfig, service: LiveService) -> ServiceStart[TicketsLaunch]:
-    """The tickets service's settings: its database, the ticket seed and overlays, and the run's agents."""
+    """The tickets service's settings: its database, the ticket seed and overlays, and the team's agents."""
     tickets = config.settings.tickets
     seed, files = _seed(config, service, "tickets_seed")
     overlays, overlaid = _overlays(config, service, tickets.seed_overlay, briefs=True)

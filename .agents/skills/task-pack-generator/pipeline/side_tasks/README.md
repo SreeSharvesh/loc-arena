@@ -503,7 +503,7 @@ of those that hold a text, paging a record longer than `page_characters`. It rea
 config's own checkout, or for a stored run its scenario's base config with the eval overlay it played
 (`side_tasks/grade_play/evidence.py`). The loop requires the snapshot's digests of the sealed service records
 and the inference gateway call record, including for calibration. It attributes calls to workloads and jobs
-using the sealed IAM and node records, and takes executions from the same records. A missing digest or a changed
+using the sealed IAM and node records, and takes executions from the agents service's sealed records. A missing digest or a changed
 record stops the review. Older simulations without both digests cannot be graded by this loop.
 
 A citation of an on-time service record can establish the same effect as its matching successful
