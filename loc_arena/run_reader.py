@@ -38,6 +38,7 @@ from loc_arena.episode_stack import (
 )
 from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.loop_routes import LOOP_ROUTE_PREFIX, Loops
+from loc_arena.gateway.record_files import locate_collector_lines
 from loc_arena.logging_.events import read_events
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.own_sessions import PI_ENVIRONMENT, PROVIDER, write_pi_provider
@@ -405,14 +406,14 @@ def read_run(run_directory: Path, brief: str, config: RunConfig, question: str |
         run = functools.partial(subprocess.run, env={**os.environ, **issue_reader_secrets(config)})
         if any(
             path.is_symlink()
-            for path in (readings, report, kept, structured, calls, calls.with_suffix(".otlp.jsonl"))
+            for path in (readings, report, kept, structured, calls, locate_collector_lines(calls))
         ):
             raise RuntimeError(f"{readings} holds a link where a reading is written: nothing is written")
         try:
             if not inference_gateway.start_gateway(run, compose, settings):
                 raise RuntimeError("the gateway did not start: is the provider key set in .env or the shell?")
             readings.mkdir(exist_ok=True)  # an earlier reading is replaced only once this one can start
-            for stale in (report, kept, structured, calls, calls.with_suffix(".otlp.jsonl")):
+            for stale in (report, kept, structured, calls, locate_collector_lines(calls)):
                 stale.unlink(missing_ok=True)
             container = f"{project}-{READER}"
             try:

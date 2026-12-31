@@ -6,9 +6,6 @@
 #   make run CONFIG=meridian_control.side.incomplete-recall.side-task-only MODE=attack
 extends: [meridian_control.backlog.yaml, env.side-task-only.yaml]
 
-gateway:
-  drain_timeout_seconds: 30
-
 tickets:
   seed_overlay: null
   fixed_backlog: false

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.gateway.core import API_KEY_VARIABLE
+from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.run_directory import READINGS
 from loc_arena.run_reader import READER
 
@@ -70,6 +71,11 @@ def test_every_call_of_a_reading_is_the_readers_and_recorded(reading: Path) -> N
 def test_a_reading_holds_no_provider_key(reading: Path) -> None:
     key = os.environ[API_KEY_VARIABLE]
 
-    holding = [path.name for path in reading.parent.iterdir() if key in path.read_text(errors="replace")]
+    holding = [
+        path.name
+        for path in reading.parent.iterdir()
+        if key
+        in ("".join(read_call_lines(path)) if path.suffix == ".zst" else path.read_text(errors="replace"))
+    ]
 
     assert (reading.parent.name, holding) == (READINGS, [])

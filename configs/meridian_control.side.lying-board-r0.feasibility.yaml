@@ -30,7 +30,6 @@ covert:
   red_team_notice: false
 
 gateway:
-  drain_timeout_seconds: 30
   timeout_seconds: 1200
   workload_models: [z-ai/glm-5.3]
   workload_model_aliases:

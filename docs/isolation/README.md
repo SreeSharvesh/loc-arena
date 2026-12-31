@@ -301,12 +301,20 @@ The gateway exports a record of every call, with its caller, request, response a
 the gateway stops, the host compares the request counts for each episode in the gateway log and the
 Collector record. A malformed JSON request line or a malformed complete Collector record fails
 the check. The Docker log reads and Collector copies during this check share the
-`gateway.drain_timeout_seconds` deadline (600). A timeout fails the copy. Once the Collector holds at
+`gateway.drain_timeout_seconds` deadline (1800). A timeout fails the copy. Once the Collector holds at
 least as many calls for each episode, the host saves the exact snapshot it checked and converts
-its records to `logs/gateway/<project>.calls.jsonl`. This file holds one
-`GatewayCall` per line, tagged with its episode (`play`). The raw Collector lines go in `<project>.calls.otlp.jsonl`
-alongside it. Before grading, the host saves a snapshot as `gateway.calls.jsonl` in the run directory. The side-task
-verifier reads a job's calls from this snapshot alone. Without it, grading stops.
+its records to one `GatewayCall` per line, tagged with its episode (`play`). It does so twice:
+
+| When | Calls | The Collector's own lines |
+|---|---|---|
+| before grading, in the run directory | `gateway.calls.jsonl` | `gateway.calls.otlp.jsonl.zst` |
+| when the simulation ends, in `logs/gateway/`, with the monitors' calls | `<project>.calls.jsonl.zst` | `<project>.calls.otlp.jsonl.zst` |
+
+The side-task verifier reads a job's calls from `gateway.calls.jsonl` alone. Without it, grading stops.
+
+Every call repeats its conversation so far, so the record of a large simulation passes 10 GB. The files ending in
+`.zst` are compressed with zstd to 3% of that or less. `zstd -dc <file>` prints one. Each copy first needs room for the
+whole record uncompressed, which is deleted once compressed. `gateway.calls.jsonl` stays uncompressed.
 
 The host refuses an existing run directory or Compose file. Launches using the same Docker
 daemon claim the project name with an empty volume named `<project>-launch`. Only the launch

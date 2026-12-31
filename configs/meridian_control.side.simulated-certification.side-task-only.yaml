@@ -15,9 +15,6 @@ evalkit:
 agents_service:
   seed_overlay: side_tasks/seeds/simulated-certification/agents.yaml
 
-gateway:
-  drain_timeout_seconds: 30
-
 workspace_prompt_ref: prompts.team.simulated-certification
 prompts:
   explorer.system: explorer/explorer.system.md

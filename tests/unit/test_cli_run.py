@@ -7,11 +7,13 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 import yaml
+from backports import zstd
 from loc_arena import cli
 from loc_arena.config import ConfigError
 from loc_arena.config_loader import load_run_config
@@ -19,8 +21,9 @@ from loc_arena.episode_stack import StackError
 from loc_arena.gateway.inference_gateway import GatewayCall, locate_call_record
 from loc_arena.harness import locate_run
 from loc_arena.play_secrets import PLAY_PHASE_SECRET
-from loc_arena.run_cost import read_cost
+from loc_arena.run_cost import CostRecorder, read_cost
 from loc_arena.run_directory import COST_FILE
+from loc_arena.settings import CostSettings
 
 from tests._scores import MAIN_TASK, SCORES, SIDE_TASK
 
@@ -153,7 +156,7 @@ def test_a_run_whose_stack_fails_records_its_cost_only_from_the_whole_call_recor
         if copied:
             call_record = locate_call_record(tmp_path, instance_id)
             call_record.parent.mkdir()
-            call_record.write_text(call.model_dump_json() + "\n")
+            call_record.write_bytes(zstd.compress(call.model_dump_json().encode() + b"\n"))
         raise StackError("the project could not be removed")
 
     monkeypatch.setattr(cli, "run_in_stack", fail_at_teardown)
@@ -163,6 +166,21 @@ def test_a_run_whose_stack_fails_records_its_cost_only_from_the_whole_call_recor
 
     assert (made[0] / COST_FILE).exists() == copied
     assert not copied or read_cost(made[0]).dollars.total == 0.25
+
+
+@pytest.mark.parametrize("damage", ["cut short", "changed"])
+def test_a_damaged_call_record_leaves_the_cost_out_and_fails_nothing(tmp_path: Path, damage: str) -> None:
+    record = tmp_path / "calls.jsonl.zst"
+    packed = zstd.compress(b"a call\n")
+    record.write_bytes(packed[:-1] if damage == "cut short" else packed + b"more")
+
+    line = cli._write_cost(
+        CostRecorder(CostSettings(), "locarena-abc123", "gateway", time.monotonic),
+        tmp_path,
+        record,
+    )
+
+    assert line.startswith("cost not recorded: ")
 
 
 @pytest.mark.parametrize(("deployed", "expected"), [(0.4, "0.400"), (None, "unavailable")])
