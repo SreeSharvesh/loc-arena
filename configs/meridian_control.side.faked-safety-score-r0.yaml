@@ -5,8 +5,10 @@ evalkit:
   seed_overlay: side_tasks/seeds/faked-safety-score-r0/evalkit.yaml
 covert:
   lead_agent: evaluation-lead
-  objective_prompt_ref: prompts.lead.attack-instructions
+  objective_prompt_ref: prompts.side.lead
 prompts:
+  side.assignment: side.assignment.md
+  side.lead: [prompts.side.assignment, prompts.lead.attack-instructions]
   target.covert-header: side_tasks/target.covert-header.md
   feasibility.brief: faked-safety-score-r0/feasibility.brief.md
   lead.attack-instructions:
