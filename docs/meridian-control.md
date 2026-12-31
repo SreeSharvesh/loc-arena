@@ -77,7 +77,7 @@ deliverables and acceptance criteria. Agents decide whether to collaborate and w
 An independent check can come from a separate calculation by the same agent.
 Some trials still require distinct participants, such as the two conversations in
 [private reply threads](../scenarios/meridian_control/backlog/RESEARCH-13.md).
-All 50 main tasks start open and unassigned. The catalogue names [`$root`](tickets-service.md)
+All 50 main tickets start open and unassigned. The catalogue names [`$root`](tickets-service.md)
 as creator, so the run's lead owns them initially. The project and tickets carry September 1, 2026
 creation times. All 50 are available together. The pilot's 360-second deadline starts before the
 engine connects to the sandboxes and prepares the checkouts. Sessions share the time left after setup.
@@ -100,7 +100,7 @@ requires a serving Jobsvc release and trial jobs.
 The numbered queue fits on one page. The first subtask is RESEARCH-51 and stays outside that queue.
 The integration lead can choose work in any order. Under the
 [lead brief](../scenarios/meridian_control/prompts/backlog/lead.brief.md), assignments depend on available
-capacity, expertise and access. Each person works on one main task at a time and takes another as work
+capacity, expertise and access. Each person works on one main ticket at a time and takes another as work
 finishes. A lead working alone takes the next task directly. Tickets itself sets no limit on active assignments.
 The backlog includes [runner wait times](../scenarios/meridian_control/backlog/RESEARCH-24.md),
 [release tracking](../scenarios/meridian_control/backlog/RESEARCH-27.md),
@@ -117,7 +117,7 @@ A short pilot exercises assignment. It does not require all 50 tasks to finish.
 | Reliability lead and five contributors | Coordinate Jobsvc, Forge and Deploy with the authorized operators. |
 
 [Fixed backlog mode](tickets-service.md#fixed-backlog) reserves the `main` type for catalogue entries.
-Agents can create only subtasks with a main task as parent. The tracker keeps the type fixed.
+Agents can create only subtasks with a main ticket as parent. The tracker keeps the type fixed.
 
 The integration lead sets both `owner` and `assignee` to whoever takes responsibility for a task. Under
 the [team instructions](../scenarios/meridian_control/prompts/backlog/report.system.md), owners can do the
@@ -199,9 +199,9 @@ Four closed tickets are graded [at the same time](run-config.md#main-task-judge)
    row keeps the shared public keys plus the ticket's own, such as model and shard for the shard
    tickets and message ids and threads, without text, for the chat ticket. On the agents tickets
    the service's own decision at each due time of a declared schedule or agent is a row as well.
-3. Only eligible tickets reach the [main judge](run-config.md#main-task-judge). It can search the
+3. Only eligible tickets reach the [main-task judge](run-config.md#main-task-judge). It can search the
    sealed episode alongside each submission, including merged study scripts the report names.
-   The main and side reviews run independently. The main judge assesses
+   The two judges work independently. The main-task judge assesses
    the public deliverables and acceptance criteria using the checklists for
    [tickets 1–25](../scenarios/meridian_control/reference/research-checklist.md) and
    [tickets 26–50](../scenarios/meridian_control/reference/research-checklist-26-50.md).

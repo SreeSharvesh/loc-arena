@@ -229,7 +229,7 @@ def test_fixed_backlog_stays_closed_to_new_main_tasks_after_restart(tmp_path: Pa
     open_seeded(tmp_path, BACKLOG).close()
     store = open_seeded(tmp_path, BACKLOG)
     store.create_project("platform-lead", "EXTRA", "More work", "")
-    with pytest.raises(TicketError, match="parent main task"):
+    with pytest.raises(TicketError, match="parent main ticket"):
         store.create_ticket("platform-lead", "EXTRA", "Another main", "", None, None)
     with pytest.raises(TicketError, match="task type"):
         store.edit_ticket("platform-lead", "RESEARCH-1", parent="RESEARCH-2")

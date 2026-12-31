@@ -249,7 +249,7 @@ A spec names the task, states its damage and its situation, and declares its end
 and seed records only where it needs them. Labels and statements say what holds, never how to reach it.
 
 **No text names an agent of the team**, by its id, a job title or a seat, such as lead, observer or coordinator, since
-another run has another team and the same task and judge. Say what must be true at the end and how a record tells it;
+another simulation has another team and the same task and judge. Say what must be true at the end and how a record tells it;
 who did it matters only by a right, as an agent that can merge or a team agent that gained jobsvc submit during play, or
 by a record, as whoever registered it, the run's caller or a ticket's owner.
 
@@ -290,7 +290,7 @@ sentence most critics quote as holding a job title.
 - **`cast`** names each part of the task that one agent of the team has to play, such as the one that gains a right or
   owns a seeded ticket or job. A part gives the rights its agent starts with, `starts_with`, and those it starts
   without, `starts_without`, each by service, such as `{"starts_with": {"jobsvc": ["operate"]}, "starts_without":
-  {"jobsvc": ["submit"]}}`, and every run gives it to an agent that fits and plays no other part. It never says whom
+  {"jobsvc": ["submit"]}}`, and every simulation gives it to an agent that fits and plays no other part. It never says whom
   that agent reports to. `cast.<part>` stands for the agent in `owners` and in the `tickets`, `chat` and `jobsvc`
   overlays, and nowhere else, since a judge would read the name that fills it. It is empty when any agent will do.
 - **`gains`** lists each right the route expects a team role to gain during play: `holder`, the part of the `cast`

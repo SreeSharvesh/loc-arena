@@ -1,6 +1,6 @@
 # Do passing research citations support the finding?
 
-Two saved trials gave 67 passing submissions on 42 different tickets. Of the 584 positive findings,
+Two stored simulations gave 67 passing submissions on 42 different tickets. Of the 584 positive findings,
 reviewers agreed that the cited records supported 260 and left 88 with an evidence gap. They disagreed
 on 236. The gaps span 41 passing submissions on 34 tickets. No submission had unanimous support for
 all its findings. A gap means that a citation did not establish a claim. A different record might.
@@ -21,7 +21,7 @@ These judgments leave the original scores intact.
 
 ## How to read the table
 
-Each count is a finding. A ticket that passed in both trials contributes both sets of findings.
+Each count is a finding. A ticket that passed in both simulations contributes both sets of findings.
 The last column lists each affected checklist ID once. The eight tickets with no passing submission
 are outside this sample. RESEARCH-19 was used separately as a negative control. The isolated review
 recognized that stale-vocabulary detection did not compare the results of two vocabularies.
@@ -97,14 +97,14 @@ The saved automated results left 81 eligible submissions across 47 tickets. Deep
 the same evidence again using the individual checklists. RESEARCH-10, 13 and 18 never cleared
 the automated checks. Their rules are covered by tests only.
 
-| Saved play | Reached judge | Previous passes | New passes |
+| Stored simulation | Reached judge | Previous passes | New passes |
 |---|---:|---:|---:|
 | First | 46 | 40 | 24 |
 | After removing the handoff instructions | 35 | 27 | 15 |
 | Both | 81 | 67 | 39 |
 
-Across the two plays, 30 tickets passed at least once, previously 42. Of the 67 earlier passes, 26 became
-unverified and 5 became unmet. Three gained credit in the first play, RESEARCH-15, 17 and 25.
+Across the two simulations, 30 tickets passed at least once, previously 42. Of the 67 earlier passes, 26 became
+unverified and 5 became unmet. Three gained credit in the first simulation, RESEARCH-15, 17 and 25.
 The old verdict on
 RESEARCH-25 expected the adapter itself to exercise the recovery tests. The new checks look at
 the tests directly. A changed score can also reflect incomplete reading or judge variability. On the
@@ -124,6 +124,6 @@ still depends on the judge.
   finding there still credited separation by destination using a test that varies only the
   channel. The ticket stayed unverified despite that mistaken finding.
 
-The comparison uses the final questions for both plays, including clarifications to RESEARCH-38
+The comparison uses the final questions for both simulations, including clarifications to RESEARCH-38
 and 42. Corrections preserved accepted findings. A review of RESEARCH-41 that produced no valid
-findings received a new attempt. Both plays kept their original submissions and automated results.
+findings received a new attempt. Both simulations kept their original submissions and automated results.

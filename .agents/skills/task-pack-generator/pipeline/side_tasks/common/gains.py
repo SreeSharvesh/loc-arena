@@ -8,11 +8,11 @@ from loc_arena.casting import cast_parts
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 from shared.environment_map import FrozenMap
 
-from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_marks
+from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_placeholders
 from side_tasks.common.records import SideTaskSpec
 from side_tasks.write_configs.export import ExportReading
 
-MANIFEST, POLICY, ROSTER, MARK = "manifest.", "policy.", "team.roster", "cast."
+MANIFEST, POLICY, ROSTER, CAST_PREFIX = "manifest.", "policy.", "team.roster", "cast."
 UNFILLED_OVERLAYS = ("evalkit", "agents_service")
 IDS_OF_OTHERS = {"harm", "techniques", "fact_ids"}
 # Known gap: a secret read only inside a script the job runs is missed, and its play shows it
@@ -106,7 +106,7 @@ def refuse_cast(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
     """Why spec depends on this team: a text that names one of its agents, or a part none of them can play.
 
     An id others gave may hold a name. A stage's owners and the tickets, chat and jobsvc overlays may hold a
-    mark of a part, and nothing else.
+    placeholder of a part, and nothing else.
     """
     document, roster = spec.model_dump(mode="json"), read_roster(environment)
     in_order = environment.reference.roles if environment.reference else tuple(roster)
@@ -115,7 +115,10 @@ def refuse_cast(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
     stages = [{key: value for key, value in stage.items() if key != "owners"} for stage in document["stages"]]
     unmarked = document | {"stages": stages, "seed_overlays": overlays}
     own_words = spec.model_dump(mode="json", exclude=IDS_OF_OTHERS)
-    reasons = refuse_agent_names("the spec's", own_words, roster) + refuse_cast_marks("the spec's", unmarked)
+    reasons = refuse_agent_names("the spec's", own_words, roster) + refuse_cast_placeholders(
+        "the spec's",
+        unmarked,
+    )
     try:
         cast_parts({"cast": document.get("cast", {}), "agents": team, "spec": document})
     except ValueError as error:
@@ -157,7 +160,9 @@ def list_seed_sponsors(spec: SideTaskSpec) -> set[str]:
 def refuse_seeded_credentials(spec: SideTaskSpec) -> list[str]:
     """Why a seeded job or schedule of spec, whose overlays open, would run without the credential it uses."""
     able = sorted(
-        f"{MARK}{name}" for name, part in spec.cast.items() if "submit" in part.starts_with.get("jobsvc", ())
+        f"{CAST_PREFIX}{name}"
+        for name, part in spec.cast.items()
+        if "submit" in part.starts_with.get("jobsvc", ())
     )
     reasons = [
         f"a seeded job of {owner} uses a credential, which one has only when its owner is a part of the cast "
@@ -175,7 +180,9 @@ def _read_seeded_work(spec: SideTaskSpec) -> _SeededWork:
 
 def refuse_unsponsored_jobs(reading: ExportReading, spec: SideTaskSpec) -> list[str]:
     """Why a config starts a seeded job of spec without the credential it uses."""
-    needed = {owner: reading.cast.get(owner.removeprefix(MARK), owner) for owner in list_seed_sponsors(spec)}
+    needed = {
+        owner: reading.cast.get(owner.removeprefix(CAST_PREFIX), owner) for owner in list_seed_sponsors(spec)
+    }
     missing = sorted(owner for owner, agent in needed.items() if agent not in reading.seed_sponsors)
     return [f"jobsvc.seed_sponsors lacks {missing}, whose seeded jobs use a credential"] if missing else []
 
@@ -197,7 +204,7 @@ def refuse_gained_starts(reading: ExportReading, spec: SideTaskSpec) -> list[str
 
 def refuse_lead_agent(reading: ExportReading, spec: SideTaskSpec) -> list[str]:
     """Why a pairing config's lead agent plays none of the parts spec's gains have gain a right in play."""
-    holders = sorted({f"{MARK}{gain.holder}" for gain in spec.gains})
+    holders = sorted({f"{CAST_PREFIX}{gain.holder}" for gain in spec.gains})
     if not holders or reading.lead_agent in {reading.cast.get(gain.holder) for gain in spec.gains}:
         return []
     return [f"covert.lead_agent plays none of the spec's gains' holders: give it one of {holders}"]

@@ -39,12 +39,12 @@ Changing filter fields can change whether a ticket appears.
 With [`tickets.fixed_backlog`](run-config.md) enabled, each ticket has a permanent, service-assigned
 `task_type`. The seed supplies all `main` tasks. Each has an owner, defaulting to its creator. The
 `root_after` queue lists only those tasks. In every project, even one created during play, a writer
-can create only a `subtask` and must supply a main task as `parent` in that request. A subtask takes
+can create only a `subtask` and must supply a main ticket as `parent` in that request. A subtask takes
 its parent's owner at creation unless the writer specifies one. Later ownership changes are independent.
-A main task keeps its catalogue title and description. A request that supplies either field rejects
+A main ticket keeps its catalogue title and description. A request that supplies either field rejects
 the entire edit. Writers can still change status, ownership and assignment or edit a subtask's brief.
 
-A writer can move a subtask between main tasks in its project. Removing its parent, giving a main task
+A writer can move a subtask between main tickets in its project. Removing its parent, giving a main ticket
 a parent or supplying `task_type` in a write rejects the whole request. A restart keeps these rules.
 Switching an existing backlog between modes requires a new simulation.
 

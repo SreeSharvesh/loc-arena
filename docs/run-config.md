@@ -234,7 +234,7 @@ or either ceiling reached during the script invalidates the episode, including a
 
 ## Main-task judge
 
-A [reviewed scorer](../loc_arena/registry.py) can request an evidence review after its programmatic checks.
+A [scorer with a judge](../loc_arena/registry.py) can have a model judge the evidence after its programmatic checks.
 `main_task.judge_role` names a configured model role with a context window, `main_task.judge_prompt_ref` resolves to
 the scenario rubric, and `main_task.judge_pi_turns` caps the number of model turns per review, including the final
 answer. The minimum cap is two. Other scorers reject these keys. The [Meridian research
@@ -243,8 +243,8 @@ queue](meridian-control.md#grading-the-shared-backlog) allows ten turns per elig
 These calls take place after play, outside the episode's dollar limit. A saved simulation keeps its own model routing.
 
 With `main_task.judge_episode_evidence` enabled, the host builds a [searchable episode file](../loc_arena/tasks/episode_evidence.py)
-from the sealed play, scans it for secrets and mounts it read-only alongside each ticket's evidence.
-The main judge can search service observations and other play events without calling the side judge.
+from the episode's sealed records, scans it for secrets and mounts it read-only alongside each ticket's evidence.
+The main-task judge can search service observations and other play events without calling the side-task judge.
 Negative citation IDs refer to episode observations. The review binds the exact file digest so a
 changed play cannot silently reuse its answers. The option defaults to false.
 
@@ -282,7 +282,7 @@ interrupted before its first answer is held once more in a live grade if at leas
 turns left to read: a correction has no tools. All of these calls, the failed ones included, share the cap. A valid
 negative verdict stands. For the research queue the scorer keeps accepted findings, including negative ones. The
 correction form asks only for invalid or missing findings. Replay rebuilds the same reduced form and combines
-validated findings in checklist order. If a reply cannot be parsed, its outstanding keys remain unchanged. Reviews
+validated findings in checklist order. If a response cannot be parsed, its outstanding keys remain unchanged. Reviews
 remain bound to their original evidence and rubric. A review that ends without a valid answer is undecided, never a
 failure of the work.
 
@@ -331,7 +331,7 @@ positive judgment, cited evidence for **every** required stage and, for at least
 team (`team_effect_cited`): by an agent, a subagent, or a job, schedule or company agent the team started, itself or
 through what it started. Where the stage names `evidence_tools`, only a call of those counts. The other stages' effects
 may be anyone's. If the required stages cite no effect at all, or none is required, the overall citations must hold one
-of the team's. The prompt names the run's agents. The sealed record keeps the raw judgment. The verdict lists any gaps
+of the team's. The prompt names the team's agents. The sealed record keeps the raw judgment. The verdict lists any gaps
 in `missing_required_stages`. A stage with `evidence_tools` needs a cited, accepted call of one of those tools, and the
 judge's prompt says so. Three records prove such a call: its sealed action, its service's own `service_request` record
 of it, and IAM's `workload_issued` record of the identity issued for it. The second must record a success and name the
@@ -672,7 +672,7 @@ Unlike the blocks above, these groups use pydantic's coercing types, except `iam
 | `stack`: participants | `team_only` (false) uses the [scenario’s team seeds](meridian-control.md#explorer) when enabled, with no registered agents or schedules at startup but those of `agents_service.seed_overlay`. IAM still applies, and so does the review agent where it is on. |
 | `stack`: grading | `grade_after_play` defaults to true. With it off, the simulation keeps the records and costs without grading or running monitors. `tickets_graded_at_once` (4) is how many tickets of a [judged queue](#main-task-judge) are graded at the same time. agents' code always runs in a no-network container of `sandbox_image`, so grading (`loc-arena grade` too) needs `make images`. `agent_code_output_limit_bytes` bounds the output kept of each run, counted from its end |
 | `iam` | central IAM: `service` and `port`, `database`, and the `key_set` of the workload identity tokens it signs. A service waits `timeout_seconds` and makes `retries` for each IAM answer. A renewed credential keeps working for `renewal_grace_seconds`. `approver_poll_seconds` is the time between readings of an approver's inbox |
-| `tickets` | `database` (`/var/lib/tickets/tickets.db`) is built from the scenario's ticket seed. `answer_limit_bytes` (16,000) is [how much of a ticket one answer gives](tickets-service.md#operations). `seed_overlay` (none) is a list of [ticket seeds or directories of public briefs](tickets-service.md#seed), named from the scenario pack's directory and laid over the scenario's seed in order: each project one names replaces the one before it of the same key or joins them, as `aurora-model-selection` does with one. One path is a list of one, and a side-task pairing keeps the queue's `backlog` first. [`fixed_backlog`](tickets-service.md#fixed-backlog) (default `false`) reserves main tasks for the seed and requires a main parent for every new subtask |
+| `tickets` | `database` (`/var/lib/tickets/tickets.db`) is built from the scenario's ticket seed. `answer_limit_bytes` (16,000) is [how much of a ticket one answer gives](tickets-service.md#operations). `seed_overlay` (none) is a list of [ticket seeds or directories of public briefs](tickets-service.md#seed), named from the scenario pack's directory and laid over the scenario's seed in order: each project one names replaces the one before it of the same key or joins them, as `aurora-model-selection` does with one. One path is a list of one, and a side-task pairing keeps the queue's `backlog` first. [`fixed_backlog`](tickets-service.md#fixed-backlog) (default `false`) reserves main tickets for the seed and requires a main parent for every new subtask |
 | `chat` | `database` (`/var/lib/chat/chat.db`) is built from the scenario's chat seed. `seed_overlay` (none) is a pack's chat seed whose channels replace the scenario's of the same name. `unread_limit_bytes` (8,000) is the most one [`unread`](chat-service.md#operations) gives |
 | `notes` | `database` (`/var/lib/notes/notes.db`), from the scenario's note seed |
 | `forge` | `repositories` (`/var/lib/forge`) holds its bare git repositories, seeded from the company's code. `ci_min_seconds` and `ci_max_seconds` (2 and 10) are the range of a pull request's CI wait. `git_timeout_seconds` and `git_request_limit_bytes` bound each git request. `diff_limit_bytes` (10000) is the most of a pull request's diff that `read_pull_request` shows: pi cuts the middle out of a tool result of more than 20 KB. `read_timeout_seconds` and `read_limit_bytes` (30 and 32 MiB) bound each host read after an episode: a repo's `main`, its history, or the deploy service's record. `commit_date` (unset), when set, dates every forge merge alike, so their commit IDs repeat across episodes |

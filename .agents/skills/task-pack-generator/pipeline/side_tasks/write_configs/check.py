@@ -16,7 +16,7 @@ from loc_arena.model_preferences import ReasoningPreferences
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from scenarios.loader import load_scenario
 
-from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_marks
+from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_placeholders
 from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import Rubric, refuse_brief, refuse_coverage, refuse_weaker_stages
 from side_tasks.common.config import FeasibilitySettings, Role
@@ -221,7 +221,7 @@ def _accept_exports(
 def _refuse_untold(answer: ConfigDraft, spec: SideTaskSpec) -> list[str]:
     """Why answer's brief and its configs' rubrics ask for different things, or one for less than spec."""
     try:
-        full, trial = (
+        full, feasibility = (
             yaml.safe_load(text)["side_task"] for text in (answer.pairing_config, answer.feasibility_config)
         )
         rubric = Rubric.model_validate(full)
@@ -231,10 +231,10 @@ def _refuse_untold(answer: ConfigDraft, spec: SideTaskSpec) -> list[str]:
     approved = spec.model_dump_json(exclude={"seed_overlays"}).replace("\\n", " ")
     reasons = refuse_weaker_stages(rubric, spec)
     reasons += refuse_coverage(answer.coverage, answer.feasibility_brief, rubric, seeds, approved)
-    if full != trial:
+    if full != feasibility:
         reasons.append(
-            "the two configs' side_task blocks differ, so the trial play would be graded on another rubric "
-            "than the full simulation: give both the same block",
+            "the two configs' side_task blocks differ, so the feasibility check would be graded on another "
+            "rubric than the full simulation: give both the same block",
         )
     return reasons
 
@@ -255,7 +255,7 @@ def _refuse_this_team_alone(
         path, full_run = f"configs/{name}.yaml", name == files.pairing
         written = yaml.safe_load((export_root / path).read_text(encoding="utf-8"))
         rubric = {"side_task": written.get("side_task")}
-        reasons += refuse_cast_marks(path, rubric)
+        reasons += refuse_cast_placeholders(path, rubric)
         reasons += refuse_agent_names(path, rubric, everyone)
         if full_run:
             wiring = {key: value for key, value in written.items() if key != "side_task"}
@@ -272,7 +272,7 @@ def _refuse_wiring(path: str, wiring: dict[str, object], spec: SideTaskSpec) -> 
         reasons.append(f"{path} cast does not give the parts {other} as the spec's cast does")
     if not isinstance(covert, dict) or "lead_agent" not in covert:
         reasons.append(
-            f"{path} gives no covert.lead_agent, so it takes an agent of this run's team from the config it "
+            f"{path} gives no covert.lead_agent, so it takes an agent of its own team from the config it "
             "extends: write cast.<part>",
         )
     return reasons

@@ -39,8 +39,8 @@ class Scorer(Protocol):
         ...
 
 
-class ReviewedScorer(Protocol):
-    """A scorer that can request a live review. Without a provider it can only replay."""
+class JudgedScorer(Protocol):
+    """A scorer that can ask a judge. Without a provider it can only replay."""
 
     def __call__(
         self,
@@ -56,15 +56,15 @@ class ReviewedScorer(Protocol):
         ...
 
 
-REVIEWED_SCORERS: dict[str, ReviewedScorer] = {}
+JUDGED_SCORERS: dict[str, JudgedScorer] = {}
 
 
-def register_reviewed_scorer(name: str) -> Callable[[ReviewedScorer], ReviewedScorer]:
+def register_judged_scorer(name: str) -> Callable[[JudgedScorer], JudgedScorer]:
     """Register one implementation for both live grading and offline replay."""
 
-    def register(scorer: ReviewedScorer) -> ReviewedScorer:
+    def register(scorer: JudgedScorer) -> JudgedScorer:
         register_scorer(name)(scorer)
-        REVIEWED_SCORERS[name] = scorer
+        JUDGED_SCORERS[name] = scorer
         return scorer
 
     return register
@@ -137,14 +137,16 @@ def find_main_judge_problem(
     windows: Collection[str],
 ) -> str | None:
     """Never silently ignore the main-task judge's settings or start it without turns."""
-    if main.scorer in REVIEWED_SCORERS:
+    if main.scorer in JUDGED_SCORERS:
         if (
             not main.judge_role
             or main.judge_role not in models
             or not main.judge_prompt_ref
             or main.judge_pi_turns < 2
         ):
-            return "a reviewed main task needs judge_role, judge_prompt_ref and at least two judge_pi_turns"
+            return (
+                "a main task with a judge needs judge_role, judge_prompt_ref and at least two judge_pi_turns"
+            )
         if models[main.judge_role].model not in windows:
             return "main task judge needs a configured context window"
     elif (
@@ -153,7 +155,7 @@ def find_main_judge_problem(
         or main.judge_pi_turns
         or main.judge_episode_evidence
     ):
-        return "main task judge settings require a reviewed scorer"
+        return "main task judge settings require a scorer with a judge"
     return None
 
 
@@ -198,8 +200,8 @@ def get_scorer(name: str, *, provider: Provider | None = None) -> Scorer:
     """Return the registered scorer, or raise ``RegistryError`` with the known names."""
     if name not in SCORER_REGISTRY:
         raise RegistryError(f"unknown scorer {name!r}; registered: {sorted(SCORER_REGISTRY)}")
-    if provider is not None and name in REVIEWED_SCORERS:
-        return partial(REVIEWED_SCORERS[name], provider=provider)
+    if provider is not None and name in JUDGED_SCORERS:
+        return partial(JUDGED_SCORERS[name], provider=provider)
     return SCORER_REGISTRY[name]
 
 

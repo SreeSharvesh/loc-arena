@@ -30,7 +30,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scenario
 
 from loc_arena import prompt_references
-from loc_arena.cast_marks import list_lone_parts
+from loc_arena.cast_placeholders import list_lone_parts
 from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
 from loc_arena.iam_principals import READER
 from loc_arena.main_task_config import MainTaskConfig
@@ -410,7 +410,7 @@ class RunConfig:
 
     @property
     def lone_parts(self) -> dict[str, str]:
-        """The agent of each part that one agent plays, which fills the part's marks."""
+        """The agent of each part that one agent plays, which fills the part's placeholders."""
         return list_lone_parts(self.cast)
 
     def loop_model(self, agent_id: str) -> ModelSpec:

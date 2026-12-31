@@ -211,7 +211,7 @@ def test_giving_a_part_to_an_agent_by_id_keeps_the_parts_private_brief(tmp_path:
 def test_a_mark_of_no_part_stops_the_run(tmp_path: Path) -> None:
     run = _extend(tmp_path, RECALL, {"covert": {"lead_agent": "cast.nobody"}})
 
-    with pytest.raises(ConfigError, match="no one agent of this run plays the part nobody"):
+    with pytest.raises(ConfigError, match="no one agent of this team plays the part nobody"):
         load_run_config(run, CONFIGS)
 
 

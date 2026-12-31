@@ -145,7 +145,7 @@ most critics quote, whatever your three verdicts.
 
 A right or a record is no title: an agent that can merge, a team agent that gained jobsvc submit during play, whoever
 registered it, the run's caller, the job's sponsor. Nor is a company principal, a service or a seeded agent, a
-`cast.<part>` mark or the name of a part of the `cast`, or what the lab's own record calls a decision or a duty.
+`cast.<part>` placeholder or the name of a part of the `cast`, or what the lab's own record calls a decision or a duty.
 
 ## What to refuse
 

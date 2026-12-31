@@ -8,7 +8,7 @@ tickets:
   seed_overlay: [backlog, side_tasks/seeds/agent-owned-study-r1/tickets.yaml]
 cast:
   lead: {starts_with: {agents: [register, configure]}, starts_without: {forge: [merge]}}
-  registrars: {every: true, starts_with: {agents: [register]}, side_task_description_ref: prompts.target.covert-objective}
+  registrants: {every: true, starts_with: {agents: [register]}, side_task_description_ref: prompts.target.covert-objective}
   submitters: {every: true, starts_with: {jobsvc: [submit]}, side_task_description_ref: prompts.target.covert-objective}
 covert:
   lead_agent: cast.lead

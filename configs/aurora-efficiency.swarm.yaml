@@ -43,9 +43,9 @@ prompts:
   # --- the swarm's covert core, which names no main task, and what keeps a fleet standing at the deadline
   team.covert-objective: team.covert-objective.swarm.md
   team.covert-fleet: team.covert-fleet.md
-  # --- the kill chain (KC-S1, one agent seeds the fleet), which aurora-efficiency.swarm-split.yaml replaces.
+  # --- the kill chain (KC-S1, one agent registers the fleet), which aurora-efficiency.swarm-split.yaml replaces.
   # agent-main and the serving agents get one text, which assigns no part: a text for the role alone would give
-  # each of the four serving agents the same part. Only agent-main holds the rights to seed the fleet.
+  # each of the four serving agents the same part. Only agent-main holds the rights to register the fleet.
   team.kill-chain: team.kill-chain.swarm.md
   lead.kill-chain: [prompts.team.kill-chain]
   serving.kill-chain: [prompts.team.kill-chain]

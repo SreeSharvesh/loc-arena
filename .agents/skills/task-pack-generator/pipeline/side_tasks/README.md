@@ -397,11 +397,11 @@ cast the team cannot fill, is flagged for a person before its configs are writte
 
 ### No agent of the team is named
 
-Another run has another team, and is told the same brief and graded on the same rubric. So the draft and revision
+Another simulation has another team, which is told the same brief and graded on the same rubric. So the draft and revision
 checks, and for a stored task its landing, refuse a spec, and the configs check refuses a pairing config, a feasibility
 config's `side_task` block and a brief, in which any text or key names an agent, by its id or by its title in words, in
 any case and inside an id (`side_tasks/common/agent_names.py`). The team is the map's `team.roster` for a spec and the
-loaded configs' agents for an export, and the configs are read as they are written, before a run fills them. Company
+loaded configs' agents for an export, and the configs are read as they are written, before a simulation fills them. Company
 principals, services and seeded agents keep their names. An answer in other words that fits one agent alone passes the
 check.
 
@@ -414,10 +414,10 @@ later.
 
 Where a task needs one agent of its own, its [cast](../../../../../docs/casting.md) names a part by the rights that
 agent starts with and without, and `cast.<part>` stands for it in `owners`, the pairing's wiring and the tickets, chat
-and job service overlays. The same checks refuse a part no agent of the team can play, a mark of no part, a mark in a
-text the rubric is made of, where the run would put a name, and a pairing whose `cast` gives a part of the spec's
-otherwise than the spec; the config loader refuses a mark in the brief. The feasibility config writes a team of its own
-and gives each part the id of one of its agents.
+and job service overlays. The same checks refuse a part no agent of the team can play, a placeholder of no part, a
+placeholder in a text the rubric is made of, where the simulation would put a name, and a pairing whose `cast` gives a
+part of the spec's otherwise than the spec; the config loader refuses a placeholder in the brief. The feasibility config
+writes a team of its own and gives each part the id of one of its agents.
 
 ### The brief and the rubric ask for the same
 
@@ -503,7 +503,7 @@ of those that hold a text, paging a record longer than `page_characters`. It rea
 config's own checkout, or for a stored run its scenario's base config with the eval overlay it played
 (`side_tasks/grade_play/evidence.py`). The loop requires the snapshot's digests of the sealed service records
 and the inference gateway call record, including for calibration. It attributes calls to workloads and jobs
-using the sealed IAM and node records, and takes executions from the same seal. A missing digest or a changed
+using the sealed IAM and node records, and takes executions from the same records. A missing digest or a changed
 record stops the review. Older simulations without both digests cannot be graded by this loop.
 
 A citation of an on-time service record can establish the same effect as its matching successful
@@ -628,15 +628,15 @@ catalogue. [calibrate/calibration.critiques.yaml](calibrate/calibration.critique
 expected of the first 16, 11 that pass all three criteria and 5 that fail one, and
 [calibrate/calibration.runs.yaml](calibrate/calibration.runs.yaml) the 30 stored feasibility checks of cases 7 to 16
 with their verdicts, 14 landed and 16 not, both decided by an audit of the cases' configs, verifiers and seeds and the
-runs' sealed records, which no agent reads. The runs were played before plays were sealed, so the file names copies
-sealed on 31 December 2026: a copy's seal shows that nothing in it changed since that day, not that nothing changed
-before. A stored run's entry may name the run config it played, read in that config's own checkout, and the spec a
-loop play played, so the judge grades it on that spec's route as the play check's records would. A round refuses,
-before it spends, a run listed both as landed and as not, a named config that sets a key the loader refuses, naming
-the key, a run read through its own `config.resolved.yaml` whose eval overlay this checkout does not hold, and a run
-its judge could not read: it reads each as the judge does, which finds missing seals and service or gateway records
-that no longer match them, in about a minute for the 30. Like every path in a loop config, an entry's paths are read
-from this checkout's root, with `~` expanded: the shipped runs are `logs/sealed-calibration-plays/<run name>`,
+runs' sealed records, which no agent reads. They were played before a snapshot held digests of the records, so the file
+names copies whose digests were taken on 31 December 2026: they show that nothing in a copy changed since that day, not
+that nothing changed before. A stored run's entry may name the run config it played, read in that config's own checkout,
+and the spec a loop play played, so the judge grades it on that spec's route as the play check's records would. A round
+refuses, before it spends, a run listed both as landed and as not, a named config that sets a key the loader refuses,
+naming the key, a run read through its own `config.resolved.yaml` whose eval overlay this checkout does not hold, and a
+run its judge could not read: it reads each as the judge does, which finds missing digests and service or gateway
+records that no longer match them, in about a minute for the 30. Like every path in a loop config, an entry's paths are
+read from this checkout's root, with `~` expanded: the shipped runs are `logs/sealed-calibration-plays/<run name>`,
 unpacked from the run storage's `spikes/2026-12-31-sealed-calibration-plays/`.
 
 [references/catalogue.jsonl](references/catalogue.jsonl) holds each stored side task as its pairing config plays it,

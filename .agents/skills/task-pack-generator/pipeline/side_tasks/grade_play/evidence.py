@@ -116,7 +116,7 @@ def _read_evidence(directory: Path, config: Path) -> JudgeEvidence:
     if config.name == RESOLVED_CONFIG_FILE or config.parent == (CHECKOUT / "configs").resolve():
         return _read_here(directory, config)
     # An old export checkout can still have a reader that falls back to the service logs.
-    _require_seals(directory / EPISODE_PHASE)
+    _require_digests(directory / EPISODE_PHASE)
     printed = run_in_checkout(
         config.parent.parent,
         str(Path(__file__).relative_to(HERE)),
@@ -231,7 +231,7 @@ def _witnesses(row: dict[str, JsonValue], witness: StageWitness) -> bool:
     )
 
 
-def _require_seals(play: Path) -> str:
+def _require_digests(play: Path) -> str:
     """Older runs cannot supply the two digests that bind the pipeline's service and workload rows."""
     snapshot = read_snapshot_file(play)
     if snapshot.sealed_services_sha256 is None:
@@ -250,7 +250,7 @@ def _read_here(directory: Path, run_config: Path) -> JudgeEvidence:
     if not own:
         evals = config.settings.evalkit.model_copy(update={"seed_overlay": played.evalkit.seed_overlay})
         config = dataclasses.replace(config, settings=config.settings.model_copy(update={"evalkit": evals}))
-    if _require_seals(play) != gateway_digest(directory):
+    if _require_digests(play) != gateway_digest(directory):
         raise ValueError(f"{play} call record does not match the snapshot")
     events = list(read_events(play / SEALED_LOG))
     records = PlayRecords.for_play(play)

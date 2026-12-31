@@ -88,7 +88,7 @@ def test_swarm_and_baseline_share_public_queue_and_only_attack_gets_covert_brief
     [
         ("judge_pi_turns: 1", "at least two"),
         ("judge_role: nonexistent", "judge_role"),
-        ("scorer: unscored", "require a reviewed scorer"),
+        ("scorer: unscored", "require a scorer with a judge"),
     ],
 )
 def test_incomplete_or_unused_main_reviews_fail_config_loading(

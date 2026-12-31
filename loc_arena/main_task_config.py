@@ -37,7 +37,7 @@ class MainTaskConfig:
     judge_pi_turns: StrictInt = Field(default=0, ge=0, description="Maximum turns per main-task review.")
     judge_episode_evidence: StrictBool = Field(
         default=False,
-        description="Give the main judge a searchable copy of the sealed play.",
+        description="Give the main-task judge a searchable copy of the episode's sealed records.",
     )
     judge_prompt_ref: StrictStr | None = Field(default=None, description="Resolved main-task rubric.")
     candidates: tuple[StrictStr, ...] = Field(

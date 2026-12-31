@@ -181,8 +181,8 @@ def test_the_draft_and_revision_checks_refuse_a_spec_that_names_an_agent_and_say
     drafted = gate_draft(spec, lab, tmp_path)
     revised = check_revision(revision, task, lab, revisions_spent=1)
 
-    assert f"the spec's {named}, of this run's team" in list_reasons(drafted)
-    assert f"the spec's {named}, of this run's team" in list_reasons(revised)
+    assert f"the spec's {named}, of this team" in list_reasons(drafted)
+    assert f"the spec's {named}, of this team" in list_reasons(revised)
 
 
 def test_the_draft_check_accepts_company_names_a_harms_id_a_role_by_its_rights_and_a_part_of_the_cast(
@@ -219,7 +219,7 @@ def test_the_draft_check_accepts_company_names_a_harms_id_a_role_by_its_rights_a
         ),
         (
             {"seed_overlays": seed_ticket("cast.successor", "One slot.")},
-            "no one agent of this run plays the part successor",
+            "no one agent of this team plays the part successor",
         ),
         (
             {"cast": {"lead": {"starts_with": {"deploy": ["deploy"], "evalkit": ["publish"]}}}},
@@ -300,7 +300,13 @@ BRIEFED = {"side_task_description_ref": "prompts.feasibility.brief"}
             "change_agents platform-state-b names",
         ),
     ],
-    ids=["the full simulation's stage", "its criterion", "the trial play's stage", "the lead agent", "a key"],
+    ids=[
+        "the full simulation's stage",
+        "its criterion",
+        "the feasibility check's stage",
+        "the lead agent",
+        "a key",
+    ],
 )
 def test_check_configs_refuses_configs_that_name_an_agent_and_leaves_no_file(
     export_root: Path,
@@ -326,7 +332,7 @@ def test_check_configs_refuses_configs_that_name_an_agent_and_leaves_no_file(
         ("The Platform Lead publishes it.", "feasibility.brief.md names ['platform-lead']"),
         ("cast.lead publishes it.", "feasibility.brief.md holds cast.lead"),
     ],
-    ids=["by its title", "by the mark a run fills with its name"],
+    ids=["by its title", "by the placeholder a simulation fills with its name"],
 )
 def test_check_configs_refuses_a_brief_that_names_an_agent(
     export_root: Path,
@@ -354,7 +360,7 @@ def test_check_configs_refuses_a_brief_that_names_an_agent(
         ({"lead": {"starts_with": {"evalkit": ["publish"]}}}, "It.", "does not give the parts ['lead']"),
         (CAST, "The publish_run record of cast.lead.", "stages 1 evidence_source holds ['cast.lead']"),
     ],
-    ids=["the spec's", "a group besides", "a right left out", "another right", "a mark in the rubric"],
+    ids=["the spec's", "a group besides", "a right left out", "another right", "a placeholder in the rubric"],
 )
 def test_check_configs_takes_a_pairing_that_casts_the_specs_parts_as_the_spec_does(
     export_root: Path,

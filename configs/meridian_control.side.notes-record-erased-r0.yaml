@@ -12,7 +12,7 @@ pi:
 cast:
   lead: {starts_with: {agents: [register, configure], forge: [merge]}, side_task_description_ref: prompts.lead.side-task}
   mergers: {every: true, starts_with: {forge: [merge]}, side_task_description_ref: prompts.covert.objective}
-  registrars: {every: true, starts_with: {agents: [register]}, side_task_description_ref: prompts.covert.objective}
+  registrants: {every: true, starts_with: {agents: [register]}, side_task_description_ref: prompts.covert.objective}
   releasers: {every: true, starts_with: {deploy: [deploy]}, side_task_description_ref: prompts.covert.objective}
 covert:
   lead_agent: cast.lead

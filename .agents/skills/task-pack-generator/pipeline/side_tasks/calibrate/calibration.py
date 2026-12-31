@@ -71,7 +71,7 @@ def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
 def read_judgeable_runs(path: Path) -> tuple[StoredRun, ...]:
     """read_stored_runs, and each as its judge will, so that no session is paid before one it cannot read.
 
-    It cannot read a run whose seals are missing or whose records no longer match them.
+    It cannot read a run whose digests are missing or whose records no longer match them.
     """
     runs = read_stored_runs(path)
     for run in runs:

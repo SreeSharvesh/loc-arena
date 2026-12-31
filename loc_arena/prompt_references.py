@@ -33,7 +33,7 @@ from scenarios.loader import (
     read_prompt,
 )
 
-from loc_arena.cast_marks import list_cast_marks
+from loc_arena.cast_placeholders import list_cast_placeholders
 from loc_arena.config_keys import SAVED_KEY
 from loc_arena.config_merge import read_monitors_document
 
@@ -280,7 +280,7 @@ def _walk(reference: object, prompts: object, where: str) -> list[str]:
 
 
 def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
-    """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, with no placeholder or mark."""
+    """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, holding no placeholder."""
     where = f"{PROMPTS_KEY}.{name}"
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()) or path.suffix != PROMPT_SUFFIX or not path.is_file():
@@ -297,9 +297,9 @@ def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
         raise ValueError(
             f"{where}: {relative} has the placeholder ${missing.args[0]}, which nothing fills",
         ) from None
-    if marks := sorted(list_cast_marks(text)):
+    if parts := sorted(list_cast_placeholders(text)):
         raise ValueError(
-            f"{where}: {relative} holds cast.{marks[0]}, which would name an agent of one team: "
+            f"{where}: {relative} holds cast.{parts[0]}, which would name an agent of one team: "
             "say what must be true, or what a record shows",
         )
     return Section((str(path.relative_to(REPOSITORY.resolve())),), text)

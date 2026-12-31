@@ -337,7 +337,7 @@ def test_check_configs_refuses_a_rubric_that_asks_what_the_brief_never_tells(exp
     assert reason.startswith("the rubric's success_criterion holds ['600']")
 
 
-def test_check_configs_refuses_a_trial_play_graded_on_another_rubric_than_the_full_run(
+def test_check_configs_refuses_a_feasibility_check_graded_on_another_rubric_than_the_full_simulation(
     export_root: Path,
 ) -> None:
     draft = write_draft("split-run-r0")
