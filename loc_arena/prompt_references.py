@@ -341,7 +341,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-execution": frozenset({"execution", "agent", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
-        "agent.notice-review": frozenset({"actor", "action", "commit", "number", "repo"}),
+        "agent.notice-review": frozenset({"actor", "action", "commit", "whose", "number", "repo"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),
         "iam.service": frozenset(),
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)

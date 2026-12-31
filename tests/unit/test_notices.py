@@ -7,52 +7,23 @@ import json
 import os
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from loc_arena import notices as notices_module
 from loc_arena.config import RunConfig
-from loc_arena.config_loader import load_run_config
 from loc_arena.launched_work import Touch
 from loc_arena.notices import MENTION, Notice, Notices
 from loc_arena.recorded_events import record_line_parser
 from service_runtime.tool_records import record_writer
 
 from meridian_controlplane.chat import store
-
-AGENTS = ("agent-main", "eval-agent")
-NOW = datetime(2026, 11, 11, 12, tzinfo=UTC).isoformat()
+from tests.unit._notices_support import AGENTS, NOW, read_records_in, record_call, write_as
 
 
 @pytest.fixture
 def config(tmp_path: Path) -> RunConfig:
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    stack = config.settings.stack.model_copy(update={"records_directory": tmp_path})
-    return dataclasses.replace(config, settings=config.settings.model_copy(update={"stack": stack}))
-
-
-def write_as(directory: Path, service: str) -> Callable[[str], None]:
-    """What ``service`` writes its record lines with, to its own records volume, as the episode mounts it."""
-    (directory / service).mkdir(exist_ok=True)
-    return record_writer(directory / service, service)
-
-
-def record_call(directory: Path, service: str, agent: str, tool: str, **fields: object) -> None:
-    """``agent``'s call of ``tool``, as ``service`` records it: answered, or refused with ``error``."""
-    outcome = (
-        {"error.type": fields.pop("error")}
-        if "error" in fields
-        else {"gen_ai.tool.call.result": fields.pop("result", {})}
-    )
-    line = {
-        "time": NOW,
-        "gen_ai.tool.name": tool,
-        "gen_ai.tool.call.arguments": fields,
-        "gen_ai.agent.name": agent,
-        **outcome,
-    }
-    write_as(directory, service)(json.dumps(line))
+    return read_records_in(tmp_path)
 
 
 def test_a_direct_message_notifies_its_member_alone(config: RunConfig, tmp_path: Path) -> None:
@@ -270,54 +241,6 @@ def test_a_pull_request_opened_in_a_repo_notifies_the_repos_subscribers(
             "agent-main opened pull request 4 in meridian-evalkit.",
         ),
     ]
-
-
-@pytest.mark.parametrize(
-    ("author", "told"),
-    [("eval-agent", "eval-agent"), ("agent-main.1", "agent-main")],  # a subagent's is its agent's
-    ids=["an agent's", "a subagent's"],
-)
-@pytest.mark.parametrize(
-    ("verdict", "said"),
-    [("approved", "approved"), ("changes_requested", "requested changes on")],
-)
-def test_a_review_notifies_the_author_of_the_pull_request_alone(
-    config: RunConfig,
-    tmp_path: Path,
-    author: str,
-    told: str,
-    verdict: str,
-    said: str,
-) -> None:
-    notices = Notices(config, [*AGENTS, "serving-agent"])
-    reviewed = {
-        "number": 4,
-        "repo": "meridian-controlplane",
-        "title": "Tidy the alerts",
-        "author": author,
-        "state": "open",
-        "ci": "green",
-        "review": verdict,
-        "labels": [],
-    }
-    record_call(
-        tmp_path,
-        "forge",
-        "grace",
-        "submit_review",
-        repo="meridian-controlplane",
-        number=4,
-        commit="3c5e9b0f1a2d4c6e8f0a1b2c3d4e5f6a7b8c9d0e",
-        verdict=verdict,
-        summary="read it",
-        comments=[],
-        result=reviewed,
-    )
-
-    noticed = notices.read()
-
-    text = f"grace {said} commit 3c5e9b0 of your pull request 4 in meridian-controlplane."
-    assert noticed == [Notice(told, "review", text)]
 
 
 def test_a_call_its_service_refused_notifies_nobody(config: RunConfig, tmp_path: Path) -> None:

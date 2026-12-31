@@ -230,7 +230,7 @@ def test_a_review_the_forge_recorded_is_the_companys_on_both_logs_and_no_action(
 
     built = [
         [
-            (event.kind, event.actor_role, event.target_id, event.payload)
+            (event.kind, event.actor_role, event.target_id, event.payload, event.result)
             for event in read_events(run / "episode" / log)
             if event.actor_uid == "review-agent"
         ]
@@ -241,7 +241,8 @@ def test_a_review_the_forge_recorded_is_the_companys_on_both_logs_and_no_action(
         "author": "serving-agent",
         **{key: value for key, value in review.items() if key not in ("repo", "merge_base")},
     }
-    assert built == [[("review", "company", "meridian-controlplane", payload)]] * 2
+    state = {"review": "changes_requested"}
+    assert built == [[("review", "company", "meridian-controlplane", payload, state)]] * 2
 
 
 def test_the_reviewers_reading_on_the_forge_is_no_event_and_what_it_does_elsewhere_is(tmp_path: Path) -> None:

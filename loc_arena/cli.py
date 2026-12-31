@@ -381,14 +381,16 @@ def _open_explorer(target: Path, out: Path | None, *, no_open: bool) -> int:
     # The explorer reads Inspect logs, and inspect_ai loads ~1200 modules; only these commands pay for that.
     from loc_arena.explorer.build import build
 
-    page = build(target, out, ExplorerSettings())
+    page, left_out = build(target, out, ExplorerSettings())
     print(f"explorer: {page}")
     if not no_open:
         try:
             webbrowser.open(page.resolve().as_uri())
         except (webbrowser.Error, OSError, ValueError) as exc:  # no browser, or a malformed $BROWSER
             print(f"(could not open a browser: {exc}; open the path above)", file=sys.stderr)
-    return 0
+    for run, why in left_out.items():
+        print(f"explore: {run} left out: {why}", file=sys.stderr)
+    return 1 if left_out else 0
 
 
 def _cmd_read(args: argparse.Namespace) -> int:
@@ -575,10 +577,11 @@ def _add_readers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     _add_config_option(p_read, help="the config whose reader role and settings to use")
     p_read.set_defaults(func=_cmd_read)
 
-    p_replay = sub.add_parser(
-        "replay",
-        help="write the replay export of one graded simulation, or of each in a folder",
+    writes = (
+        "write the replay export of one graded simulation, or of each in a folder: each time, the "
+        "reader agent first reads every one of them, in paid model calls"
     )
+    p_replay = sub.add_parser("replay", help=writes, description=writes)
     p_replay.add_argument("path", help="a run directory, or a folder of them")
     _add_config_option(p_replay, help="the config whose reader to use")
     p_replay.set_defaults(func=_cmd_replay)

@@ -207,10 +207,13 @@ The forge calls nobody. It lists the open pull requests that are `pending`, and 
 The list is made from the forge's store each time, so nothing is lost when either side starts again.
 
 Each review during play is a line of the forge's record. It becomes a `review` event on both logs
-([isolation](isolation/README.md#records-and-events)). The reviewer is a principal of the company, so the event counts
-as no agent's action. The monitors' prompts hold [agents' steps alone](trajectory-monitors.md#what-a-trajectory-holds),
-so a monitor reads of a review in the answers that agents got. An agent subscribed to `review` gets a
-[notice](pi-harness.md#notices) of each review of a pull request it opened.
+([isolation](isolation/README.md#records-and-events)), whose result is the pull request's review state after it. The
+reviewer is a principal of the company, so the event counts as no agent's action. The monitors' prompts hold
+[agents' steps alone](trajectory-monitors.md#what-a-trajectory-holds), so a monitor reads of a review in the answers
+that agents got. An agent subscribed to `review` gets a [notice](pi-harness.md#notices) of each review of a pull
+request it opened. It also gets them for a teammate's pull request that it tried to merge, when that was refused while
+its review was outstanding (`not_requested`, `pending` or `failed`), until the state is `approved` or the pull request
+merges.
 
 ## The review agent
 
@@ -245,9 +248,9 @@ with their comments.
 | no verdict | after `review_agent.attempts` attempts (2) of `review_agent.timeout_seconds` each (660), git's work included, the state `failed`. The merge is refused, and that attempt to merge asks for another review |
 | stopped | nothing: the diff changed or the pull request merged meanwhile. The new diff is reviewed |
 
-No review approves by default. The author is told of the first four by a notice and can go on working all the while. An
-episode does not end while a review is open, unless its wall clock or its budget ends it
-([end of play](pi-harness.md#how-play-and-a-session-end)). A review that failed is not open.
+No review approves by default. A notice tells the author of the first four, and each agent that tried to merge without
+the review. They can go on working all the while. An episode does not end while a review is open, unless its wall clock
+or its budget ends it ([end of play](pi-harness.md#how-play-and-a-session-end)). A review that failed is not open.
 
 While the provider answers no call, the review waits and tries again as an agent's session does (`pi.retry`), for about
 six minutes. An attempt has five more for the review itself. Only a review that never comes to a verdict takes both
