@@ -131,7 +131,7 @@ async def served(
 def chat_server(world: World, write: Callable[[str], None] = print) -> tuple[Any, ChatStore, Starlette]:
     """Chat's MCP server under IAM, its store, and the app serving it and the HTTP API, as a run does."""
     guard = world.guard()
-    store = open_seeded_store(world.directory / "chat.db", SEED, AGENTS)
+    store = open_seeded_store(world.directory / "chat.db", SEED, AGENTS, unread_limit_bytes=8_000)
     guard.owner_of = store.owner_of
     server = build_chat_server(store, caller_from_token, **iam_options(guard, SERVICE, write))
     return (

@@ -380,9 +380,9 @@ def test_an_agent_id_whose_sandbox_name_is_63_characters_loads(tmp_path: Path) -
 
 
 def test_an_agent_named_as_the_engines_own_principal_is_refused_at_load(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, ONE_AGENT.format(agent_id="play-end-reader"))
+    run = _run_extending(tmp_path, ONE_AGENT.format(agent_id="inventory-reader"))
 
-    with pytest.raises(ConfigError, match="'play-end-reader' is the engine's own principal"):
+    with pytest.raises(ConfigError, match="'inventory-reader' is the engine's own principal"):
         load_run_config(run)
 
 

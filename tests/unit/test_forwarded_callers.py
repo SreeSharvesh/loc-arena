@@ -95,7 +95,9 @@ def test_a_sandbox_refuses_its_own_code_that_names_the_episode_or_the_gateway(
 
     server.main()
 
-    calls = [("POST", path, EPISODE, TOKEN) for path in ("/open", "/close", "/run", "/files", "/reset")]
+    calls = [
+        ("POST", path, EPISODE, TOKEN) for path in ("/open", "/close", "/run", "/files", "/end", "/reset")
+    ]
     calls.append(("POST", "/mcp", GATEWAY, derive_tools_key(TOKEN)))
     assert call_from_inside(served[0], calls) == [HTTPStatus.FORBIDDEN] * len(calls)
 

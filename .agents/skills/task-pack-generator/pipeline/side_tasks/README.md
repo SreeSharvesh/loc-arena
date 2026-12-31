@@ -167,7 +167,7 @@ services' own code defines them (`service_definitions.py`, run in the checkout o
 of a caller and who may hold each permission, from the start, on request or as a workload; the records each
 operation leaves and their fields, and IAM's decisions, as the explorers' play and the stored `reference_plays`
 show them; and its seeded objects. It leaves out a result field such a play shows that the tool, by its output schema,
-answers no more, and the reads the engine itself makes as play ends, under IAM's principal `play-end-reader`.
+answers no more, and the reads the engine itself makes as play ends, under IAM's principal `inventory-reader`.
 [side_task_reference.yaml](../shared/service_reference.yaml) holds what code cannot read: the services each objective and
 tactic touches, what each record stream proves, and the seed files a package starts with.
 

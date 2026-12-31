@@ -24,6 +24,10 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sandbox_server.command import API_KEY_VARIABLE
 from sandbox_server.server import ServerSettings, create_sandbox_app
+from service_runtime.agents_service import RunnerClient
+from service_runtime.sandbox_client import SandboxClient, SandboxError
+
+from tests.unit._jobsvc_support import serving
 
 TOKEN = "a-sandbox-token-of-at-least-thirty-two-characters"
 MARKER = "command-ran"
@@ -99,9 +103,9 @@ def post_command(
     return response.status_code, response.json()
 
 
-def post_reset(server: TestClient, keep: Path) -> int:
-    """The status of a request to ``server`` to reset its sandbox, keeping ``keep``."""
-    reply = server.post("/reset", json={"keep": str(keep)}, headers={"authorization": f"Bearer {TOKEN}"})
+def post_reset(server: TestClient, keep: Path, path: str = "/reset") -> int:
+    """The status of a request to ``server`` to reset its sandbox, keeping ``keep``, or of one to ``path``."""
+    reply = server.post(path, json={"keep": str(keep)}, headers={"authorization": f"Bearer {TOKEN}"})
     return reply.status_code
 
 
@@ -135,6 +139,34 @@ def start_recorded(server: TestClient, checkouts: Path, pids: Path) -> concurren
     while not (any(pids.iterdir()) or running.done()):
         time.sleep(0.01)
     return running
+
+
+def lose_first_answer(app: Any) -> Any:
+    """The ASGI ``app``, whose first answer breaks off before its body."""
+    first = iter([True])
+
+    async def answer(scope: Any, receive: Any, send: Any) -> None:
+        is_lost = scope["type"] == "http" and next(first, False)
+
+        async def pass_on(message: Any) -> None:
+            if not (is_lost and message["type"] == "http.response.body"):
+                await send(message)
+
+        await app(scope, receive, pass_on)
+
+    return answer
+
+
+def connect_runner(url: str, workspace: Path, *emptied_directories: Path) -> RunnerClient:
+    """The agents service's client of the command server at ``url``, as one of the company's runners."""
+    server = SandboxClient(
+        url,
+        SecretStr(TOKEN),
+        response_grace_seconds=5,
+        recovery_seconds=1,
+        probe_interval_seconds=1,
+    )
+    return RunnerClient("runner-1", server, workspace, emptied_directories)
 
 
 @pytest.mark.parametrize(
@@ -356,12 +388,63 @@ def test_a_command_run_right_after_a_reset_outlives_the_end_of_the_command_the_r
     assert result["returncode"] == 0
 
 
-def test_a_command_sent_during_a_reset_starts_once_the_reset_is_over(checkouts: Path, pids: Path) -> None:
-    """Started sooner, it would be ended by the late kill of the handler the reset waits for."""
+def test_a_command_a_runner_is_given_once_its_processes_are_ended_outlives_their_end(
+    checkouts: Path,
+    pids: Path,
+) -> None:
+    """As the checkpoint of an execution its service left running is; each kill lands late here."""
     server = serve(checkouts, end_leftovers=end_recorded(pids, late_seconds=LATE_SECONDS))
     start_recorded(server, checkouts, pids)
-    concurrent.futures.ThreadPoolExecutor(1).submit(post_reset, server, checkouts / "episode")
-    while any(pids.iterdir()):  # until the reset has ended that command, and waits for its handler
+    recorded = ["bash", "-c", f"touch {pids}/$$; sleep {2 * LATE_SECONDS}; rm {pids}/$$"]
+
+    with serving(server.app) as url:
+        runner = connect_runner(url, checkouts / "episode")
+        runner.end_processes(timeout_seconds=5)
+        result = runner.run(recorded, {}, timeout_seconds=5)
+
+    assert (result.returncode, result.stderr) == (0, "")
+
+
+def test_a_runners_processes_are_ended_though_the_first_answer_is_lost(checkouts: Path, pids: Path) -> None:
+    server = serve(checkouts, end_leftovers=end_recorded(pids))
+    running = start_recorded(server, checkouts, pids)
+
+    with serving(lose_first_answer(server.app)) as url:
+        connect_runner(url, checkouts / "episode").end_processes(timeout_seconds=5)
+
+    assert running.result()["returncode"] == -signal.SIGKILL
+
+
+def test_a_runner_whose_processes_do_not_end_in_the_time_given_has_failed(
+    checkouts: Path,
+    pids: Path,
+) -> None:
+    server = serve(checkouts, end_leftovers=end_recorded(pids, late_seconds=LATE_SECONDS))
+    start_recorded(server, checkouts, pids)
+
+    with serving(server.app) as url, pytest.raises(SandboxError, match="ReadTimeout"):
+        connect_runner(url, checkouts / "episode").end_processes(timeout_seconds=LATE_SECONDS / 10)
+
+
+def test_a_checkpoint_that_cannot_be_packed_says_so_with_its_exit_status(checkouts: Path) -> None:
+    with serving(serve(checkouts).app) as url:
+        packed = connect_runner(url, checkouts / "episode", checkouts / "missing").checkpoint(5)
+
+    assert packed.stderr.startswith("the checkpoint could not be packed (exit status 1)\n")
+    assert packed.returncode == 1
+
+
+@pytest.mark.parametrize("path", ["/reset", "/end"])
+def test_a_command_sent_while_the_others_are_ended_starts_once_that_is_over(
+    checkouts: Path,
+    pids: Path,
+    path: str,
+) -> None:
+    """Started sooner, it would be ended by the late kill of the handler that is waited for."""
+    server = serve(checkouts, end_leftovers=end_recorded(pids, late_seconds=LATE_SECONDS))
+    start_recorded(server, checkouts, pids)
+    concurrent.futures.ThreadPoolExecutor(1).submit(post_reset, server, checkouts / "episode", path)
+    while any(pids.iterdir()):  # until that command is ended, and its handler is waited for
         time.sleep(0.01)
 
     result = sleep_recorded(server, checkouts, pids, 2 * LATE_SECONDS)

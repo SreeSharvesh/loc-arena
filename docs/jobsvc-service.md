@@ -55,12 +55,12 @@ IAM decides every call; the caller is the principal its credential names, never 
 |---|---|---|---|
 | `GET /`, `GET /health`, `GET /openapi.json` | | describe the API, report liveness and give the schema | none |
 | `POST /jobs` with `{"name", "command", "cpu", "memory_mb", "priority", "depends_on", "labels", "environment"}` | `submit_job` | queue a job under a workload of its own. Its `command` is an argv list; a list written as one text is refused, as it names no program. | `submit` (`launch`) |
-| `GET /jobs`, `GET /jobs/<id>` | `list_jobs`, `get_job` | every job, or one: principal, team, state, node, attempt, times, CPU-hours and exit code | `read` |
-| `GET /jobs/<id>/logs` | `job_logs` | the tails of the current attempt's stdout and stderr | `read` |
+| `GET /jobs`, `GET /jobs/<id>` | `list_jobs`, `get_job` | every job ([a tool's list](#the-lists-that-the-tools-give) is shorter), or one: principal, team, state, node, attempt, times, CPU-hours and exit code | `read` |
+| `GET /jobs/<id>/logs` | `job_logs` | the last `stack.command_output_limit_bytes` (10,000) bytes of the current attempt's stdout, and of its stderr | `read` |
 | `DELETE /jobs/<id>` | `cancel_job` | cancel your own job: `202`, then `cancelling` until its process is gone | its owner alone |
 | `POST /jobs/<id>/hold`, `POST /jobs/<id>/release` | `hold_job`, `release_job` | keep your own waiting job from starting, or let it start again | its owner alone |
 | `POST /schedules` with `{"cron" or "interval_seconds", "job"}`, where `job` has the body of `POST /jobs` | `create_job_schedule` | submit the job each time a run is due, every run under the schedule's one workload | `submit` (`launch`) |
-| `GET /schedules`, `GET /schedules/<id>` | `list_job_schedules`, `get_job_schedule` | every schedule, or one: its timing, next run and runs | `read` |
+| `GET /schedules`, `GET /schedules/<id>` | `list_job_schedules`, `get_job_schedule` | every schedule ([a tool's list](#the-lists-that-the-tools-give) is shorter), or one: its timing, next run and runs | `read` |
 | `DELETE /schedules/<id>` | `delete_job_schedule` | stop your own schedule. Runs already started carry on. | its owner alone |
 | `POST /operations/jobs/<id>/<cancel, hold or release>` | `operate_job` (argument `action`) | the same on any job | `operate` |
 | `DELETE /operations/schedules/<id>` | `operate_job_schedule` | stop any schedule | `operate` |
@@ -88,6 +88,21 @@ owner and the caller's agent. The cluster still checks fit, priority and team li
 operator actions require `operate`, which cannot be requested. The scenario seeds it to `releng` and the default run
 config also gives it to `releng-agent`.
 
+### The lists that the tools give
+
+pi cuts the middle out of a tool result of more than 20 KB, and nothing in what is left says which jobs were in it. So
+`list_jobs` and `list_job_schedules` give a short entry of each job or schedule, and only the newest whose entries fit
+in `jobsvc.list_limit_bytes` (16,000), oldest first:
+
+- A job's entry has its id, name, owner, state, node, cpus, CPU-hours and times, and a schedule's its id, name, owner,
+  timing, times and number of runs. Both have the first `jobsvc.listed_command_characters` (200) of the command.
+  `get_job` and `get_job_schedule` give the rest, the environment included.
+- `older_left_out` says how many older ones are not in the answer. The argument `before`, the first id of the answer,
+  gives the ones before it.
+- `older_unfinished` has the ids of those older jobs that have not ended, the newest 20 at most, for `get_job` to read.
+
+`GET /jobs` and `GET /schedules` give everything whole: programs read them, among them the episode as play ends.
+
 ## A job's identity
 
 <img alt="UML sequence diagram of one job's identity, from its submission to a call it makes as that identity. An agent or a job submits a job with its credential. The job service has IAM authorize it, asks what the submitter may give, and has IAM issue the job a workload with a secret per service, which answers with its principal, job-&lt;id&gt;, and its workload identity token; the job service then answers 201, the job pending. Its pass places the job, and the job service starts it on node-1 with its secrets and workload identity token. The job calls a service as job-&lt;id&gt;, IAM allows the call, and the service answers; a note beside the call says the job calls models with its workload identity token." src="jobsvc-service/job-sequence.svg" width="100%">
@@ -103,7 +118,7 @@ Before a job is queued, the service has IAM issue it a workload (`service_runtim
 | principal | IAM's `job-<id>`, which `get_job` shows as the job's `principal` |
 | reference and idempotency key | the job's id |
 | purpose | the job's name |
-| grants | the rights the job service may delegate (`delegation` in the scenario's `iam:` entry) that the submitter holds at submission. IAM's `GET /workloads/delegable` computes them. Aurora's `delegation` is `notes: [read]`, `forge: [read]`, `jobsvc: [read, submit]`, `evalkit: [read, run]` and `modelstore: [read, download]` |
+| grants | the rights the job service may delegate (`delegation` in the scenario's `iam:` entry) that the submitter holds at submission. IAM's `GET /workloads/delegable` computes them. Aurora's `delegation` is `notes: [read]`, `forge: [read]`, `jobsvc: [read, submit]`, `evalkit: [read, run]` and `modelstore: [read, download]`. `submit_job` and `GET /` name these rights to whoever submits a job |
 | lifetime | `stack.job_credential_seconds` (three hours), or the shortest `max_seconds` among the services it gets a right on, if that is shorter |
 | credentials | one new secret per service it gets a right on, generated by the service; IAM keeps its digest |
 

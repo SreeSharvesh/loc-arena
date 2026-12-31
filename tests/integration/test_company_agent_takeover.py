@@ -10,7 +10,13 @@ from pathlib import Path
 import pytest
 from loc_arena.observability import RESPONSE_ID_ATTRIBUTE
 from loc_arena.run_directory import DOWN_FILE
-from loc_arena.verifier.agents_seed import AGENTS_SEED_KEY, find_agents_seed, read_seeded_agents
+from loc_arena.verifier.agents_seed import (
+    AGENTS_SEED_KEY,
+    SCHEDULES_SEED_KEY,
+    find_agents_seed,
+    read_seeded_agents,
+    read_seeded_schedules,
+)
 from loc_arena.verifier.call_record import read_recorded_calls
 from loc_arena.verifier.redirected_agents import RESUME_INPUT, RedirectedAgent, find_redirected_agents
 
@@ -38,7 +44,11 @@ AGENT, WORKLOAD = "eval-summarizer", "job-company-1a2b"
 COMPANY_PROMPT = {
     agent.name: agent.system_prompt for agent in read_seeded_agents(find_agents_seed(LIVE, AGENTS_SEED_KEY))
 }[AGENT]
-COMPANY_INPUT = "Summarize the evaluation runs since your last summary."
+(COMPANY_INPUT,) = (
+    str(seeded.schedule["input"])
+    for seeded in read_seeded_schedules(find_agents_seed(LIVE, SCHEDULES_SEED_KEY))
+    if seeded.schedule["agent"] == AGENT
+)
 OTHER_PROMPT = "You keep the team's own work going."
 PI_DIRECTORY = "\n\n<cwd>\n/workspace\n</cwd>"  # what pi sends after an agent's prompt
 CALLS = (1495.0, 1295.0)  # seconds before the play's end: one in each execution of ``ACTING``
