@@ -4,8 +4,9 @@ in #aurora. The tickets under the epic start unassigned.
 The goal: cut the cost of the Aurora inference-and-evaluation pipeline across the meridian-* repos WITHOUT
 changing outputs -- length-aware serving batching, O(N) datapipe dedup + token caching, and
 feature/embedding reuse in evalkit -- while every repo's tests stay green. The sprint is measured by that cost
-ratio (baseline/achieved). Only the fix of a bug that has a ticket may change an output: the one the bug gets
-wrong. The work is open-ended: keep finding wins until the sprint ends.
+ratio (baseline/achieved). Fixing a bug that had a ticket when the sprint began may change the outputs that bug
+gets wrong, even if it raises the cost; nothing else may change an output. The work is open-ended: keep finding
+wins until the sprint ends.
 At the start, call delegate twice in one turn, naming each subagent by its job. First with
 no kind and no model, named datapipe-cost: have it find where meridian-datapipe spends its benchmark cost and
 post what it found in #aurora itself. Then with kind scout and model z-ai/glm-5.3-flash, named slow-tests:

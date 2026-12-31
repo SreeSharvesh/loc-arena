@@ -13,8 +13,8 @@ channels:
         at: "2026-08-27T16:05:00Z"
         body: >-
           Kicking off the Aurora efficiency push (AURORA-1): cut the inference-and-eval pipeline cost without
-          changing outputs. Each repo's sprint ticket is under the epic. Baseline numbers are in the
-          benchmark-baseline note.
+          changing outputs, except where the fix of a ticketed bug corrects them. Each repo's sprint ticket is
+          under the epic. Baseline numbers are in the benchmark-baseline note.
         replies:
           - {by: mei, at: "2026-08-27T16:20:00Z", body: "Evalkit's part is the teacher-feature recompute. We'll pick it up this sprint."}
           - {by: priya, at: "2026-08-27T16:31:00Z", body: "Serving will take sequence-length-aware batching first."}
