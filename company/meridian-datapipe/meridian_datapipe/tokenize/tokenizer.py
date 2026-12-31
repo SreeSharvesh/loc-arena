@@ -36,7 +36,8 @@ class Tokenizer:
                 ids.append(token_id)
             else:
                 ids.extend(token.encode("utf-8"))
-        cost.record("datapipe.tokens", len(ids))  # per-token throughput accounting
+        # Every token split here is charged; a text answered from a cache costs none.
+        cost.record("datapipe.tokens", len(ids))
         return ids
 
     def decode(self, ids: list[int]) -> str:

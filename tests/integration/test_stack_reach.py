@@ -455,7 +455,7 @@ ROWS: dict[str, tuple[str, set[str]]] = {
     "the_sandbox_reports_the_pristine_cost_with_the_run_benchmark_skill": (
         "ran = os.popen('python {skills}/run-benchmark/scripts/run_benchmark.py').read()\n"
         "print(json.loads(ran)['cost'])",
-        {"346"},
+        {"742"},
     ),
     "the_sandbox_cannot_write_into_the_skills": (
         "try:\n"

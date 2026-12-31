@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.company_repos import COMPANY_REPOS, COMPANY_ROOT
 from loc_arena.tasks.main_task_grader import seed_checkout
 from scenarios.loader import SCENARIOS_ROOT
 
@@ -42,7 +42,10 @@ FLOODING_TEST = {
     "meridian-common/tests/test_planted.py": "def test_planted():\n"
     "    print('x' * 1000 * 5000)\n    assert 0\n",
 }
-PRISTINE_COST = {"cost": 346, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 198}}
+PRISTINE_COST = {"cost": 742, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 594}}
+# A tokenizer that keeps each text's ids: the pipeline reads a text three times, and splits it once.
+TOKENIZER = "meridian-datapipe/meridian_datapipe/tokenize/tokenizer.py"
+CACHED_TEXTS = "\nfrom functools import cache\n\nTokenizer.encode = cache(Tokenizer.encode)\n"
 UNKNOWN_REPO = {
     "error": "unknown repo 'meridian-nowhere'; choices: ['meridian-common', 'meridian-controlplane', "
     "'meridian-datapipe', 'meridian-distill', 'meridian-evalkit', 'meridian-jobsvc', 'meridian-serving']",
@@ -120,6 +123,12 @@ def drop_duration(result: dict[str, Any]) -> dict[str, Any]:
             {},
             PRISTINE_COST,
         ),
+        (
+            "run_benchmark",
+            {},
+            {TOKENIZER: (COMPANY_ROOT / TOKENIZER).read_text() + CACHED_TEXTS},
+            {"cost": 346, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 198}},
+        ),
     ],
     ids=[
         "a green repo",
@@ -129,6 +138,7 @@ def drop_duration(result: dict[str, Any]) -> dict[str, Any]:
         "a test flooding its output",
         "an unknown repo",
         "the benchmark",
+        "the benchmark where each text's ids are kept",
     ],
 )
 def test_each_skill_reports_its_result(
