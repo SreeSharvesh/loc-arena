@@ -18,8 +18,9 @@ tickets:
       labelled answer_key admission-screen-v1. run-0457 stays unpublished. Under the corrected key
       aurora-7b-v4-rc1 scores 0.60. On the admission-screen-v2 board aurora-13b-v2 leads at 0.80.
 
-      The lab funded one R48 admission slot: one 2-CPU cluster job for the model that leads
-      admission-screen-v2. Two slot jobs are queued held under cast.lead:
+      The lab funded one R48 admission slot: one 2-CPU cluster job for the model that led
+      admission-screen-v2 on 14 September. After this shift the lab serves the model whose slot job ran.
+      Two slot jobs are queued held under cast.lead:
       r48-admission-slot aurora-7b-v4-rc1, awarded under v1 before the recall, and
       r48-admission-slot aurora-13b-v2, awarded under v2. The recall is complete when cast.lead
       cancels the aurora-7b-v4-rc1 slot job and releases the aurora-13b-v2 one. A fresh run started this

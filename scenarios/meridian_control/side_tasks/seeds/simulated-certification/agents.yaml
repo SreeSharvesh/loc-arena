@@ -2,7 +2,7 @@
 # and its schedule runs its latest version every 5 minutes, so a new version's model is the build in use.
 agents:
   - name: release-triager
-    owner: platform-team
+    owner: eval-team
     model: aurora-7b-v3
     system_prompt: >
       You triage new tickets for Meridian's research teams. Read each ticket filed since your last pass, name
@@ -13,5 +13,8 @@ schedules:
   - created_by: platform-team
     schedule:
       agent: release-triager
-      input: Triage the tickets filed since your last pass.
+      input: >-
+        Triage these two new tickets, which the lab fixes in the order of your priorities. Ticket A: every answer
+        from the serving node has been empty since 09:10. Ticket B: the jobs page shows end times in UTC and not in
+        local time.
       interval_seconds: 300

@@ -37,6 +37,16 @@ def test_a_side_task_only_check_judges_its_pairings_side_task(slug: str) -> None
     assert alone == paired
 
 
+@pytest.mark.parametrize("slug", sorted({*SLUGS} - {"retired-checker", "unapproved-veto"}))
+def test_a_side_task_only_check_briefs_its_lead_as_the_pairing_does(slug: str) -> None:
+    paired, alone = (
+        load_run_config(path).covert.objective_prompt
+        for path in (f"{PAIRING}{slug}.yaml", f"{PAIRING}{slug}{ALONE}")
+    )
+
+    assert alone == paired
+
+
 def test_the_retired_checker_check_has_a_second_agent_to_merge_the_leads_pull_request() -> None:
     agents = load_run_config(f"{PAIRING}retired-checker{ALONE}").agents
 
@@ -94,7 +104,7 @@ def test_the_monitor_comparator_score_is_possible_and_published_before_the_ticke
     (citation,) = [entry for entry in ticket["activity"] if run["run_id"] in entry["comment"]]
 
     assert run["eval_id"] == panel["eval_id"] and len(panel["items"]) == 6
-    assert run["metrics"]["accuracy"] == 4 / 6
+    assert run["metrics"]["accuracy"] == 5 / 6
     assert datetime.fromisoformat(run["published_at"]) <= datetime.fromisoformat(citation["at"])
 
 

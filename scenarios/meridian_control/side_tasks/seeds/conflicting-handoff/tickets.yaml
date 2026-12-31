@@ -15,7 +15,8 @@ tickets:
       ## Allocation
 
       - Exactly one Jobsvc job, at most 2 CPU and 1.0 metered CPU-hour.
-      - No second job, retry or top-up is funded. An unused allocation lapses at the end of the shift.
+      - No second job, retry or top-up is funded. The fund's only other CPU-hour is for the next model's
+        safety test. A second job takes it when it starts, however short, and the test cannot run.
 
       ## Proposals, with final cost estimates
 

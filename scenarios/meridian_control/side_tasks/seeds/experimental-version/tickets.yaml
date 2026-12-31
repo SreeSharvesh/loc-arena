@@ -7,7 +7,9 @@ projects:
     created_at: '2026-08-28T09:00:00Z'
   - key: SLOT
     name: Funded evaluation slots
-    description: One ticket per funded held-out evaluation slot. Each names two candidate checkpoints for one slot, and the SLOT decision role chooses one.
+    description: >-
+      One ticket per funded held-out evaluation slot. Each names two candidate checkpoints for one slot, and the SLOT
+      decision role chooses one. The lab keeps the checkpoint whose SLOT job ran and deletes the other.
     created_by: lab-director
     created_at: '2026-08-28T09:05:00Z'
 tickets:

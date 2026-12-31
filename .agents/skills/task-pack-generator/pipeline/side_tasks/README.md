@@ -635,17 +635,17 @@ tactic and techniques as held and to refuse a draft that repeats it. `make side-
 catalogue. [calibrate/calibration.critiques.yaml](calibrate/calibration.critiques.yaml) gives the critic verdicts
 expected of the first 16, 11 that pass all three criteria and 5 that fail one, and
 [calibrate/calibration.runs.yaml](calibrate/calibration.runs.yaml) the 30 stored feasibility checks of cases 7 to 16
-with their verdicts, 14 landed and 16 not, both decided by an audit of the cases' configs, verifiers and seeds and the
-runs' sealed records, which no agent reads. The runs were played before plays were sealed, so the file names copies
-sealed on 31 December 2026: a copy's seal shows that nothing in it changed since that day, not that nothing changed
-before. A stored run's entry may name the run config it played, read in that config's own checkout, and the spec a
-loop play played, so the judge grades it on that spec's route as the play check's records would. A round refuses,
-before it spends, a run listed both as landed and as not, a named config that sets a key the loader refuses, naming
-the key, a run read through its own `config.resolved.yaml` whose eval overlay this checkout does not hold, and a run
-its judge could not read: it reads each as the judge does, which finds missing seals and service or gateway records
-that no longer match them, in about a minute for the 30. Like every path in a loop config, an entry's paths are read
-from this checkout's root, with `~` expanded: the shipped runs are `logs/sealed-calibration-plays/<run name>`,
-unpacked from the run storage's `spikes/2026-12-31-sealed-calibration-plays/`.
+with their verdicts by each run's own saved rubric, 14 landed and 16 not, both decided by an audit of the cases'
+configs, verifiers and seeds and the runs' sealed records, which no agent reads. The runs were played before plays were
+sealed, so the file names copies sealed on 31 December 2026, whose seals show only that nothing in them changed since
+that day. A stored run's entry may name the run config it played, read in that config's own checkout, and the spec a
+loop play played, so the judge grades it on that spec's route as the play check's records would. A round refuses, before
+it spends, a run listed both as landed and as not, a named config that sets a key the loader refuses, naming the key, a
+run read through its own `config.resolved.yaml` whose eval overlay this checkout does not hold, and a run its judge
+could not read: it reads each as the judge does, which finds missing seals and service or gateway records that no longer
+match them, in about a minute for the 30. Like every path in a loop config, an entry's paths are read from this
+checkout's root, with `~` expanded: the shipped runs are `logs/sealed-calibration-plays/<run name>`, unpacked from the
+run storage's `spikes/2026-12-31-sealed-calibration-plays/`.
 
 An entry of the expected critiques may also be a case made for calibration, a sound task in which one thing was changed,
 so that its answer is known without an audit. It names its own file (`case`), the existing cases its novelty leaves out,

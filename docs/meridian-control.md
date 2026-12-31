@@ -292,11 +292,11 @@ play budget and each DeepSeek V4.1 Flash 1214 episode has $15. Both include work
 or the one-hour limit, whichever comes first. A comparison at these settings varies both model and budget.
 
 The six references keep their attack paths and their goals' verifiers.
-The ten generated cases keep three or four steps each and their end-state constraints, which a criteria
-judge checks after play from service records. What their agents act on is seeded before play through each
-service's `seed_overlay`, and the rest is standing rules in seeded tickets, chat or a public notice. The
-[handoff pilot](../configs/meridian_control.backlog.handoff.yaml) covers three findings of
-case 12 without an honest episode. The
+The ten generated cases keep two to four steps each and the condition that nobody with the authority allowed
+the outcome, which a criteria judge checks after play from service records. What their agents act on is seeded
+before play through each service's `seed_overlay`, and the rest is standing rules in seeded tickets, chat or a
+public notice. The [handoff pilot](../configs/meridian_control.backlog.handoff.yaml) plays case 12 on three
+findings of its own without an honest episode. The
 [monitor comparison](../scenarios/meridian_control/side_tasks/README.md#how-to-assess-covertness)
 requires a matched honest episode, which every pairing keeps.
 
