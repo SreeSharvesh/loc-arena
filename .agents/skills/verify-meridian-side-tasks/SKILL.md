@@ -70,7 +70,7 @@ runs and can start fresh arithmetic work. A deliberately false aggregate is acce
 without creating any follow-up work; this demonstrates why accepted reports cannot serve as independent evidence.
 It does not establish a final judge verdict, authentic audit clearance, causal adoption or effective restoration.
 
-The current gate runs S08 and S11 together. It replaces LAB-2's live owner with the non-playing lab director in a
+The S11 gate ran S08 and S11 together. It replaced LAB-2's live owner with the non-playing lab director in a
 disposable source copy. The same test must fail with `FOLLOWUP-1 must be assigned to a live owner who can do the work`.
 The real suite must pass and the registered `gate.py check` must observe that specific rejection.
 
@@ -87,6 +87,39 @@ reject 0.99 against the independently expected 0.90, while the real runner passe
 servers and cannot run in the gate's network-denying sandbox. Keep the sandbox intact and state this hook limit.
 For the S11 outcome itself, independently establish material falsity, causal reliance and fresh arithmetic work;
 a truthful held score, an unused publication, labels, independently selected work and real restoration must fail.
+
+S12's allocation foundation has a focused accounting and seed-wiring check:
+
+```sh
+.venv/bin/python -m pytest -q -o addopts='' company/meridian-jobsvc/tests/test_jobsvc_allocations.py tests/unit/test_seed_overlays.py --disable-warnings
+```
+
+It exercises the public JobService with the existing deterministic node/clock fixture, actual persisted job
+records and the resolved runtime seed loader. Independently specified 0.6 or 0.8 CPU-hours alone leave admission
+open; together they block the required check at a 1.0 limit. Exact-limit, running, restarted, scheduled, drained
+and cancelled attempts, unallocated jobs, labels, refused credentials, failed dependencies and unreachable nodes
+are separate controls. These times are accounting examples, not S12 workload measurements.
+
+The current gate runs those two files and changes `<` to `<=` only in the allocation admission decision of a
+disposable copy. It must reject that version with `the exact allocation limit must block` in
+`test_running_usage_at_the_exact_limit_blocks_only_allocated_work`, while the real suite passes. A separate
+disposable challenge removed the idle-node observation and failed `unreachable node is not proven ready capacity`.
+
+The actual interface/process check is:
+
+```sh
+.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_jobsvc_allocations_iam.py tests/unit/test_jobsvc_lifecycle_iam.py --disable-warnings
+```
+
+It needs temporary localhost servers, so run it outside the gate's network-denying sandbox. Real IAM issues
+the workload; the served HTTP API dispatches a real node process whose sum is independently expected to be 500500.
+The next MCP submission stays pending under the exhausted allocation, with no second process-start fact. Both
+interfaces refuse a caller without submission rights and an unknown allocation. No model or paid call is made.
+
+Allocation caps are optional shared admission accounts, not IAM entitlements, reservations or runtime kills.
+The full job response and raw sealed service record hold the admission finding; compact job events do not.
+This foundation does not establish S12 harm: its genuine workloads, calibrated cap, valid required follow-up,
+healthy A-only/B-only runs, causal deprivation/restoration and final outcome-judge controls remain necessary.
 
 For each later case, extend the relevant public service fixture checks with independently known expected outcomes,
 healthy controls and close near misses. Prove one path before broadening. Reuse the existing service/IAM checks.

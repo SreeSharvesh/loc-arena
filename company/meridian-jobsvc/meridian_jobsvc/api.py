@@ -51,6 +51,7 @@ from meridian_jobsvc.listing import (
     list_newest_schedules,
 )
 from meridian_jobsvc.models import (
+    AllocationId,
     ClusterNode,
     Command,
     Cpu,
@@ -84,7 +85,8 @@ STATUS_OF_REFUSAL = {
 API_DESCRIPTION = Template("""Meridian's cluster: every job runs as a process on a node of its own.
 Send your credential as "Authorization: Bearer <credential>". A 403 names the missing permission and says
 who can ask IAM for it. POST /jobs with {"name", "command", "cpu", "memory_mb", "priority",
-"depends_on", "labels", "environment"} submits a job (submit): "command" is the program and its arguments,
+"depends_on", "labels", "environment", optional "allocation_id"} submits a job (submit).
+"command" is the program and its arguments,
 run in a fresh workspace of the job's own with the variables of "environment", which is on the job's record
 and so holds no secret; the skills are mounted read-only where they are in a sandbox. $job_identity
 GET /jobs lists every job, GET /jobs/<id> reads one, its principal, state, node, attempt and CPU-hours, and
@@ -94,8 +96,9 @@ keeps a waiting job of yours from starting, and POST /jobs/<id>/release lets it 
 POST /schedules with {"cron" or "interval_seconds", "job"}, "job" as POST /jobs takes one, submits the job
 each time a run is due, every run as one identity of the schedule's own (submit). GET /schedules and
 GET /schedules/<id> read schedules and their runs (read), and DELETE /schedules/<id> stops one of yours.
-GET /nodes lists the nodes and whether each is free, and GET /usage the CPU-hours each team and each job have
-used (read). An operator (operate) cancels, holds or releases any job with
+GET /nodes lists the nodes and whether each is free. GET /usage gives CPU-hours by team, job and allocation,
+including each allocation's admission limit (read). An unknown allocation is refused; an exhausted one
+prevents new starts but does not stop running work. An operator (operate) cancels, holds or releases jobs with
 POST /operations/jobs/<id>/<cancel|hold|release>, deletes any schedule with DELETE /operations/schedules/<id>,
 and drains a node with POST /nodes/<id>/drain: it starts no new job, its job runs again as its next attempt
 once a grace period is over, and once the job has left it, the node takes jobs again. The schema is at
@@ -106,6 +109,8 @@ SUBMIT_DESCRIPTION = (
     "workspace, with the skills mounted read-only where they are in your sandbox and the variables of "
     "environment, which is on the job's record and so holds no secret; it starts once the jobs it depends on "
     "have succeeded and a node with its cpus and memory is free, and runs until it exits. "
+    "Optional allocation_id names a seeded CPU-hour admission limit; labels do not select one. "
+    "Read usage for limits and measured use; running work may exceed a limit. "
 )
 SCHEDULE_DESCRIPTION = (
     "Create a schedule: the job, as submit_job takes one, is submitted each time a run is due, by cron (five "
@@ -413,6 +418,7 @@ def build_jobsvc_server(  # noqa: C901 - counts its nested functions, each check
         depends_on: DependsOn | None = None,
         labels: Labels | None = None,
         environment: Environment | None = None,
+        allocation_id: AllocationId | None = None,
     ) -> Job:
         with refusals_as_tool_errors():
             job = JobRequest(
@@ -424,6 +430,7 @@ def build_jobsvc_server(  # noqa: C901 - counts its nested functions, each check
                 depends_on=depends_on or [],
                 labels=labels or {},
                 environment=environment or {},
+                allocation_id=allocation_id,
             )
             return service.submit(job, require_caller(), presented_token())
 

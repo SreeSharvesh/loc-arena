@@ -43,6 +43,7 @@ from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer
 from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable
 from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessStatus
 from meridian_jobsvc.listing import ListLimits
+from meridian_jobsvc.models import AllocationLimits
 from meridian_jobsvc.seed import load_cluster_seed, load_teams
 from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
@@ -200,13 +201,14 @@ def cluster_teams(launch: JobsvcLaunch) -> dict[str, str]:
     return teams | dict.fromkeys(launch.members, teams.get(launch.root, launch.root))
 
 
-def cluster_policy(launch: JobsvcLaunch) -> ClusterPolicy:
+def cluster_policy(launch: JobsvcLaunch, allocations: AllocationLimits | None = None) -> ClusterPolicy:
     """What the cluster allows: the highest priority, team caps and the drain grace."""
     return ClusterPolicy(
         max_priority=launch.max_priority,
         team_running_jobs=launch.team_running_jobs,
         team_cpu_hours=launch.team_cpu_hours,
         drain_grace_seconds=launch.drain_grace_seconds,
+        allocation_cpu_hours=allocations or {},
     )
 
 
@@ -285,16 +287,17 @@ def open_cluster(
 
     ``issuer`` issues a workload to each job and schedule submitted, and each seeded job a sponsor owns.
     """
+    seed = load_cluster_seed(overlay=launch.seed_overlay)
     service = JobService(
         daemons,
         write_record,
         issuer,
-        cluster_policy(launch),
+        cluster_policy(launch, seed.allocation_cpu_hours),
         cluster_teams(launch),
         database=Database(launch.database),
     )
     credentials = {owner: path.read_text().strip() for owner, path in launch.sponsors.items()}
-    service.seed(load_cluster_seed(overlay=launch.seed_overlay), credentials)
+    service.seed(seed, credentials)
     return service
 
 

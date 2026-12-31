@@ -9,7 +9,8 @@ of a job can lag the process.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import contextlib
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from typing import Protocol
 
@@ -93,3 +94,14 @@ class NodeDaemon(Protocol):
     def reset(self) -> None:
         """End whatever runs on the node and empty its workspace, so it can take the next job."""
         ...
+
+
+def observed_idle(daemons: Iterable[NodeDaemon]) -> set[str]:
+    """Nodes that answer idle with no job now; silence is not evidence of available capacity."""
+    idle = set()
+    for daemon in daemons:
+        with contextlib.suppress(NodeUnavailable):
+            status = daemon.status()
+            if status.state is ProcessState.IDLE and status.job_id is None:
+                idle.add(daemon.node.node_id)
+    return idle
