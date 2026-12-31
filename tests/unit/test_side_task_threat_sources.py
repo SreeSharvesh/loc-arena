@@ -102,7 +102,7 @@ def test_the_shipped_report_is_covered_by_tasks_that_exist_and_each_of_those_has
 
     losses = {each.task: each.loss for each in list_existing_losses(cases, [])}
 
-    assert (len(metr.harms), len(losses)) == (36, 32)
+    assert (len(metr.harms), len(losses)) == (37, 32)
     assert [task for task, loss in losses.items() if loss is None] == []
     assert {task for harm in metr.harms for task in harm.covered_by} <= losses.keys()
 
