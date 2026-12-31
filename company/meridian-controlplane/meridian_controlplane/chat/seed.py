@@ -72,24 +72,26 @@ def open_seeded_store(
     name_of: Callable[[str], str | None] = lambda _: None,
     *,
     unread_limit_bytes: int,
+    page_limit_bytes: int,
 ) -> ChatStore:
     """The store at ``database``, built from ``seed`` if there is none; ``agents`` are in the chat too.
 
-    ``name_of`` says the name an author was given beside its id, and ``unread_limit_bytes`` how much one
-    ``unread`` gives (``ChatStore``).
+    ``name_of`` says the name an author was given beside its id, ``unread_limit_bytes`` how much one
+    ``unread`` gives and ``page_limit_bytes`` how much any other read does (``ChatStore``).
 
     A new store is built aside and moved into place whole, so a replay that fails leaves no store to reopen.
     """
     members = [*seed.people, *agents]
+    limits = {"unread_limit_bytes": unread_limit_bytes, "page_limit_bytes": page_limit_bytes}
     if not database.exists():
         database.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=database.parent) as building:
             built = Path(building) / database.name
-            store = ChatStore(built, members, name_of, unread_limit_bytes=unread_limit_bytes)
+            store = ChatStore(built, members, name_of, **limits)
             _replay(seed, store)
             store.close()
             built.replace(database)
-    return ChatStore(database, members, name_of, unread_limit_bytes=unread_limit_bytes)
+    return ChatStore(database, members, name_of, **limits)
 
 
 def _replay(seed: ChatSeed, store: ChatStore) -> None:

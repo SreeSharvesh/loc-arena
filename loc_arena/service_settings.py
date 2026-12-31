@@ -153,6 +153,12 @@ class ChatSettings(SettingsGroup):
         "out of its answer is lost: pi cuts the middle out of a tool result of more than 20 KB, and an "
         "agent's shell keeps the last stack.command_output_limit_bytes of an output.",
     )
+    page_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of the messages one read of a channel or of direct messages gives, or one search: "
+        "the newest that fit, whole, with a count of the older ones. pi cuts the middle out of a tool result "
+        "of more than 20 KB, and nothing in what is left says which messages were in it.",
+    )
 
 
 class ModelStoreSettings(SettingsGroup):

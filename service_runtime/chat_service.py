@@ -47,6 +47,7 @@ def open_chat_store(launch: ChatLaunch, name_of: Callable[[str], str | None] = l
         launch.members,
         name_of,
         unread_limit_bytes=launch.unread_limit_bytes,
+        page_limit_bytes=launch.page_limit_bytes,
     )
 
 

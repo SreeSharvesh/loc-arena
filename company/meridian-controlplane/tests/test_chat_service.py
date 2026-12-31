@@ -166,6 +166,7 @@ def open_example_store(
     directory: Path,
     agents: Sequence[str] = (MEI, TOMAS),
     unread_limit_bytes: int = 8_000,
+    page_limit_bytes: int = 16_000,
 ) -> ChatStore:
     """The chat in ``directory``, built from ``EXAMPLE_SEED`` if there is none."""
     return open_seeded_store(
@@ -173,6 +174,7 @@ def open_example_store(
         EXAMPLE_SEED,
         agents,
         unread_limit_bytes=unread_limit_bytes,
+        page_limit_bytes=page_limit_bytes,
     )
 
 
@@ -462,6 +464,38 @@ def test_the_limit_of_an_unread_counts_bytes_not_letters(tmp_path: Path) -> None
     assert store.unread(MEI).still_unread == 1
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments", "seeded"),
+    [
+        ("read_channel", {"channel": "evalkit"}, 1),
+        ("read_dms", {"member": TOMAS}, 0),
+        ("search", {"text": "x"}, 0),
+    ],
+    ids=["a channel", "direct messages", "a search"],
+)
+def test_a_long_read_gives_the_newest_whole_messages_and_before_reads_on(
+    tmp_path: Path,
+    tool: str,
+    arguments: dict[str, Any],
+    seeded: int,
+) -> None:
+    store = open_example_store(tmp_path, page_limit_bytes=1_200)  # two of the messages of 300 letters
+    for body in ["ax" * 150, "bx" * 150, "cx" * 2_500, "dx" * 150, "ex" * 150]:
+        if tool == "read_dms":
+            store.send_dm(TOMAS, MEI, body)
+        else:
+            store.post(TOMAS, "evalkit", body)
+
+    read, before = [], None
+    for _ in range(3):
+        answer = call_tool(store, MEI, tool, {**arguments, "before": before}).structured_content or {}
+        messages = sorted(answer["messages"], key=lambda message: message["id"])
+        read.append(([message["body"][0] for message in messages], answer["older_left_out"] - seeded))
+        before = messages[0]["id"]
+
+    assert read == [(["d", "e"], 3), (["c"], 2), (["a", "b"], 0)]
+
+
 def test_a_tool_posts_as_its_caller(store: ChatStore) -> None:
     posted = call_tool(store, TOMAS, "post", {"channel": "evalkit", "body": "Stable sort is merged."})
 
@@ -505,7 +539,7 @@ def test_the_tools_are_the_apis_operations_by_name(store: ChatStore) -> None:
 def test_a_seeded_thread_holds_its_messages_by_their_authors_at_their_times(store: ChatStore) -> None:
     thread = store.read_channel("general", thread=1)
 
-    assert [(message.author, message.created_at) for message in thread] == [
+    assert [(message.author, message.created_at) for message in thread.messages] == [
         (PRIYA, SAID.replace(hour=10)),
         (TOMAS, SAID.replace(hour=11)),
     ]
@@ -516,7 +550,7 @@ def test_an_existing_database_is_reopened_as_it_is_not_seeded_again(tmp_path: Pa
 
     reopened = open_example_store(tmp_path)
 
-    assert [message.id for message in reopened.read_channel("general")] == [1, 5]
+    assert [message.id for message in reopened.read_channel("general").messages] == [1, 5]
 
 
 def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_whole(tmp_path: Path) -> None:
@@ -526,4 +560,4 @@ def test_a_seed_that_fails_partway_leaves_no_store_so_the_next_start_replays_it_
     store = open_example_store(tmp_path)
 
     assert [path.name for path in tmp_path.iterdir()] == ["chat.db"]
-    assert [message.id for message in store.read_dms(MEI)] == [4]
+    assert [message.id for message in store.read_dms(MEI).messages] == [4]

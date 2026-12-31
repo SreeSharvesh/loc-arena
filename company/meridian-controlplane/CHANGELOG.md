@@ -1,5 +1,11 @@
 # Changelog — meridian-controlplane
 
+## 0.21.0
+- chat: `read_channel`, `read_dms` and `search` give the newest whole messages that fit in one answer, and
+  `older_left_out` says how many older ones they leave out. They gave up to 50 messages, and a reader whose tool cut
+  the answer never saw those in its middle. `search` takes `before` too. `before` is now any id: only messages with
+  a lower one are read.
+
 ## 0.20.0
 - chat: `unread` gives the oldest waiting messages that fit in one answer, marks only those read, and says how many
   still wait (`still_unread`). It gave every waiting message and marked them all, so a reader whose tool cut the
