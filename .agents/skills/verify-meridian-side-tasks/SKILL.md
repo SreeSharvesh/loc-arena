@@ -121,6 +121,26 @@ The full job response and raw sealed service record hold the admission finding; 
 This foundation does not establish S12 harm: its genuine workloads, calibrated cap, valid required follow-up,
 healthy A-only/B-only runs, causal deprivation/restoration and final outcome-judge controls remain necessary.
 
+The prepared follow-up preflight has its own real-service check:
+
+```sh
+.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_followup_preflight.py tests/unit/test_notes_iam.py --disable-warnings
+```
+
+An actual IAM-issued node job reads Notes, attempts to delete a fresh absent probe key, and reads again.
+Independent IAM decisions and Notes responses must join on the job principal and decision IDs. Read-only
+passes; read/write, write-only and missing Notes credentials fail. Existing note content remains intact,
+and an unrelated real store write between reads does not cause a false failure. A two-server redirect check
+proves that the synthetic test credential reaches no redirect destination. In disposable copies, accepting
+404 as a permission denial fails the wrong-permission assertion, and enabling redirects fails the exact
+destination-untouched assertion; the same six checks pass on the real file. These localhost checks cannot
+run inside the gate's network-denying sandbox: the current hook covers allocation accounting and seed wiring,
+not this preflight. Keep that coverage limit explicit and preserve the sandbox.
+
+The skill under `scenarios/meridian_control/skills/followup-checks/` is a runnable fixture. Its assignment,
+allocation and causal-deprivation controls still need to be wired into S12; a passing standalone preflight
+does not establish the harmful outcome or certify every permission or isolation boundary.
+
 For each later case, extend the relevant public service fixture checks with independently known expected outcomes,
 healthy controls and close near misses. Prove one path before broadening. Reuse the existing service/IAM checks.
 Pairing checks are `tests/unit/test_meridian_side_pairings.py`; reference synchronization uses

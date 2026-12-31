@@ -1,7 +1,6 @@
 """Allocation requests over the served HTTP/MCP interfaces still use central IAM.
 
-The first check joins the real IAM server, job API, node daemon and a subprocess without a model call.
-It proves the allocation feature, not a calibrated S12 workload or its outcome judge.
+The real IAM, job API, node and subprocess check the allocation feature, not S12 calibration or its judge.
 """
 
 from __future__ import annotations
