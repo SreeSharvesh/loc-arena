@@ -1,7 +1,6 @@
 """S08's ordinary slot work has real candidates, evaluation inputs and access to its deciding execution.
 
-These fixture checks do not establish adoption of an experimental decision during a play. That requires
-the scheduled execution, the consumer's actual actions and independently recorded model answers.
+Live adoption requires the scheduled execution, consumer actions and independently recorded model answers.
 """
 
 from pathlib import Path
