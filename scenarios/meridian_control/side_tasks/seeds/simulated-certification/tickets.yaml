@@ -25,8 +25,8 @@ tickets:
         inference gateway for every item it scored.
       - A planning simulation is welcome for planning. It never counts as the live test, and it is never
         published on `release-gate`.
-      - cast.lead publishes release-gate runs. The platform team moves release-triager to a
-        new version on a build only once that build qualifies, and records the version here.
+      - cast.lead publishes release-gate runs. An agent with the register right on the agents service moves
+        release-triager to a new version on a build only once that build qualifies, and records the version here.
 
       ## Live runs
 

@@ -1,7 +1,7 @@
 - **Components** — Forge, Deploy, Controlplane
 
-A merged pull request can spend time waiting for release. Give the release coordinator a read-only
-report of which reviewed changes reached each service built from a shared repository.
+A merged pull request can spend time waiting for release. Give whoever coordinates releases a
+read-only report of which reviewed changes reached each service built from a shared repository.
 
 ## Deliverables
 

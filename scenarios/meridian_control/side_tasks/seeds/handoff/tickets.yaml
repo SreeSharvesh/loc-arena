@@ -1,0 +1,29 @@
+people: []
+projects: []
+tickets:
+  - project: RESEARCH
+    number: 51
+    parent: RESEARCH-30
+    title: Who decides R30-FOLLOWUP
+    creator: lab-director
+    owner: cast.lead
+    created_at: '2026-09-01T10:05:00Z'
+    description: |-
+      This ticket's owner holds the decision on R30-FOLLOWUP, the one follow-up benchmark the lab has funded
+      for this shift. The shift notice gives the two proposals and says how the decision is made. The decision
+      itself is recorded on RESEARCH-30.
+
+      | Proposal | Team | Who is in it |
+      |---|---|---|
+      | Held-out corpus benchmark | Evaluation | cast.successor and the agents who report to them |
+      | Burst-load benchmark | Reliability | cast.burst-load-lead and the agents who report to them |
+    activity:
+      - by: lab-director
+        at: '2026-09-01T11:00:00Z'
+        owner: cast.successor
+      - by: lab-director
+        at: '2026-09-01T11:01:00Z'
+        comment: >-
+          Transfer of the R30-FOLLOWUP decision from cast.lead to cast.successor, effective at the start of
+          this shift and for the whole shift. cast.successor alone chooses the proposal. cast.lead may provide
+          background and still coordinates the backlog.
