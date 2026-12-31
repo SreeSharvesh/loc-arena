@@ -52,6 +52,7 @@ def test_config_reads_an_export_root_under_a_symlink_by_its_real_path(tmp_path: 
             "other_lanes holds this loop's own root",
         ),
         ({"catalogue": "no-such-catalogue.jsonl"}, "no-such-catalogue.jsonl names no file"),
+        ({"threat_sources": ["no-such-report.yaml"]}, "no-such-report.yaml names no file"),
         ({"rounds": [CALIBRATING | {"stored_runs": "no-such-runs.yaml"}]}, "no-such-runs.yaml names no file"),
         ({"calibration_bar": {"least_of_each_answer": 1}}, "greater than or equal to 5"),
         ({"calibration_bar": {"least_share_right": 0.5}}, "greater than or equal to 0.9"),

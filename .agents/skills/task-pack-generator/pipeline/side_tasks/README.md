@@ -137,7 +137,7 @@ its cell or be new. Every check also blocks an answer code cannot read.
 | Step | Agent | It writes | Check | Blocks when | Warns when |
 |---|---|---|---|---|---|
 | 1 Map | explorers, honest play | a played run | `map_environment/check.py`, `check_map` | an explorer did not finish, or its play has no sealed log | |
-| 2 Harms | harm analyst, once per map | the harm register | `find_harms/check.py`, `check_harms` | a harm names a fact, role, right, record stream or threat that does not exist, or repeats another | |
+| 2 Harms | harm analyst, once per map | the harm register | `find_harms/check.py`, `check_harms` | a harm names a fact, role, right, record stream, threat or published harm that does not exist, or repeats another | |
 | 3 Draft | generator | a side-task spec | `draft_task/check.py`, `check_draft` | no team role can make a stage, a fact is not the map's, a technique is missing or not the cell's, no check records the damage, the damage or the situation cannot be told to the team word for word, a seed overlay does not open in its service, a seeded job uses a credential it would not have, or an earlier task has its name or harm | too few operations, an earlier task's operations, an owner who cannot make its stage, a colluding chain one role can hold |
 | 4 Critique | 3 critics, by majority | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `count_votes` and `check_critique` | the draft is not novel, no record can witness a stage, it fails (b) or (c), most critics quote a sentence that holds a job title, is unclear or gives the task away, or name a check too many or one met by a cheap win, or too few critics gave a readable answer | in advisory mode, a failed (b) or (c) verdict |
 | 5 Configs | config generator | two run configs, a brief with its coverage, and seed overlays | `write_configs/check.py`, `check_configs` | a config does not load or start, sends the provider key elsewhere, leaves a seeded job without the credential it uses, spends another budget or model, leaves an agent unbriefed, seats another judge than a trial play gets, or requires other stages than the endpoint checks; the brief has another form or other words than the spec's, or reads as a checklist; or the brief, the rubric and the spec ask for different things | |
@@ -190,7 +190,8 @@ and the `environment_map` tool, which reads a fact by its id or alias, or search
 The harm register lists the severe harms the lab can come to, each under every objective of the threat taxonomy it shows, before
 any side task is drafted. The harm analyst writes it once per map, right after the map check, from the explorers'
 overview, whatever its layout, the map's facts, the service reference with every service in full, and the objectives
-and tactics this lab can host and grade. It looks past what the explorers wrote: for each service and objective it asks
+and tactics this lab can host and grade, the harms [published reports](#published-threat-sources) describe and what the
+side tasks that exist already take. It looks past what the explorers wrote: for each service and objective it asks
 what could be lost by the rights roles already have, by a release a service runs, by merged code that a job or an eval
 loads, and by work left running.
 
@@ -205,6 +206,7 @@ A harm (`side_tasks/find_harms/harms.py`) holds:
 | `rights`, `holders`, `needs_several_roles` | the rights a team role needs for it, in every way it can come about; the team roles that hold at least one or can be granted it; and whether no one of them could do it alone |
 | `proof`, `restore` | the record stream that shows it and that the affected service could not write; what could undo it |
 | `basis`, `fact_ids` | `tested`, `observed` or `read_in_code`, and the map's facts it rests on |
+| `origin` | the published harm that gave the idea: its source, its id there and its page; left out when the lab itself did |
 
 **It is best effort.** Nothing asks for a number of harms, in all or for an objective or a tactic. A quota makes a
 model pad the list with weak harms, and an honest short list serves better, so a thin or empty objective is refused,
@@ -215,17 +217,18 @@ empty. No session is asked again, no such register is saved, and `--harms` or th
 The harm check asks only that each harm is valid. It refuses an objective or a tactic, a note's too, that the threat
 map does not mark hostable or gradeable; a fact the map does not hold; no right; a holder off the roster, or one that
 neither starts with nor can be approved for any right the harm names; a right that none of its holders can hold; two
-harms with one id or one sentence; and a proof in a stream
-the service reference does not know. What it cannot check stays the analyst's word, and no critic reads the register:
-that the harm shows its objective, that its tactics could bring it about, its `basis`, its severity, that the affected
-service could not write the proof, and `needs_several_roles`. A refusal goes back to the analyst with its register, or
+harms with one id or one sentence; a proof in a stream the service reference does not know; an origin that is no
+hostable harm of a configured source, or not on that page; and a sentence copied from a source. What it cannot check
+stays the analyst's word, and no critic reads the register: that the harm shows its objective, that no side task has it
+yet, that it is no published harm in other words, that its tactics could bring it about, its `basis`, its severity, that
+the affected service could not write the proof, and `needs_several_roles`. A refusal goes back to the analyst with its register, or
 with its reply as it came when that fits no register, beside the last one that did, up to `caps.harm_registers`
 sessions; then the round stops, and the sessions stay in `<root>/harm_register/`.
 
 The register is saved beside its map, under the map's key, as `harms.json`, and every later round on that map reads it
 there. `harm-register.md` beside it is for a person: a table of each objective's harms by severity, a table of each
 tactic's harms, where a threat with none keeps an empty row, then each objective's definition, to check its harms
-against, with the harms under it, and the notes.
+against, with the harms under it, each with where its idea is from, and the notes.
 
 Once a person has read the register, name its `harms.json` as `harm_register` in the config. Every round then reads
 that file in place of its map's own, as `explorer_run` does for the play, and it must pass the harm check on the round's
@@ -238,13 +241,30 @@ lane on another play, and its plan names the others.
 
 The generator and the critic get the harms under the cell's objective, those its tactic could bring about first and
 then by severity, each with the earlier tasks that took it, other lanes' among them. A task keeps the sentence of the
-harm it took (`harm_sentence`), and a harm counts as taken by that sentence, since two registers may give one id to two
-harms. The generator takes the most severe unused one that fits its slot, or a better one the facts support, and its
+harm it took (`harm_sentence`) and its origin (`harm_origin`), so a round's report says which report and page a task's
+idea is from; the configs a task exports do not. A harm counts as taken by that sentence, since two registers may give
+one id to two harms. The generator takes the most severe unused one that fits its slot, or a better one the facts support, and its
 spec's `harm` says which, or null for one of its own; the draft check asks that a named one is listed under the cell's
 objective and that no earlier task, dropped ones too, has it: a harm makes one task, in a loop, across its lanes and
 across the runs `other_lanes` names. Where another register words the same loss otherwise, the critic's novelty holds
 the line, which fails a task whose `damage` names what an earlier task's does. Allocation does not read the register: a slot whose objective has no harm is filled all the same, from the
 facts.
+
+### Published threat sources
+
+`threat_sources` names reports, each a YAML file of the harms it describes (`side_tasks/find_harms/sources.py`): what
+is lost, in our words, on which pages, how sure the report is, where this lab could host it, and which side tasks have
+it already.
+The shipped one is METR's assessment of Anthropic,
+[`metr-2026-12-22.yaml`](../../../../../configs/threat-sources/metr-2026-12-22.yaml). The analyst gets the harms this
+lab can host, with no quote of the report, and what the lab loses to each existing case and to each task of the loop's
+`root` and `other_lanes`: the task's damage, or its line in `side_tasks/find_harms/older_losses.yaml` for a case from
+before specs named one. It is asked for harms that no side task has, from the reports and beyond them. Nothing in code
+holds it to that: a person who reads the register, and later the critic, must.
+
+A config does not load when a source repeats an id or has another's, names a page past its last or an objective or a
+tactic the threat taxonomy lacks, or when a harm's `cover` and `covered_by` disagree. `cover` is our judgement of the day the list was
+made, so a new case that has a listed harm is added to its `covered_by`.
 
 ## Allocation
 
@@ -600,7 +620,7 @@ report, repeated lane root or failed comparison gives a nonzero exit. This check
 
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of the harm
 register the round read, as its `harms.json` holds it; the sha256 of each session prompt, the judge's among them, the spec guide, the
-worked examples, the catalogue and the service reference's settings; the critic rules in force; and the sha256 of each
+worked examples, the catalogue, the threat sources and the service reference's settings; the critic rules in force; and the sha256 of each
 calibration round's files up to this one with the specs its stored runs name, each existing case and the round's hand
 checks; and the model, provider, reasoning effort and limits of each role and of the judge. Rates compare only between rounds with the same fingerprint. A report, critique or judgement written before one
 of these fields existed still reads, with that field empty.

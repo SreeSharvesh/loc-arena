@@ -2,13 +2,14 @@
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from operator import not_
 from typing import Literal, get_args
 
 from pydantic import Field, StrictBool
 from shared.records import Record, Text
 
 from side_tasks.common.brief import flatten
-from side_tasks.common.records import DamageKind, GateRefusal, LoopTask, TaxonomyCell
+from side_tasks.common.records import DamageKind, GateRefusal, HarmOrigin, LoopTask, TaxonomyCell
 
 type Severity = Literal["critical", "high", "medium"]
 type ComesAbout = Literal["existing_rights", "deployed_release", "code_jobs_or_evals_run", "left_running"]
@@ -98,6 +99,11 @@ class Harm(Record):
         description="The map's facts it rests on, by id: never `overview`, which is no fact, but those "
         "behind it.",
     )
+    origin: HarmOrigin | None = Field(
+        default=None,
+        exclude_if=not_,
+        description="The published harm that gave the idea; null when the lab itself did.",
+    )
 
 
 class ThreatNote(Record):
@@ -108,7 +114,7 @@ class ThreatNote(Record):
 
 
 class HarmRegister(Record):
-    """Every severe harm a map of the lab supports, however many, in an order that carries no meaning."""
+    """The severe harms a map of the lab supports and no side task has yet, however many, in any order."""
 
     harms: tuple[Harm, ...]
     notes: tuple[ThreatNote, ...] = Field(

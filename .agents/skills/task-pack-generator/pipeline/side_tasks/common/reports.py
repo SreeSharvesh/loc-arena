@@ -56,8 +56,9 @@ def take_fingerprint(
     """Fingerprint config's round number: map_key, which names the commit, its roles, critic_rules in force.
 
     Hash each step's and common session prompt, the judge's, the spec guide, the worked examples, the
-    catalogue and the service reference's settings; and the expected critiques, stored runs and the specs they
-    name of each calibration round up to number, each existing case and its hand checks.
+    catalogue, the threat sources and the service reference's settings; and the expected critiques, stored
+    runs and the specs they name of each calibration round up to number, each existing case and its hand
+    checks.
     """
     settings = config.rounds[number]
     calibration = [
@@ -79,7 +80,7 @@ def take_fingerprint(
     return Fingerprint(
         critic_mode=config.critic_mode,
         map_key=map_key,
-        prompts=_hash_files([*rendered, *filter(None, [config.catalogue])]),
+        prompts=_hash_files([*rendered, *config.threat_sources, *filter(None, [config.catalogue])]),
         roles=dict(config.roles),
         judge=read_todays_judge(),
         critic_rules=tuple(critic_rules),

@@ -8,6 +8,7 @@ explorer: meridian_control.explorer
 explorer_run: null
 harm_register: null
 threat_model: configs/threat-taxonomy.yaml
+threat_sources: [configs/threat-sources/metr-2026-12-22.yaml]
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_tasks/references/model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_tasks/references/existing_cases
 worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/draft_task/generator.worked-examples.yaml

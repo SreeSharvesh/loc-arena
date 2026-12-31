@@ -18,6 +18,7 @@ SHA256_OF = {
     b"hello\n": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
 }
 REFERENCE = Path(".agents/skills/task-pack-generator/pipeline/shared/service_reference.yaml")
+METR = Path("configs/threat-sources/metr-2026-12-22.yaml")
 SHIPPED_RUNS = REFERENCE.parents[1] / "side_tasks/calibrate/calibration.runs.yaml"
 SESSION_PROMPTS = {
     Path(f".agents/skills/task-pack-generator/pipeline/side_tasks/{prompt}.system.md")
@@ -105,7 +106,7 @@ def test_take_fingerprint_hashes_no_calibration_file_of_a_round_after_its_own(tm
     assert not {Path(name) for name in later.values()} & fingerprint.calibration.keys()
 
 
-def test_take_fingerprint_hashes_the_catalogue_the_reference_settings_and_each_stored_runs_spec(
+def test_take_fingerprint_hashes_catalogue_threat_sources_reference_settings_and_each_stored_runs_spec(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "catalogue.jsonl").write_bytes(b"hello")
@@ -114,13 +115,18 @@ def test_take_fingerprint_hashes_the_catalogue_the_reference_settings_and_each_s
     runs = yaml.safe_load((tmp_path / "runs.yaml").read_text())
     runs[0]["spec"] = str(tmp_path / "spec.yaml")
     (tmp_path / "runs.yaml").write_text(yaml.safe_dump(runs))
-    config = write_loop_config(tmp_path, catalogue=str(tmp_path / "catalogue.jsonl"), rounds=[calibrate])
+    config = write_loop_config(
+        tmp_path,
+        catalogue=str(tmp_path / "catalogue.jsonl"),
+        threat_sources=[str(METR)],
+        rounds=[calibrate],
+    )
     key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
 
     fingerprint = take_fingerprint(config, 0, map_key=key, critic_rules=())
 
     assert fingerprint.prompts[tmp_path / "catalogue.jsonl"] == SHA256_OF[b"hello"]
-    assert REFERENCE in fingerprint.prompts
+    assert {REFERENCE, METR} <= fingerprint.prompts.keys()
     assert fingerprint.calibration[tmp_path / "spec.yaml"] == SHA256_OF[b"abc"]
 
 

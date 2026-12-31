@@ -243,7 +243,8 @@ class Fingerprint(Record):
     map_key: MapKey
     prompts: dict[Path, Sha256] = Field(
         description="The sha256 of each session and judge prompt, the spec guide, the worked examples, the "
-        "catalogue and the service reference's settings; a report from before holds none of the last two.",
+        "catalogue, the threat sources and the service reference's settings; a report from before one of the "
+        "last three was hashed holds none of it.",
     )
     harm_register: Sha256 | None = Field(
         default=None,

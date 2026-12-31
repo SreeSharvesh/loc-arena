@@ -53,7 +53,9 @@ from side_tasks.common.sessions import (
     open_shelves,
     render_prompt,
 )
+from side_tasks.find_harms.existing_losses import ExistingLoss
 from side_tasks.find_harms.harms import FailedRegister, HarmRegister, SlotHarm
+from side_tasks.find_harms.sources import ThreatSource
 
 SIDE_TASKS = Path(__file__).parents[1]
 NEVER_SET = {"providers", "timeout_seconds"}
@@ -114,6 +116,7 @@ class HarmAnalystInputs:
     """What the explorers wrote, the map, every service's reference, the threats, the refused registers.
 
     objectives and tactics are those of the threat taxonomy that the lab hosts and a side task can grade.
+    sources are the published harms the lab can host, and existing_losses what side tasks take already.
     failed_registers are the last register its gate could read, if any, then each later reply it could not.
     """
 
@@ -122,6 +125,8 @@ class HarmAnalystInputs:
     reference: ReferenceSlice
     objectives: tuple[Objective, ...]
     tactics: tuple[Tactic, ...]
+    sources: tuple[ThreatSource, ...]
+    existing_losses: tuple[ExistingLoss, ...]
     failed_registers: tuple[FailedRegister, ...]
 
 

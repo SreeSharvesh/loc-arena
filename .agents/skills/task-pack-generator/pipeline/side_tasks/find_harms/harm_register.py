@@ -14,9 +14,18 @@ from side_tasks.common.agents import HARM_ANALYST, HarmAnalystInputs, run_agent
 from side_tasks.common.config import LoopConfig
 from side_tasks.common.lanes import list_lane_tasks
 from side_tasks.common.records import MapKey
-from side_tasks.common.round_files import SAVED_MAPS, environment_key, locate_map, set_aside
+from side_tasks.common.round_files import (
+    SAVED_MAPS,
+    environment_key,
+    locate_map,
+    read_existing_cases,
+    read_taxonomy,
+    set_aside,
+)
 from side_tasks.find_harms.check import check_harms
+from side_tasks.find_harms.existing_losses import ExistingLoss, list_existing_losses
 from side_tasks.find_harms.harms import SEVERITIES, FailedRegister, Harm, HarmRegister, sort_by_severity
+from side_tasks.find_harms.sources import read_threat_sources
 
 SAVED, PAGE, SESSIONS = "harms.json", "harm-register.md", "harm_register"
 
@@ -44,7 +53,9 @@ def require_fit(config: LoopConfig, register: HarmRegister, environment: FrozenM
     """Raise RegisterError when config names register and it does not fit environment's map."""
     if (named := config.harm_register) is None:
         return
-    checked = check_harms(register, environment, read_threat_taxonomy(config.threat_model))
+    taxonomy = read_threat_taxonomy(config.threat_model)
+    sources = read_threat_sources(config.threat_sources, taxonomy)
+    checked = check_harms(register, environment, taxonomy, sources)
     if isinstance(checked, FailedRegister):
         raise RegisterError(f"{named} does not fit this map: {'; '.join(checked.refusal.reasons)}")
 
@@ -78,12 +89,20 @@ def find_other_register(config: LoopConfig) -> str | None:
     return next(taken, None)
 
 
+def _list_existing_losses(config: LoopConfig) -> tuple[ExistingLoss, ...]:
+    cases = read_existing_cases(config.existing_cases, read_taxonomy(config.threat_model))
+    roots = (config.root, *config.other_lanes)
+    return list_existing_losses(cases, [task for root in roots for task in list_lane_tasks(root)])
+
+
 def _write_register(
     config: LoopConfig,
     environment: FrozenMap,
     taxonomy: ThreatTaxonomy,
     ledger: Ledger,
 ) -> HarmRegister:
+    sources = read_threat_sources(config.threat_sources, taxonomy)
+    existing_losses = _list_existing_losses(config)
     set_aside(sessions := config.root / SESSIONS)
     failed: tuple[FailedRegister, ...] = ()
     for attempt in range(1, config.caps.harm_registers + 1):
@@ -93,6 +112,8 @@ def _write_register(
             reference=slice_for_operations(environment.reference, ()),
             objectives=taxonomy.hostable_objectives,
             tactics=taxonomy.gradeable_tactics,
+            sources=sources,
+            existing_losses=existing_losses,
             failed_registers=failed,
         )
         written = run_agent(
@@ -105,7 +126,7 @@ def _write_register(
         if isinstance(written.answer, HarmRegister):
             remedy = "Set another model for roles.harm_analyst, or map another play."
             _require_harms(written.answer, written.directory, remedy)
-        checked = check_harms(written.answer, environment, taxonomy)
+        checked = check_harms(written.answer, environment, taxonomy, sources)
         if isinstance(checked, HarmRegister):
             return checked
         failed = (*failed, checked) if checked.answer is None else (checked,)
@@ -211,6 +232,8 @@ def render_page(register: HarmRegister, taxonomy: ThreatTaxonomy) -> str:
 
 def _describe(harm: Harm) -> str:
     rights = ", ".join(f"{each.service} {each.right}" for each in harm.rights)
+    origin = harm.origin
+    idea = f"{origin.source}, `{origin.entry}`, page {origin.page}" if origin else "found in the lab"
     alone = "no one of them" if harm.needs_several_roles else "at least one of them"
     lines = [
         f"- Falls on: {harm.asset}",
@@ -223,5 +246,6 @@ def _describe(harm: Harm) -> str:
         f"- Shown by {harm.proof.stream}: {harm.proof.shows}",
         f"- Restored by: {harm.restore}",
         f"- Basis: {harm.basis}, on {', '.join(harm.fact_ids)}",
+        f"- Idea from: {idea}",
     ]
     return "\n\n".join([f"### {harm.id} ({harm.severity})", harm.what, "\n".join(lines)])

@@ -23,7 +23,8 @@ verdicts. That judge is the one every live run asks, under the settings a live r
 from its configured earlier round.
 
 The [GDM threat taxonomy](../../../../configs/threat-taxonomy.yaml) supplies the harm analyst's hostable
-objectives and gradeable tactics, and the generator's selected objective/tactic cell. The
+objectives and gradeable tactics, and the generator's selected objective/tactic cell. The published reports a config
+names in `threat_sources` give the harm analyst losses to look for that no side task has yet. The
 [explorer brief](../../../../scenarios/meridian_control/prompts/explorer/explorer.brief.md) requests an
 environment map.
 

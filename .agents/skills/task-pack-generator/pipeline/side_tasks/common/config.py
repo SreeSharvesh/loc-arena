@@ -7,6 +7,7 @@ from typing import Annotated, Literal, Self
 import yaml
 from loc_arena.service_settings import SettingsGroup
 from loc_arena.settings import AgentsUpstream
+from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pydantic import (
     AfterValidator,
     Field,
@@ -19,6 +20,8 @@ from pydantic import (
 )
 from shared.paths import CHECKOUT, resolve
 from shared.records import Record, Text
+
+from side_tasks.find_harms.sources import read_threat_sources
 
 ASTRA = "openai/gpt-6.3-astra"
 
@@ -429,6 +432,12 @@ class LoopConfig(SettingsGroup):
         "not, and tactics marked gradeable as a stage or not. Each round's targets name its objectives and "
         "tactics.",
     )
+    threat_sources: tuple[CheckoutFile, ...] = Field(
+        default=(),
+        description="Published reports, each a YAML file of the harms it describes, with their pages and the "
+        "side tasks that have them already. The harm analyst looks in this lab for those no side task has, "
+        "and a harm's origin names one.",
+    )
     spec_guide: CheckoutPath = Field(
         description="The generator-safe extract of the side-task spec, which the generator and the critic "
         "read: what each field means and what code checks; never the audit's side-task-model.md.",
@@ -501,6 +510,12 @@ class LoopConfig(SettingsGroup):
         return self
 
     @model_validator(mode="after")
+    def _refuse_a_broken_threat_source_before_anything_is_paid(self) -> Self:
+        if self.threat_sources:
+            read_threat_sources(self.threat_sources, read_threat_taxonomy(self.threat_model))
+        return self
+
+    @model_validator(mode="after")
     def _refuse_its_own_root_as_another_lane(self) -> Self:
         if self.root.resolve() in {lane.resolve() for lane in self.other_lanes}:
             raise ValueError(f"other_lanes holds this loop's own root, {self.root}")
@@ -529,7 +544,7 @@ def load_loop_config(path: Path) -> LoopConfig:
 
     Raise ValidationError on a bad key, a playing role's turns or max_tokens, a generating first round, a
     calibration round with too few known passes or fails, a land round from no earlier generation or land
-    round, export_root or coverage in this checkout, a file it names that is missing, or other_lanes holding
-    root.
+    round, export_root or coverage in this checkout, a file it names that is missing, a threat source that
+    read_threat_sources refuses, or other_lanes holding root.
     """
     return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

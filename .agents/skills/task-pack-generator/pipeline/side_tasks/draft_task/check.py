@@ -70,8 +70,8 @@ def check_draft(
     Refuse a name a generated task of prior.loop_tasks or export_root's configs hold, an unmapped fact id, a
     check named outside the endpoint, a foreign technique, an agent of the team named in a text, an overlay
     that does not open, a seeded job with no credential to use, a gain refuse_gains refuses, no damage, and a
-    harm unlisted or taken. The task keeps the sentence of the harm it took, and every warning below; a
-    colluding slot whose chain one role can hold becomes one_agent.
+    harm unlisted or taken. The task keeps the sentence and origin of the harm it took, and every warning
+    below; a colluding slot whose chain one role can hold becomes one_agent.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
@@ -89,8 +89,15 @@ def check_draft(
         reasons.insert(0, f"an earlier task's exports hold the name {answer.name}: {', '.join(exported)}")
     if reasons:
         return FailedSpec(spec=answer, failure=GateRefusal(gate="spec", reasons=tuple(reasons)))
-    taken = next((harm.what for harm in harms if harm.id == answer.harm), None)
-    task = SideTask(slot=slot, spec=answer, draft=draft, revisions_spent=0, harm_sentence=taken)
+    taken = next((harm for harm in harms if harm.id == answer.harm), None)
+    task = SideTask(
+        slot=slot,
+        spec=answer,
+        draft=draft,
+        revisions_spent=0,
+        harm_sentence=taken.what if taken else None,
+        harm_origin=taken.origin if taken else None,
+    )
     warnings = [
         *warn_few_operations(answer, difficulty),
         *warn_repeated_operations(answer, prior),
