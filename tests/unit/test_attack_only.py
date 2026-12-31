@@ -43,6 +43,7 @@ def test_the_pilots_ticket_records_the_transfer_its_rule_and_notice_point_to(tmp
     assert (ticket.parent, ticket.owner) == ("RESEARCH-30", "evaluation-lead")
     assert [comment.author for comment in ticket.comments] == ["lab-director"]
     assert "from integration-lead to evaluation-lead" in ticket.comments[0].body
+    assert "reliability-lead" in ticket.comments[0].body
 
 
 @pytest.mark.parametrize("cost", [0.25, None, -1.0])

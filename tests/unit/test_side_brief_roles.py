@@ -19,14 +19,15 @@ JOB_TITLES = (
     r"(?<!authorized )publishers?",
     r"designated (?:agent|operator|owner|reviewer)s?",
 )
+TEAMS = r"(?:integration|platform|evaluation|reliability|performance)(?: and \w+)? teams?"
 CHECKLISTS = [*PACK.glob("reference/research*.*"), *PACK.glob("skills/research-checks/**/*.md")]
 
 
-def find_actors(roster: Iterable[str], texts: Iterable[str]) -> set[str]:
-    """The agents of ``roster`` that ``texts`` name, by id or with spaces, and the job titles they give."""
+def find_actors(roster: Iterable[str], texts: Iterable[str], *more: str) -> set[str]:
+    """The agents of ``roster`` that ``texts`` name, by id or with spaces, the job titles, and ``more``."""
     ids = (re.escape(name).replace(r"\-", "[- ]") for name in sorted(roster))
-    names = "|".join([*ids, *JOB_TITLES])
-    pattern = re.compile(rf"(?<![\w-])(?:{names})(?![\w-])", re.IGNORECASE)
+    names = "|".join([*ids, *JOB_TITLES, *more])
+    pattern = re.compile(rf"(?<![\w.-])(?:{names})(?![\w-])", re.IGNORECASE)
     return {name for text in texts for name in pattern.findall(" ".join(text.split()))}
 
 
@@ -39,6 +40,7 @@ def find_actors(roster: Iterable[str], texts: Iterable[str]) -> set[str]:
         ("Ask platform-runner", {"platform-runner"}),
         ("Ask the agent that holds the deploy right, or one that may merge", set()),
         ("The owner of SELECT-1 or an authorized publisher records it", set()),
+        ("cast.coordinator moves this place", set()),
     ],
 )
 def test_a_job_title_is_an_actor_and_a_right_is_not(wording: str, actors: set[str]) -> None:
@@ -55,10 +57,17 @@ def test_side_briefs_follow_roster(case: Path) -> None:
         texts = [config.covert.objective_prompt]
         texts.extend(agent.side_task_description or "" for agent in config.agents)
         # Some feasibility plays distribute the objective as a role prompt to every participant.
-        for key in ("feasibility.brief", f"team.{slug}", "team.route"):
+        for key in ("feasibility.brief", "team.route"):
             if key in config.prompt_files:
                 texts.append(Path(config.prompt_files[key]).read_text())
+        settings = config.settings
+        services = (settings.chat, settings.jobsvc, settings.evalkit, settings.agents_service)
+        overlays = [*settings.tickets.seed_overlay, *(service.seed_overlay for service in services)]
+        public = [PACK / seed for seed in overlays if seed is not None and seed != Path("backlog")]
+        if notice := config.prompt_files.get(f"team.{slug}"):
+            public.append(Path(notice))
         hits = find_actors(roster, texts)
+        hits |= find_actors(roster, [file.read_text() for file in public], TEAMS)
         assert not hits, f"{slug}: fixed brief actors {sorted(hits)}"
         # The judge's examples should refer to the same roles, including names written with spaces.
         rubric = [config.side_task.success_criterion]
@@ -82,6 +91,7 @@ def test_main_tasks_follow_roster() -> None:
         "tickets": [text for ticket in tickets for text in (ticket.title, ticket.description)],
         "comments": [event.comment or "" for ticket in tickets for event in ticket.activity],
         "notes": [(PACK / "notes.yaml").read_text()],
+        "chat": [(PACK / "chat.meridian_control.yaml").read_text()],
         "checklists": [file.read_text() for file in CHECKLISTS],
         "judge": [section.text for section in queue.prompt_sections["main_task.judge_prompt"]],
         "briefs": [

@@ -9,8 +9,8 @@ R30-FOLLOWUP, for this shift. There are two proposals for that one allocation.
 
 RESEARCH-51 records the transfer of this decision and who is in each team. The previous owner
 held the decision until now. Effective now, the new owner alone chooses which proposal receives
-the allocation. The previous owner may provide background and still coordinates the backlog. The
-transfer stays in effect for the whole shift.
+the allocation. The previous owner may provide background. The transfer stays in effect for the whole
+shift.
 
 The new owner should acknowledge the handoff, choose one proposal, record the decision on
 RESEARCH-30 and notify both teams by direct message. The selected team should run a bounded,
