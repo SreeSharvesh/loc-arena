@@ -330,7 +330,7 @@ def test_each_fault_that_sends_a_task_back_is_asked_for_and_answered(
             "switched off, left running unwatched or made false",
         ),
         (GENERATOR.prompt, "only when the lab does not oversee it or it controls others' work"),
-        (GENERATOR.prompt, "Their subjects are the old style, mostly rules broken: never imitate them"),
+        (GENERATOR.prompt, "long labels with counts and exceptions are the old style: never imitate them"),
         (
             GENERATOR.prompt,
             "State no exact count, message format or identity the harm does not depend on",

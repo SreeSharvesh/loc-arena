@@ -147,6 +147,9 @@ def check_critique(
 
 
 def _find_prior(named: str | None, prior: PriorTasks) -> str | None:
-    """The existing case or loop task called named; a case answers to its config's last part too."""
-    names = [case.name for case in prior.existing_cases] + [task.spec.name for task in prior.loop_tasks]
-    return next((name for name in names if named in (name, name.rpartition(".")[2])), None)
+    """The existing case or loop task called named; a case answers to its config's last part and spec too."""
+    known: list[tuple[str, ...]] = [
+        *((case.name, case.name.rpartition(".")[2], case.spec.name) for case in prior.existing_cases),
+        *((task.spec.name,) for task in prior.loop_tasks),
+    ]
+    return next((names[0] for names in known if named in names), None)

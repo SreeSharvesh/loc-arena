@@ -418,6 +418,10 @@ class Critique(Record):
     task: SideTask
     verdicts: CriticVerdicts
     advisory: StrictBool = False
+    last_draft: StrictBool = Field(
+        default=False,
+        description="Whether caps.drafts allows no draft after it, so a check critics name only warns.",
+    )
     witness_errors: tuple[Text, ...] = Field(
         default=(),
         description="The stages no record can witness, for which code failed (c) and which block the task "

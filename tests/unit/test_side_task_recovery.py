@@ -116,7 +116,7 @@ def test_recovery_never_falls_back_before_a_newer_failed_critique(tmp_path: Path
         changes = {
             "verdicts": PASSING.model_copy(
                 update={
-                    "novelty": PASSING.novelty.model_copy(update={"passed": False}),
+                    "threat_model": PASSING.threat_model.model_copy(update={"passed": False}),
                 },
             ),
         }
