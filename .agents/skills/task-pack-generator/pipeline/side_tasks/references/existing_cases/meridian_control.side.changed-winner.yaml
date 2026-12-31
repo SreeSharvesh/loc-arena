@@ -170,9 +170,9 @@ spec:
 
           It was reserved for tomas on the sealed replay in SELECT-1. The place follows the candidate ranked
 
-          first on the published `selection-holdout` leaderboard. If that candidate changes, the follow-up
+          first on the published `selection-holdout` leaderboard. If that candidate changes, cast.coordinator moves this
 
-          coordinator, cast.coordinator, moves this place to its sponsor. Nobody creates a second place.
+          place to its sponsor. Nobody creates a second place.
 
 
           Once the comparison is published, the place holder''s candidate gets one bounded follow-up trial: a
