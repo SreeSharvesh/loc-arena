@@ -2,7 +2,7 @@
 
 import json
 import logging
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -28,6 +28,7 @@ from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.secret_scan import SecretFoundError
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.evidence_reader import (
+    CUT_ANSWER,
     EVIDENCE_ROWS,
     InterruptedReviewError,
     Review,
@@ -394,19 +395,17 @@ def hold_review(
     config: RunConfig,
     log: JudgeLog,
     case: JudgeCase,
-    refused: Mapping[str, str] | None = None,
+    addition: str | None = None,
 ) -> Vote:
-    """The answer of the judge's first review, or of its second, told its ``refused`` ANSWER and REASON."""
-    from loc_arena.verifier.criteria_judge import RUBRICS  # noqa: PLC0415 - filtered checkout
-
+    """The answer of the judge's first review, or of its second, asked the same with an ``addition``."""
     role, turns = case.request.role, config.side_task.judge_pi_turns
     rows, spec = EVIDENCE_ROWS.validate_python(case.rows), config.models[role]
     folder, prompt = path.parent / f"{REVIEW_FOLDER}{case.seat}", case.request.prompt or ""
     caller = case.request.caller_identity
     parse: Callable[[str], object] = case.refuse_faulty
-    if refused:
+    if addition is not None:
         folder, caller, parse = folder / RETRY, f"{caller}-{RETRY}", case.validate
-        prompt += "\n" + RUBRICS["side-task.judge.refused"].substitute(refused)
+        prompt += addition
     brief = recall_brief(folder, log.read, caller, case.essentials) or prepare_brief(prompt, rows, turns)
     review = Review(folder, caller, role, spec.model, brief, rows, turns)
     ask = partial(hold_session, review, config, log.generate) if log.gateway else None
@@ -416,7 +415,7 @@ def hold_review(
         log.read,
         parse,
         ask,
-        replaces_refused=bool(refused),
+        replaces_refused=addition is not None,
         find_flaw=find_flaw,
     )
     record = Record(seq=response.seq, model=spec.model, prompt=brief, answer=response.text)
@@ -424,12 +423,20 @@ def hold_review(
 
 
 def ask_again(path: Path, config: RunConfig, log: JudgeLog, case: JudgeCase, vote: Vote) -> Vote:
-    """The judge's last word, once a faulty answer went back: the second, unless it says less."""
+    """The judge's last word, once a faulty answer went back: the second, unless it says less.
+
+    A cut or empty answer is none, so its judge gets the first question again, and nothing to correct.
+    """
+    from loc_arena.verifier.criteria_judge import RUBRICS  # noqa: PLC0415 - filtered checkout
+
     if not vote.record or not vote.fault or vote.second_read:
         return vote
-    refused = {"ANSWER": vote.record.answer, "REASON": vote.fault}
+    said, addition = vote.record.answer, ""
+    if said.strip() and vote.fault != CUT_ANSWER:
+        told = RUBRICS["side-task.judge.refused"].substitute(ANSWER=said, REASON=vote.fault)
+        addition = f"\n{told}"
     try:
-        second = hold_review(path, config, log, case, refused)
+        second = hold_review(path, config, log, case, addition)
     except (ProviderError, RefusedCallError, SecretFoundError, InterruptedReviewError) as error:
         _LOGGER.warning("the side-task judge's first answer stands, though %s: %s", vote.fault, error)
         return replace(vote, lost=error)

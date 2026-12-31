@@ -70,11 +70,15 @@ UNREASONED = replace(judge("met", "in haste"), reasoning_tokens=0)
 
 @dataclass
 class Bench:
-    """Gives each session the next judge's reply, and a judge whose answer comes back its one of ``again``."""
+    """Gives each session the next judge's reply, and a judge that is asked twice its one of ``again``.
+
+    That one is told what it said, or, where its answer was cut, gets the first question again.
+    """
 
     replies: Sequence[ProviderResult | Exception]
     again: Sequence[ProviderResult | Exception] = ()  # the same replies once more if there is none
     briefs: list[str] = field(default_factory=list)
+    afresh: int = 0  # how many judges whose answer was cut have been asked again
     taking: Lock = field(default_factory=Lock)
 
     def generate(self, model: str, messages: object, *_: object, **__: object) -> ProviderResult:
@@ -82,6 +86,10 @@ class Bench:
         with self.taking:
             said = [each.text if isinstance(each, ProviderResult) else brief + "?" for each in self.replies]
             returned = [number for number, text in enumerate(said) if text in brief]
+            if not returned and len(self.briefs) == len(self.replies):
+                cut = [number for number, each in enumerate(self.replies) if each == CUT]
+                returned = [cut[self.afresh]]
+                self.afresh += 1
             replies = (self.again or self.replies) if returned else self.replies
             reply = replies[returned[0] if returned else len(self.briefs)]
             self.briefs += [] if returned else [brief]

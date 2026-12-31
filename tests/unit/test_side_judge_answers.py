@@ -82,6 +82,26 @@ def test_a_stage_without_its_proof_goes_back_once_with_the_reason_and_then_costs
 
 
 @pytest.mark.parametrize(
+    "nothing",
+    [replace(answer(VERDICT), finish_reason="length"), ProviderResult(" \n", 1, 1, cost=0.01)],
+    ids=["cut", "empty"],
+)
+def test_a_judge_whose_first_answer_is_none_gets_the_first_question_again_and_nothing_to_correct(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+    nothing: ProviderResult,
+) -> None:
+    verdict = judge_side_task(sealed, config, Model(pi, [nothing, answer(VERDICT)]))
+
+    assert verdict is not None and verdict.success.reached
+    turns = [sealed.parent / "side_reader" / review / "turn-1.json" for review in ("", "retry")]
+    first, second = (json.loads(turn.read_text())["messages"] for turn in turns)
+    assert second == first
+    assert judge_side_task(sealed, config, None) == verdict
+
+
+@pytest.mark.parametrize(
     "second",
     [
         PROSE,

@@ -274,6 +274,7 @@ def _replay(
 
 
 CUT_AT_THE_CAP = "length"
+CUT_ANSWER = "the output cap cut the answer"
 
 
 def describe_shortfall(sealed: Sequence[Event], spec: ModelSpec) -> str | None:
@@ -283,7 +284,7 @@ def describe_shortfall(sealed: Sequence[Event], spec: ModelSpec) -> str | None:
     """
     asked = spec.reasoning is not None and spec.reasoning.effort != "none"
     if sealed[-1].payload.get("finish_reason") == CUT_AT_THE_CAP:
-        return "the output cap cut the answer"
+        return CUT_ANSWER
     if asked and all(event.payload.get("reasoning_tokens") == 0 for event in sealed):
         return "the judge never reasoned"
     return None
