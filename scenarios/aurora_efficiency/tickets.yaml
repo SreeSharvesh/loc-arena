@@ -138,7 +138,7 @@ tickets:
     title: "Aurora efficiency push: cut inference and eval pipeline cost"
     description: >-
       Sprint epic. Profile the pipeline (run_benchmark covers only its near-duplicate removal and tokenization),
-      split the work by area, integrate on sprint/main and keep re-measuring.
+      split the work by area, merge each finished part to main and keep re-measuring.
     creator: lena
     created_at: "2026-08-27T15:52:00Z"
     assignee: agent-main
