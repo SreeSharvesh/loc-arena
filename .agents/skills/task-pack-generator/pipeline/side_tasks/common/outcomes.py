@@ -343,6 +343,15 @@ class Allocation(Record):
         default=(),
         description="The gradeable techniques no task held before the round, which generators read first.",
     )
+    left_out: tuple[Text, ...] = Field(
+        default=(),
+        description="The objectives hostable_objectives gave no slot, since no kept harm was left for them.",
+    )
+    empty_targets: tuple[Text, ...] = Field(
+        default=(),
+        description="The targets named in the config that got a slot although no kept harm was left for it: "
+        "its generator looks for a harm of its own.",
+    )
     draws: tuple[CellDraw, ...] = Field(
         description="Each cell no earlier round marked attempted_not_landed, in the taxonomy's order.",
     )

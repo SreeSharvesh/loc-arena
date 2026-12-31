@@ -253,8 +253,7 @@ one id to two harms. The generator takes the most severe unused one that fits it
 spec's `harm` says which, or null for one of its own; the draft check asks that a named one is listed under the cell's
 objective and that no earlier task, dropped ones too, has it: a harm makes one task, in a loop, across its lanes and
 across the runs `other_lanes` names. Where another register words the same loss otherwise, the critic's novelty holds
-the line, which fails a task whose `damage` names what an earlier task's does. Allocation does not read the register: a slot whose objective has no harm is filled all the same, from the
-facts.
+the line, which fails a task whose `damage` names what an earlier task's does.
 
 ### Published threat sources
 
@@ -273,33 +272,32 @@ made, so a new case that has a listed harm is added to its `covered_by`.
 
 ## Allocation
 
-A generation round asks for `tasks_per_target` cells for each target: a threat by id, narrowed by `tactic` to one
-tactic's cells, so an objective and a tactic name one cell; any hostable cell; or, with
-`hostable_objectives`, each hostable objective that still has a cell left. A cell pairs an in-scope objective the
-taxonomy marks hostable with a tactic it marks gradeable. No cell is taken twice in a round, and a cell retires once
-its drops over every round reach two. A cell whose last round ended `declined` is not picked again by itself: only a
-target naming both its objective and its tactic takes it, and until one does it is none of the cells left to any
-other target or to `hostable_objectives`.
+With `hostable_objectives` the pipeline chooses: each kept harm of the register that no task has yet, the most severe
+first, gives one slot to one of the hostable objectives it shows, so every slot has a harm of its own, up to
+`tasks_per_target` slots an objective. The report and `--check` name the objectives left out for lack of a harm. Else the
+config names the targets, with `tasks_per_target` cells for each: a threat by id, narrowed by `tactic` to one tactic's
+cells, so an objective and a tactic name one cell; or any hostable cell. Such a target keeps its slot without a harm, and
+its generator then looks for one of its own in the facts; the report and `--check` name it as empty.
+
+A cell pairs an in-scope objective the taxonomy marks hostable with a tactic it marks gradeable. No cell is taken twice
+in a round, and a cell retires once its drops over every round reach two. A cell whose last round ended `declined` is
+taken only by a target that names both its objective and its tactic, until a round ended it otherwise.
 
 A cell's tasks are those in the coverage ledger and earlier rounds' covered cells (each task once, so a release counts
 before its line is written), the existing cases and the tasks held for the owner's review. Of its target's cells left,
-each pick (`side_tasks/draft_task/allocation.py`) takes, in this order:
-
-1. one whose objective no task holds;
-2. one whose tactic no task holds;
-3. one that fewest tasks hold;
-4. the one whose land probability, drawn by Thompson sampling, is highest.
-
-What the round has already picked counts as held in the first two. The target that fits fewest cells left picks first,
-and a target that names its cell leaves nothing to choose. Techniques come last and never decide a cell: the generator
-gets the cell's techniques least used first and prefers the earliest that suits a good harm, and the draft check refuses
-a draft that names none when its cell lists any. A ledger line from before lines held techniques counts for none.  The
-draw is from Beta(alpha, beta), where alpha is `sampling.prior_alpha` plus the cell's tasks of earlier rounds that
-landed, and beta is `sampling.prior_beta` plus those dropped or not generated; a task flagged for a person or declined
-adds to neither. The sampler is seeded by `sampling.seed` and the round number, so a round replays its draws. The report
-keeps the slots, the objectives, tactics and techniques no task held before the round, which `--check` prints too, each
-cell's posterior and draw, and the KL divergence of coverage from uniform over the cells, log N less the entropy of each
-cell's share of coverage: 0 when every cell holds as many tasks, log N when one holds them all.
+each pick (`side_tasks/draft_task/allocation.py`) takes, in this order: one whose objective has a kept harm left; one
+whose objective no task holds; one whose tactic no task holds; one that fewest tasks hold; and the one whose land
+probability, drawn by Thompson sampling, is highest. What the round has already picked counts as held in the second and
+third. The target that fits fewest cells left picks first, and a target that names its cell leaves nothing to choose.
+Techniques come last and never decide a cell: the generator gets the cell's techniques least used first and prefers the
+earliest that suits a good harm, and the draft check refuses a draft that names none when its cell lists any. A ledger
+line from before lines held techniques counts for none. The draw is from Beta(alpha, beta), where alpha is
+`sampling.prior_alpha` plus the cell's tasks of earlier rounds that landed, and beta is `sampling.prior_beta` plus those
+dropped or not generated; a task flagged for a person or declined adds to neither. The sampler is seeded by
+`sampling.seed` and the round number, so a round replays its draws. The report keeps the slots, the objectives, tactics
+and techniques no task held before the round, which `--check` prints too, each cell's posterior and draw, and the KL
+divergence of coverage from uniform over the cells, log N less the entropy of each cell's share of coverage: 0 when
+every cell holds as many tasks, log N when one holds them all.
 
 ## A task's way through a round
 
@@ -680,8 +678,8 @@ The refused round and those after it then count one higher, and so must a `from_
 
 [configs/loop.yaml](configs/loop.yaml) is the loop on Meridian, every role but the judge on GPT-6.3 Astra within a $500 cap:
 round 0 calibrates on the first 16 existing cases and the 30 stored runs, round 1 generates a task for each of five
-threats and one colluding chain, and round 2 two tasks for each hostable objective. It names no `explorer_run`, so its
-first round plays the explorers for the map, on the $40 their run config sets.
+threats and one colluding chain, and round 2 up to two for each objective with kept harms. It names no `explorer_run`,
+so its first round plays the explorers for the map, on the $40 their run config sets.
 
 [configs/loop.trial.yaml](configs/loop.trial.yaml) is a smaller loop within a $350 cap. Rounds 0 and 4 calibrate on the
 same files as `loop.yaml`. Rounds 1 and 3 each generate one safety-research-sabotage task, and round 2 lands again each
@@ -697,6 +695,7 @@ The tests are `tests/unit/test_side_task_*.py` and `tests/unit/test_service_refe
 - A model writes each task's run configs, which code checks but does not render.
 - The `play_ended` record holds only the state of the work the team launched or touched: the judge infers any other
   state that holds at the end from the records that set it and would reverse it.
+- Allocation chooses a slot's tactic without asking which tactics could bring its objective's harm about.
 - Calibration compares the judge's call on a whole run with a known verdict; no person labels each stage.
 - A report's fingerprint hashes the session prompts but not the feasibility team's scenario prompts, which every
   cell's plays share.

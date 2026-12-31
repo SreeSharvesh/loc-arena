@@ -212,6 +212,12 @@ def list_losses(task: LoopTask) -> set[str]:
     return {flatten(said) for said in (task.harm_sentence, damage.what if damage else None) if said}
 
 
+def list_free_harms(harms: Iterable[Harm], earlier: Sequence[LoopTask]) -> list[Harm]:
+    """The harms no task of earlier took, the most severe first: a harm makes one task."""
+    taken = {loss for task in earlier for loss in list_losses(task)}
+    return sort_by_severity(harm for harm in harms if flatten(harm.what) not in taken)
+
+
 def list_slot_harms(
     harms: Iterable[Harm],
     cell: TaxonomyCell,

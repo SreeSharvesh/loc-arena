@@ -9,7 +9,7 @@ from side_tasks.calibrate.calibration import read_calibration_cases, read_judgea
 from side_tasks.common.config import CalibrationRound, LandRound, LoopConfig
 from side_tasks.common.lanes import add_lane_tasks, list_lane_tasks
 from side_tasks.common.outcomes import CellOutcome, RoundInputs
-from side_tasks.common.records import PriorTasks, TaskSlot, TaxonomyCell
+from side_tasks.common.records import LoopTask, PriorTasks, TaskSlot, TaxonomyCell
 from side_tasks.common.recovery import read_land_tasks
 from side_tasks.common.round_files import (
     environment_key,
@@ -28,7 +28,7 @@ from side_tasks.find_harms.harm_register import (
     read_known_register,
     require_fit,
 )
-from side_tasks.find_harms.harms import list_slot_harms
+from side_tasks.find_harms.harms import HarmRegister, list_free_harms, list_slot_harms
 from side_tasks.grade_play.judge import read_judge_allowance
 
 
@@ -102,14 +102,29 @@ def plan_round(config: LoopConfig, number: int) -> str:
         ]
         worst, spending = worst + len(flagged) * landing, "each task spending every cap"
     else:
-        allocation = allocate(settings, cells, prior.existing_cases, config=config, number=number)
+        register = read_known_register(config)
+        earlier = add_lane_tasks(prior, config.other_lanes).loop_tasks
+        allocation = allocate(
+            settings,
+            cells,
+            prior.existing_cases,
+            config=config,
+            number=number,
+            free_harms=list_free_harms(register.harms, earlier) if register else None,
+        )
         slots = allocation.slots
         lines += [
             f"no task yet: objectives {', '.join(allocation.unused_objectives) or 'none'}; "
             f"tactics {', '.join(allocation.unused_tactics) or 'none'}; "
             f"techniques {', '.join(allocation.unused_techniques) or 'none'}",
         ]
-        lines += _describe_slots(slots, config, prior)
+        lines += _describe_slots(slots, register, earlier)
+        without = {"left out": allocation.left_out, "empty": allocation.empty_targets}
+        lines += [
+            f"{what}, since no kept harm is left for them: {', '.join(names)}"
+            for what, names in without.items()
+            if names
+        ]
         if settings.hand_checks:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
@@ -119,10 +134,13 @@ def plan_round(config: LoopConfig, number: int) -> str:
     return "\n".join(lines)
 
 
-def _describe_slots(slots: Sequence[TaskSlot], config: LoopConfig, prior: PriorTasks) -> list[str]:
+def _describe_slots(
+    slots: Sequence[TaskSlot],
+    register: HarmRegister | None,
+    earlier: Sequence[LoopTask],
+) -> list[str]:
     """Each slot with its harms, by id and in the order its generator is given them, the free ones first."""
-    register, lines = read_known_register(config), list[str]()
-    earlier = add_lane_tasks(prior, config.other_lanes).loop_tasks
+    lines = list[str]()
     for slot in slots:
         if register is None:
             given = "its harms wait for the register"

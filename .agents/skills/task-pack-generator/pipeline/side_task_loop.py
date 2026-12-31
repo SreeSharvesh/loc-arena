@@ -45,7 +45,7 @@ from side_tasks.common.config import (
 )
 from side_tasks.common.coverage import describe_hand_off, hand_off_released
 from side_tasks.common.gains import refuse_cast
-from side_tasks.common.lanes import hold_lanes, record_claim
+from side_tasks.common.lanes import add_lane_tasks, hold_lanes, record_claim
 from side_tasks.common.outcomes import (
     CalibrationCase,
     CalibrationReport,
@@ -108,7 +108,7 @@ from side_tasks.find_harms.harm_register import (
     register_harms,
     render_tables,
 )
-from side_tasks.find_harms.harms import list_slot_harms
+from side_tasks.find_harms.harms import list_free_harms, list_slot_harms
 from side_tasks.grade_play.check import check_grade, explain_miss
 from side_tasks.grade_play.evidence import read_play_end
 from side_tasks.grade_play.judge import ask_judge
@@ -262,7 +262,15 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
     config, number = context.config, context.number
     agreement = rate_hand_checks(settings.hand_checks, config.root, number) if settings.hand_checks else None
     booked = context.ledger.total()
-    allocation = allocate(settings, context.cells, context.prior.existing_cases, config=config, number=number)
+    earlier = add_lane_tasks(context.prior, config.other_lanes).loop_tasks
+    allocation = allocate(
+        settings,
+        context.cells,
+        context.prior.existing_cases,
+        config=config,
+        number=number,
+        free_harms=list_free_harms(context.register.harms, earlier),
+    )
     cells, stopped = fill_cells(allocation.slots, fill_cell, context)
     return report_generation(
         number,

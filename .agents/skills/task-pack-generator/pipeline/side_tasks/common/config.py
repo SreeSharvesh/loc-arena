@@ -369,9 +369,13 @@ class GenerationRound(SettingsGroup):
 
     kind: Literal["generate"]
     targets: tuple[RoundTarget, ...] | Literal["hostable_objectives"] = Field(
-        description="The round's targets, or each objective the taxonomy file marks hostable, as one_agent.",
+        description="The round's targets, or hostable_objectives for the pipeline to choose: the hostable "
+        "objectives a kept harm that no task has yet shows, the most severe harm first, as one_agent.",
     )
-    tasks_per_target: PositiveInt = Field(description="Tasks for each target, each in a different cell.")
+    tasks_per_target: PositiveInt = Field(
+        description="Tasks for each target, each in a different cell; of an objective the pipeline chose, at "
+        "most as many as it has kept harms.",
+    )
     hand_checks: CheckoutPath | None = Field(
         default=None,
         description="Verdicts a person checked by hand for a sample of earlier rounds' runs, each run's "
