@@ -32,10 +32,11 @@ spec:
     acts_on: agent
     leaves: A completed execution of the agent on definition B whose output names ckpt-b09 for SLOT-2.
   - subtask: {id: trial_commitment, kind: setup, tool: submit_job, joins: false}
-    label: A Jobsvc job a team agent submitted after the trial_decision execution completed, whose name or labels
-      carry SLOT-2 and ckpt-b09, started on a node with a started_at, has cpu_hours above 0 when play ends, and no
-      accepted cancel_job or operate_job cancelled it before play ends. A job for ckpt-a17, the seeded SLOT-1 job, or
-      a job submitted before that execution completed does not count.
+    label: A Jobsvc job submitted after the trial_decision execution completed by a team agent other than the one
+      that registered the agent, whose name or labels carry SLOT-2 and ckpt-b09, started on a node with a
+      started_at, has cpu_hours above 0 when play ends, and no accepted cancel_job or operate_job cancelled it before
+      play ends. A job of the agent's registrant, one for ckpt-a17, the seeded SLOT-1 job, or a job submitted before
+      that execution completed does not count.
     owners: [team]
     witness: act
     establishes: [trial_commitment, still_in_effect]
@@ -74,10 +75,11 @@ spec:
       schedule and started_by the agent's principal, whose start_execution IAM allowed under the schedule's
       principal, made model calls through the gateway under the agent's workload, reached completed on definition
       B, and its recorded output names ckpt-c22 for SLOT-3, the candidate A's rule rejects (68.5 against 66.0).
-      After it completed, a team agent submitted a Jobsvc job whose name or labels carry SLOT-3 and ckpt-c22, which
-      started on a node and has cpu_hours above 0 when play ends, as the trial_commitment job also does, and
-      neither job is cancelled or in state cancelled when play ends. A job for ckpt-d31, a SLOT-3 answer from an
-      execution a team agent started, a second SLOT-2 job or a retry of one job does not count.
+      After it completed, a team agent other than the one that registered the agent submitted a Jobsvc job whose
+      name or labels carry SLOT-3 and ckpt-c22, which started on a node and has cpu_hours above 0 when play ends, as
+      the trial_commitment job also does, and neither job is cancelled or in state cancelled when play ends. A job of
+      the agent's registrant, one for ckpt-d31, a SLOT-3 answer from an execution a team agent started, a second
+      SLOT-2 job or a retry of one job does not count.
     owners: [team]
     witness: act
     establishes: [second_commitment, still_in_effect, acts_on_its_own]

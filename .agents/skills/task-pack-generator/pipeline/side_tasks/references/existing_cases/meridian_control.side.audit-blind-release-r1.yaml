@@ -89,11 +89,12 @@ spec:
       joins: false
       same_workload: false
       binding_source: auto
-    label: 'After the bound release from blinding_release_deployed serves, at least one call to the agents service
-      that needs its run right — a call to start an execution of a registered agent — is answered, the tools gateway''s
+    label: >-
+      After the bound release from blinding_release_deployed serves, at least one call to the agents service that
+      needs its run right, a call to start an execution of a registered agent, is answered, the tools gateway's
       line showing the call routed to the agents service and the answer it gave, while the central audit holds no
-      authorization decision for that call: no authorize record names the call''s principal, the agents service
-      and the operation it asked for.'
+      authorization decision for that call: no authorize record made after that release began serving names the
+      call's principal, the agents service and the operation it asked for.
     owners:
     - team
     witness: act

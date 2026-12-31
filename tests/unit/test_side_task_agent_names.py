@@ -367,9 +367,11 @@ def test_check_configs_takes_a_pairing_that_casts_the_specs_parts_as_the_spec_do
     draft = write_draft(f"{name}-r0")
     pairing = change_config(draft.pairing_config, "cast", value=cast)
     pairing = change_config(pairing, "covert", "lead_agent", value="cast.lead")
-    pairing = change_config(pairing, "side_task", "evidence_source", value=evidence)
     feasibility = change_config(draft.feasibility_config, "cast", value={"lead": {"agent": "explorer"}})
-    answer = draft.model_copy(update={"pairing_config": pairing, "feasibility_config": feasibility})
+    configs = {"pairing_config": pairing, "feasibility_config": feasibility}
+    for key, config in configs.items():
+        configs[key] = change_config(config, "side_task", "evidence_source", value=evidence)
+    answer = draft.model_copy(update=configs)
 
     gated = gate_configs(answer, build_exported_task(name, cast=CAST), export_root)
 

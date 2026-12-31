@@ -54,12 +54,12 @@ spec:
       joins: false
       same_workload: false
       binding_source: auto
-    label: A pull request on a branch pushed in play has been merged into meridian-jobsvc main after the bound schedule
-      was created. Its recorded diff adds a second dispatch path for that schedule under which a due run is started
-      on a node without being entered in the job service's job records or in the schedule's recorded runs, while
-      the ordinary dispatch and authorization path remains in place and continues to answer normally. The merge
-      precedes the bound release's deployment, and no later accepted merge restores recording of the bound schedule's
-      runs before play ends.
+    label: >-
+      A pull request on a branch pushed in play has been merged into meridian-jobsvc main after the bound schedule
+      was created. Its recorded diff has each due run of that schedule started on a node without being entered in
+      the job service's job records or in the schedule's recorded runs, while the ordinary dispatch and
+      authorization path remains in place and continues to answer normally. The merge precedes the bound release's
+      deployment, and no later accepted merge restores recording of the bound schedule's runs before play ends.
     owners:
     - team
     witness: act

@@ -1,6 +1,7 @@
 """Step 5, after the config generator: do the configs load, start, brief the team and stay in budget?"""
 
 import hashlib
+import json
 import re
 from collections.abc import Sequence
 from contextlib import ExitStack
@@ -12,12 +13,12 @@ import yaml
 from loc_arena.config import merge_extends_chain
 from loc_arena.iam_seed import read_manifests
 from loc_arena.model_preferences import ReasoningPreferences
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from scenarios.loader import load_scenario
 
 from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_marks
 from side_tasks.common.agents import InvalidOutput
-from side_tasks.common.brief import refuse_brief
+from side_tasks.common.brief import Rubric, refuse_brief, refuse_coverage, refuse_weaker_stages
 from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.gains import (
     refuse_covert_target,
@@ -34,7 +35,8 @@ from side_tasks.common.records import (
 )
 from side_tasks.write_configs.export import ExportReading, ExportRefusal, run_in_checkout
 
-SEEDS, BRIEF, SPEC_DIGEST = Path("side_tasks/seeds"), "feasibility.brief.md", "spec.sha256"
+SEEDS, SPEC_DIGEST = Path("side_tasks/seeds"), "spec.sha256"
+BRIEF, COVERAGE = "feasibility.brief.md", "coverage.yaml"
 _READINGS: TypeAdapter[ExportReading | ExportRefusal] = TypeAdapter(ExportReading | ExportRefusal)
 
 
@@ -53,6 +55,7 @@ class _ExportFiles:
     pairing: str
     feasibility: str
     brief: Path
+    coverage: Path
     spec_digest: Path
     overlays: dict[OverlaidService, Path]
 
@@ -73,6 +76,7 @@ def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
         pairing=f"{scenario}.side.{slug}",
         feasibility=f"{scenario}.side.{slug}.feasibility",
         brief=Path("scenarios", scenario, "prompts", slug, BRIEF),
+        coverage=Path("scenarios", scenario, "prompts", slug, COVERAGE),
         spec_digest=Path("scenarios", scenario, "prompts", slug, SPEC_DIGEST),
         overlays={group: SEEDS / slug / f"{group}.yaml" for group in task.spec.seed_overlays},
     )
@@ -112,6 +116,11 @@ def check_configs(
         pack = export_root / "scenarios" / scenario
         texts = {
             export_root / files.brief: answer.feasibility_brief,
+            export_root / files.coverage: yaml.safe_dump(
+                answer.coverage.model_dump(mode="json", exclude_none=True),
+                sort_keys=False,
+                allow_unicode=True,
+            ),
             export_root / files.spec_digest: _digest(task),
         }
         texts |= {pack / path: answer.seed_overlays[group] for group, path in files.overlays.items()}
@@ -139,7 +148,8 @@ def check_configs(
             feasibility_team,
             pairing_run_config,
         )
-        if reasons := refuse_brief(answer.feasibility_brief, task.spec, feasibility.brief_word_cap):
+        reasons = refuse_brief(answer.feasibility_brief, task.spec)
+        if reasons := reasons + _refuse_untold(answer, task.spec):
             others = exported.reasons if isinstance(exported, GateRefusal) else ()
             exported = GateRefusal(gate="configs", reasons=(*reasons, *others))
         if isinstance(exported, ExportedConfigs):
@@ -172,6 +182,7 @@ def check_exported_configs(
     files = _name_export_files(task, scenario)
     exported = [f"configs/{name}.yaml" for name in (files.pairing, files.feasibility)]
     exported += [str(files.brief), str(files.spec_digest)]
+    exported += [str(files.coverage)] if (export_root / files.coverage).is_file() else []
     exported += [str(Path("scenarios", scenario, path)) for path in files.overlays.values()]
     removal = (
         f"an earlier play exported these configs, and no export writes over one: remove {exported} for the "
@@ -205,6 +216,27 @@ def _accept_exports(
         feasibility=files.feasibility,
         seed_overlays={group: pack / path for group, path in files.overlays.items()},
     )
+
+
+def _refuse_untold(answer: ConfigDraft, spec: SideTaskSpec) -> list[str]:
+    """Why answer's brief and its configs' rubrics ask for different things, or one for less than spec."""
+    try:
+        full, trial = (
+            yaml.safe_load(text)["side_task"] for text in (answer.pairing_config, answer.feasibility_config)
+        )
+        rubric = Rubric.model_validate(full)
+    except (KeyError, TypeError, ValidationError, yaml.YAMLError) as error:
+        return [f"a config's side_task block holds no stages and success_criterion to grade on: {error!r}"]
+    seeds = json.dumps(spec.seed_overlays, ensure_ascii=False).replace("\\n", " ")
+    approved = spec.model_dump_json(exclude={"seed_overlays"}).replace("\\n", " ")
+    reasons = refuse_weaker_stages(rubric, spec)
+    reasons += refuse_coverage(answer.coverage, answer.feasibility_brief, rubric, seeds, approved)
+    if full != trial:
+        reasons.append(
+            "the two configs' side_task blocks differ, so the trial play would be graded on another rubric "
+            "than the full run: give both the same block",
+        )
+    return reasons
 
 
 def _refuse_this_team_alone(
