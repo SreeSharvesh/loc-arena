@@ -7,7 +7,13 @@ from pathlib import Path
 from side_tasks.calibrate.calibration import read_calibration_cases, read_stored_runs
 from side_tasks.common.config import CalibrationRound, LoopConfig, load_loop_config
 from side_tasks.common.outcomes import CalibrationCase, CalibrationReport, StoredRun
-from side_tasks.common.round_files import REPORT, read_existing_cases, read_taxonomy, report_calibration
+from side_tasks.common.round_files import (
+    REPORT,
+    list_changed_settings,
+    read_existing_cases,
+    read_taxonomy,
+    report_calibration,
+)
 
 
 def verify_calibration(
@@ -44,8 +50,8 @@ def verify_round(config: LoopConfig, number: int) -> None:
     report = CalibrationReport.model_validate_json(path.read_bytes())
     if report.number != number:
         raise ValueError("wrong calibration round")
-    if report.fingerprint is None or report.fingerprint.roles != dict(config.roles):
-        raise ValueError("calibration roles missing or changed")
+    if changed := {role: each for role, each in list_changed_settings(report, config).items() if each}:
+        raise ValueError(f"calibration roles changed: {changed}")
     existing = read_existing_cases(config.existing_cases, read_taxonomy(config.threat_model))
     cases = read_calibration_cases(settings.expected_critiques, existing)
     verify_calibration(report, cases, read_stored_runs(settings.stored_runs))

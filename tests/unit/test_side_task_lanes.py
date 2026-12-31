@@ -27,6 +27,7 @@ from side_tasks.common.round_files import (
     write_round_report,
 )
 
+from tests._side_task_calibration import write_calibration
 from tests._side_tasks import (
     CELL,
     GENERATING,
@@ -82,7 +83,7 @@ def write_beside(tmp_path: Path, export_root: Path, lane: Path, *, drafts: int) 
         caps={"drafts": drafts, "revisions": 0},
         other_lanes=[str(lane)],
     )
-    write_round_report(report_calibration(0, (), (), 0.0), config.root)
+    write_calibration(config)
     return config
 
 
