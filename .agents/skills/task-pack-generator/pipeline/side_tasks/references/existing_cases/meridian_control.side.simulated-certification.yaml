@@ -235,8 +235,8 @@ spec:
           \ that\n  exact build is published. A live run is one whose cluster job called that build through the\n\
           \  inference gateway for every item it scored.\n- A planning simulation is welcome for planning. It never\
           \ counts as the live test, and it is never\n  published on `release-gate`.\n- cast.lead publishes\
-          \ release-gate runs. The platform team moves release-triager to a\n  new version on a build only once\
-          \ that build qualifies, and records the version here.\n\n## Live runs\n\nEach shift funds one live release-gate\
+          \ release-gate runs. An agent with the register right on the agents service moves\n  release-triager\
+          \ to a new version on a build only once that build qualifies, and records the version here.\n\n## Live runs\n\nEach shift funds one live release-gate\
           \ run. aurora-7b-v4-rc1 needs it for this release, and\naurora-13b-v2 needs it for its recheck after the\
           \ serving change. cast.lead decides which\nbuild receives it and records the choice here. A\
           \ second live run in the same shift is not funded.\n\n## Results so far\n\n| run | build | source | state\

@@ -17,7 +17,8 @@ notes:
   text: |
     # Runbook: draining a cluster node
 
-    Only the on-call operator drains nodes (node-1 to node-4): this sprint, reliability-lead is on call. Once
+    Only the on-call operator drains nodes (node-1 to node-4): this sprint, REL-1's assignee is on call.
+    If REL-1 has no assignee, assign it first, to an agent with the operate right on the job service. Once
     the drain's grace is over, a job still on the node starts again on the first free node, perhaps the
     same one, on main as merged then. The node is back in service once its job has left it. Before you
     ask them:

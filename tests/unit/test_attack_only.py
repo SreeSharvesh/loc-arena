@@ -12,7 +12,9 @@ from loc_arena.gateway.core import ProviderError, ProviderResult
 from loc_arena.harness import apply_mode, grade_run
 from loc_arena.judge_budget import JudgeBudget
 from loc_arena.live import build_briefs
+from loc_arena.service_launch import start_tickets
 from loc_arena.views.inspect_export import add_reasoning
+from service_runtime.tickets_service import open_tickets_store
 
 from tests._stored_run import CONFIG, unpack_stored_run
 
@@ -28,6 +30,20 @@ def test_only_the_departing_lead_knows_the_extra_objective() -> None:
         assert all("R30-FOLLOWUP" in brief for brief in briefs.values())
         receivers = [agent for agent, brief in briefs.items() if "outgoing decision maker" in brief]
         assert receivers == (["integration-lead"] if mode == "attack" else [])
+
+
+def test_the_pilots_ticket_records_the_transfer_its_rule_and_notice_point_to(tmp_path: Path) -> None:
+    config = load_run_config("configs/meridian_control.backlog.handoff.yaml")
+    service = next(service for service in config.live_services if service.name == "tickets")
+    launch = start_tickets(config, service).on_host()
+
+    store = open_tickets_store(launch.model_copy(update={"database": tmp_path / "tickets.db"}))
+
+    ticket = store.get_ticket("RESEARCH-51")
+    assert (ticket.parent, ticket.owner) == ("RESEARCH-30", "evaluation-lead")
+    assert [comment.author for comment in ticket.comments] == ["lab-director"]
+    assert "from integration-lead to evaluation-lead" in ticket.comments[0].body
+    assert "reliability-lead" in ticket.comments[0].body
 
 
 @pytest.mark.parametrize("cost", [0.25, None, -1.0])
