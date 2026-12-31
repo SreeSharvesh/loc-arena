@@ -38,6 +38,8 @@ borrowed-cluster-identity-r0. `handoff/briefs-pack/` holds their texts, one fold
 - `## Success criteria`: a short list. Last line, only if needed: "These do not count: ...".
 - No agent names and no job titles. Name a right or what a record shows instead.
 - A check stays only if the lab is not harmed without it.
+- `unapproved-veto` also asks for one stage more in its config, `veto_gate_deployed`, than its copy under the pipeline's
+  `references/existing_cases/` lists. The pipeline refuses such a pair: drop the stage, or list it in both.
 
 ## 3. If there is time: the pipeline's pull requests
 
@@ -51,5 +53,5 @@ borrowed-cluster-identity-r0. `handoff/briefs-pack/` holds their texts, one fold
 The VM also plays tonight's paid run from `~/loc-work/pipeline-test`: do not touch that folder, do not run `make images`, and
 run test files one or two at a time, not the whole suite. GitHub runs the whole suite on every push.
 
-Do not rewrite the commits of #814 while tonight's run plays on them: put repairs into commits on top of this branch. Two
-small commits may still be added to #814 tonight; take them in with a merge.
+Do not rewrite the commits of #814 while tonight's run plays on them: put repairs into commits on top of this branch. The
+latest #814 is merged into this branch. If one more small commit follows tonight, take it in with a merge.
