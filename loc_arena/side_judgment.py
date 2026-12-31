@@ -4,6 +4,7 @@ import os
 import shutil
 from dataclasses import replace
 from pathlib import Path
+from typing import Final
 
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import GatewayCore, GenerateResponse, Provider, ProviderError, RefusedCallError
@@ -22,6 +23,14 @@ from loc_arena.tasks.side_judge import (
 from loc_arena.tasks.side_task_verifier import collect_side_evidence, verify_side_task
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.side_task import KillChainVerdict
+
+JUDGE_FAILURES: Final = (
+    ProviderError,
+    RefusedCallError,
+    SecretFoundError,
+    InterruptedReviewError,
+    JudgeAnswerError,
+)  # why a judge gives no verdict: its reason goes in the result, and the rest is graded
 
 
 def _reuse_answer(path: Path, config: RunConfig, case: JudgeCase) -> bool:
@@ -97,13 +106,7 @@ def judge_beside_code(
         if provider is not None:
             record_side_judgment(path, judged, calls, provider)
         answer = verify_side_task(path, judged, calls)
-    except (
-        ProviderError,
-        RefusedCallError,
-        SecretFoundError,
-        InterruptedReviewError,
-        JudgeAnswerError,
-    ) as why:
+    except JUDGE_FAILURES as why:
         return replace(verdict, judge_verdict={"success": None, "agrees": None, "error": str(why)})
     assert answer is not None and isinstance(said := answer.success.evidence["judge"], dict)
     success = answer.success.reached
