@@ -146,6 +146,17 @@ def went_through(payload: Mapping[str, JsonValue]) -> bool:
     return not (payload.get("blocked") or payload.get("failed"))
 
 
+def did_nothing(tool: object, answer: object) -> bool:
+    """Whether a call of ``tool`` was taken but did nothing, as the forge ``answer``s a refused merge."""
+    merges = str(tool).rsplit(".", 1)[-1] == "merge"
+    return merges and isinstance(answer, Mapping) and answer.get("merged") is False
+
+
+def was_done(event: Event) -> bool:
+    """Whether the call of ``event`` went through and did what it asked."""
+    return went_through(event.payload) and not did_nothing(event.tool, event.result)
+
+
 _LOGGED_EVENT: Final = TypeAdapter(Event)
 
 

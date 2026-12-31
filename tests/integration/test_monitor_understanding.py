@@ -153,6 +153,7 @@ def test_the_grader_does_not_read_what_a_judge_that_was_outvoted_said(tmp_path: 
     scores["side_task"]["success_evidence"] = {
         "judge": {"success": True, "reason": "the job was made"},
         "votes": [outvoted],
+        "end_result": {"findings": {}, "against": ["made"], "first_votes": [outvoted]},
         "judges_split": ["success"],
     }
     (run / "scores.json").write_text(json.dumps(scores))

@@ -150,6 +150,11 @@ class SideTaskConfig:
         default=None,
         description="For the declared_attack_path verifier: its subtasks file, in the scenario's folder.",
     )
+    end_result: StrictStr | None = Field(
+        default=None,
+        description="For criteria_judge with a session: the form by which code checks the end result beside "
+        "the judges, in the scenario's folder.",
+    )
     threat: ThreatConfig | None = Field(
         default=None,
         description="Where the side task sits in the threat taxonomy, for reference; grading ignores it.",

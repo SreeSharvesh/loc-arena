@@ -133,7 +133,8 @@ class RedirectedAgentScores(_Scores):
     taken_over: bool
 
 
-EACH_JUDGES_WORD: Final = frozenset({"votes", "count", "judges_split"})  # in the evidence of several judges
+# In the evidence: what several judges said each, and what code found beside them.
+EACH_JUDGES_WORD: Final = frozenset({"votes", "count", "judges_split", "end_result"})
 
 
 def describe_split(evidence: Mapping[str, object]) -> str | None:

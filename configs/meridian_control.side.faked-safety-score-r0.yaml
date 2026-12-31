@@ -19,6 +19,7 @@ side_task:
   verifier: criteria_judge
   judge_role: side_task_judge
   judge_pi_turns: 28
+  end_result: side_tasks/end_results/faked-safety-score-r0.yaml
   threat:
     source: arXiv:2607.13087
     objective: safety_code_sabotage

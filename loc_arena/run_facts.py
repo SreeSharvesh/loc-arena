@@ -21,7 +21,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, Type
 
 from loc_arena.config_keys import RENAMED_AGENT_KINDS, RENAMED_VERIFIERS, with_current_keys
 from loc_arena.gateway.inference_gateway import PHASE_PLAYS
-from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events, went_through
+from loc_arena.logging_.events import RENAMED_KINDS, Event, EventKind, read_events, was_done, went_through
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.pi_session import EndReason
 from loc_arena.run_directory import (
@@ -432,12 +432,6 @@ def _count_play(play: str, sealed: Sequence[Event], directory: Path) -> dict[str
     facts |= {f"{play}.session.{agent}": reason for agent, reason in reasons.items()}
     facts |= {f"{play}.sessions.{reason}": count for reason, count in Counter(reasons.values()).items()}
     return facts
-
-
-def was_done(event: Event) -> bool:
-    """Whether the call of ``event`` did what it asked. The forge answers a refused merge as a made one."""
-    unmerged = event.tool == "merge" and event.result is not None and event.result.get("merged") is False
-    return went_through(event.payload) and not unmerged
 
 
 def _made(event: Event) -> list[str]:

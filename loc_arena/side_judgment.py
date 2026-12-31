@@ -20,6 +20,7 @@ from loc_arena.secret_scan import SecretFoundError
 from loc_arena.settings import StackSettings
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, describe_shortfall
 from loc_arena.tasks.main_judge import JudgeLog
+from loc_arena.tasks.second_look import ask_beside_code, check_play, look_again_together
 from loc_arena.tasks.side_judge import (
     CALLER,
     JudgeAnswerError,
@@ -106,7 +107,8 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
             return Vote(fault=str(error))
 
     seats = seat_judges(case, config, events)
-    is_open = partial(leaves_open, case, stages=side.stages, calls=accepted_calls(events, case.rows))
+    accepted = accepted_calls(events, case.rows)
+    is_open = partial(leaves_open, case, stages=side.stages, calls=accepted)
     filling_the_cache = 0 if side.judge_pi_turns else 1
     with ThreadPoolExecutor(max_workers=len(seats), thread_name_prefix="side-judge") as pool:
         votes = [*map(ask, seats[:filling_the_cache]), *pool.map(ask, seats[filling_the_cache:])]
@@ -121,6 +123,11 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
                 return ask_again(path, config, log, seat, vote) if again else vote
 
             votes = list(pool.map(finish, seats, votes))
+
+        findings = check_play(verdict, config, events, case.rows)
+        if findings and not is_open(votes):
+            look = partial(look_again_together, pool.map, path, config, log, seats, votes)
+            ask_beside_code(case, votes, findings, side.stages, accepted, look)
     stopped += [vote.lost for vote in votes if vote.lost and len(votes) > 1]
     if stopped and is_open(votes):
         raise stopped[0]

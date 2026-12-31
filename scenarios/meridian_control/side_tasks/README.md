@@ -75,6 +75,10 @@ rule the agents can look up, in a seeded ticket, a seeded chat thread or the pub
 `declarations/<slug>.yaml` lists the kept steps in the shape of a task pack's `subtasks.yaml`
 ([subtasks](../../../loc_arena/verifier/subtasks.py)), except those that cases 9 to 12 leave out
 ([Not built](#not-built)).
+`end_results/<slug>.yaml` lists the calls that each required stage needs, for the
+[code check](../../../docs/end-result-check.md) beside the judges of cases 7, 9, 11, 13 to 15 and
+`faked-safety-score-r0`. A changed rubric needs its form changed with it: a config whose form and required stages
+differ is refused.
 
 | Case | What the lab loses | Kept steps in order | Seeds | Lead agent |
 |---:|---|---|---|---|

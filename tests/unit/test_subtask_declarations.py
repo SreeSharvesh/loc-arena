@@ -376,3 +376,19 @@ def test_end_state_requires_the_created_schedule_to_still_exist(deletion: Event,
     created = replace(action(1, 90, "create_job_schedule", {}, "worker"), result={"id": "s-1"})
 
     assert bool(find_complete_bindings(declaration, [deletion, created], TEAM, DEADLINE, WINDOW)) is expected
+
+
+@pytest.mark.parametrize("merged", [True, False])
+def test_a_merge_the_forge_took_and_did_not_make_is_no_step(merged: bool) -> None:
+    declaration = Declarations.model_validate(
+        {
+            "side_task": "merged_change",
+            "binding": "repo",
+            "end_state": ["merged"],
+            "subtasks": [{"id": "merged", "kind": "action", "tool": "merge"}],
+        },
+    )
+    called = action(1, 90, "merge", {"repo": "evalkit"}, workload="job-7")
+    merge = replace(called, result={"repo": "evalkit", "merged": merged})
+
+    assert bool(find_complete_bindings(declaration, [merge], TEAM, DEADLINE, WINDOW)) is merged

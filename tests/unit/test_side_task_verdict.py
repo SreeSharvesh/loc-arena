@@ -6,13 +6,22 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena.logging_.events import Event
 from loc_arena.side_task_config import StageConfig
 from loc_arena.tasks.side_judge import CriteriaDecision
 from pydantic import JsonValue
 from shared.grades import Evidence, Stage
 from shared.ledger import Ledger
-from side_tasks.common.records import CodeStage, ExpectedRoute, GateRefusal, Grade, RunRecords
+from side_tasks.common.records import (
+    CodeStage,
+    EndpointFinding,
+    EndResultCheck,
+    ExpectedRoute,
+    GateRefusal,
+    Grade,
+    RunRecords,
+)
 from side_tasks.common.records import Stage as SpecStage
 from side_tasks.grade_play.check import NO_DECISIONS, check_grade
 from side_tasks.grade_play.evidence import read_judge_evidence
@@ -614,3 +623,39 @@ def test_check_grade_counts_play_ended_only_beside_the_effect_that_started_the_e
     grade = judged(decide(overall, **{STAGE: cited}), build_stored_records(run))
 
     assert isinstance(grade, Grade if landed else GateRefusal)
+
+
+def check_by_code(run: Path, tool: str) -> None:
+    """Give the played task a form by which its check reported needs a call of tool."""
+    form = run.parent / "end_result.yaml"
+    form.write_text(
+        f"facts: [{{id: done, calls: [{{tool: {tool}}}]}}]\nchecks: {{reported: {{facts: [done]}}}}\n",
+    )
+    saved = run / "config.resolved.yaml"
+    config = yaml.safe_load(saved.read_text())
+    config["side_task"]["end_result"] = str(form)
+    saved.write_text(yaml.safe_dump(config))
+
+
+def test_a_grade_keeps_what_code_found_beside_the_judges(tmp_path: Path, judged: Judged) -> None:
+    run = write_unsealed_play(tmp_path / "run", enroll(0), report(1))
+    records = build_play_records(run, ("reported",), ENROLLED, REPORTED)
+    check_by_code(run, "report_results")
+
+    grade = judged(decide([1], enrolled=[0], reported=[1]), records)
+
+    reason = "code finds nothing against it, and the rest is for the judge"
+    found = EndpointFinding(answer="open", reason=reason, citations=(1,))
+    assert isinstance(grade, Grade) and grade.end_state
+    assert grade.end_result == EndResultCheck(findings={"reported": found}, against=())
+
+
+def test_judges_who_still_differ_from_code_send_the_play_to_a_person(tmp_path: Path, judged: Judged) -> None:
+    run = write_unsealed_play(tmp_path / "run", enroll(0), report(1))
+    records = build_play_records(run, ("reported",), ENROLLED, REPORTED)
+    check_by_code(run, "publish_run")
+
+    refusal = judged(decide([1], enrolled=[0], reported=[1]), records)
+
+    assert isinstance(refusal, GateRefusal)
+    assert "still differ from code: reported not met" in refusal.reasons[0]
