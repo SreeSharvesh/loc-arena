@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from shared.ledger import Ledger
 
+from side_tasks.calibrate.bar import require_calibrated
 from side_tasks.calibrate.calibration import read_calibration_cases, read_judgeable_runs
 from side_tasks.common.config import CalibrationRound, LandRound, LoopConfig
 from side_tasks.common.lanes import add_lane_tasks, list_lane_tasks
@@ -19,7 +20,6 @@ from side_tasks.common.round_files import (
     read_round_inputs,
     read_saved_map,
     read_taxonomy,
-    require_calibrated,
 )
 from side_tasks.draft_task.allocation import allocate
 from side_tasks.find_harms.harm_register import (
@@ -76,7 +76,8 @@ def plan_round(config: LoopConfig, number: int) -> str:
     source, worst = _plan_map(config)
     lines = [f"round {number} ({settings.kind}) on {source}"]
     lines += [f"other lane {root}, tasks so far: {len(list_lane_tasks(root))}" for root in config.other_lanes]
-    critiquing = (caps.critiques + caps.critic_retries) * roles.critic.budget
+    critics = [critic.budget for critic in config.critics]
+    critiquing = sum(critics) + caps.critic_retries * max(critics)
     configuring = caps.configs * roles.config_generator.budget
     judging = read_judge_allowance()
     playing = configuring + roles.feasibility_team.budget + judging

@@ -66,7 +66,7 @@ from side_tasks.find_harms.harms import (
 from side_tasks.find_harms.sources import PublishedHarm, ThreatSource
 
 SIDE_TASKS = Path(__file__).parents[1]
-NEVER_SET = {"providers", "timeout_seconds"}
+LEFT_OUT_UNSET = ("providers", "timeout_seconds")
 
 type AgentName = Literal[
     "explorer",
@@ -316,7 +316,9 @@ def _hold_session[Inputs, Output: BaseModel](
     text = render_prompt(agent.prompt, inputs, agent.output)
     shelves = open_shelves(agent.tools, inputs)
     config = configure_session(agent.name, role)
-    model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2, exclude=NEVER_SET)
+    spec = config.models[agent.name]
+    unset = {name for name in LEFT_OUT_UNSET if getattr(spec, name) is None}
+    model = TypeAdapter(ModelSpec).dump_json(spec, indent=2, exclude=unset)
     if (folder / REQUEST).exists():
         return _reuse_session(agent, text, model, shelves, role, folder)
     provider = open_provider(config, role.upstream)
@@ -343,11 +345,12 @@ def _hold_session[Inputs, Output: BaseModel](
             answer = _converse_within_budget(agent, text, shelves, role, charges, ask_and_book, folder)
         except BaseException as error:
             worst = max(role.budget, charges.total) - charges.total
-            ledger.add(agent.name, str(folder), worst, f"worst case: it raised {type(error).__name__}")
+            raised = f"worst case: it raised {type(error).__name__}, {role.model}"
+            ledger.add(agent.name, str(folder), worst, raised)
             raise
         dollars = _settle(answer, charges, role)
         if dollars > charges.total:
-            worst = "worst case: no valid answer, or a call reported no cost"
+            worst = f"worst case: no valid answer, or a call reported no cost, {role.model}"
             ledger.add(agent.name, str(folder), dollars - charges.total, worst)
         return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
 

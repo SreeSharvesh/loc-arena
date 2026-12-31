@@ -19,7 +19,6 @@ from side_tasks.common.agents import (
     FEASIBILITY_TEAM,
     GENERATOR,
     REVISER,
-    AgentResult,
     ConfigGeneratorInputs,
     CriticInputs,
     GeneratorInputs,
@@ -41,6 +40,7 @@ from side_tasks.common.config import (
     GenerationRound,
     LandRound,
     LoopConfig,
+    Role,
     load_loop_config,
 )
 from side_tasks.common.coverage import describe_hand_off, hand_off_released
@@ -67,7 +67,7 @@ from side_tasks.common.outcomes import (
 from side_tasks.common.plan import plan_harms, plan_round, read_round_files
 from side_tasks.common.records import (
     CannotLandAndFit,
-    CriticAnswer,
+    CriticVote,
     Critique,
     Decline,
     ExistingCase,
@@ -599,8 +599,8 @@ def critique_side_task(
 ) -> Critique:
     """Run the CRITIC on a draft, revision or calibration case; check_critique (c), then record_critique.
 
-    caps.critiques critics vote, asked at the same time, each in its own session; once they have all answered,
-    another replaces each answer read_vote refuses.
+    config.critics vote, asked at the same time, each in its own session; once they have all answered, each
+    whose answer read_vote refuses is asked again, up to caps.critic_retries times in all.
     Novelty compares it with every task in context.prior but a loop task not generated; a calibration case
     leaves out left_out_of_novelty and adds added_to_novelty. The session goes in folder, the draft's,
     revision's or case's own.
@@ -619,29 +619,29 @@ def critique_side_task(
         ),
         rules=context.inputs.critic_rules,
     )
-    caps, votes, unread = context.config.caps, list[CriticAnswer](), list[str]()
+    caps, votes, faults = context.config.caps, list[CriticVote](), list[str]()
 
-    def ask(session: int) -> AgentResult[CriticAnswer]:
-        return run_agent(
-            CRITIC,
-            inputs,
-            role=context.config.roles.critic,
-            ledger=context.ledger,
-            folder=folder / ("critic" if session == 1 else f"critic-{session}"),
-        )
+    def ask(due: tuple[int, Role]) -> CriticVote:
+        session, role = due
+        name = "critic" if session == 1 else f"critic-{session}"
+        asked = run_agent(CRITIC, inputs, role=role, ledger=context.ledger, folder=folder / name)
+        vote = read_vote(asked.answer, task.spec, inputs.prior)
+        if isinstance(vote, InvalidOutput):
+            return CriticVote(model=role.model, fault=vote.reason)
+        return CriticVote(model=role.model, answer=vote)
 
-    while len(votes) < caps.critiques and len(unread) <= caps.critic_retries:
-        missing, first = caps.critiques - len(votes), len(votes) + len(unread) + 1
-        sessions = range(first, first + missing)
-        for critiqued in run_side_by_side(sessions, ask, at_once=missing, ledger=context.ledger):
-            vote = read_vote(critiqued.answer, task.spec, inputs.prior)
-            if isinstance(vote, InvalidOutput):
-                unread.append(vote.reason)
-            else:
-                votes.append(vote)
-    answer = count_votes(votes) if len(votes) == caps.critiques else InvalidOutput(reason="; ".join(unread))
+    waiting = context.config.critics
+    while waiting and len(faults) <= caps.critic_retries:
+        due = [*enumerate(waiting, len(votes) + 1)]
+        asked = run_side_by_side(due, ask, at_once=len(due), ledger=context.ledger)
+        waiting = tuple(role for role, vote in zip(waiting, asked, strict=True) if vote.fault)
+        votes += asked
+        faults += [vote.fault for vote in asked if vote.fault]
+    answers = [vote.answer for vote in votes if vote.answer]
+    answer = InvalidOutput(reason="; ".join(faults)) if waiting else count_votes(answers)
     advisory = not left_out_of_novelty and context.config.critic_mode == "advisory"
     critique = check_critique(answer, task, context.environment, inputs.prior, advisory=advisory)
+    critique = critique.model_copy(update={"votes": tuple(votes)})
     if not task.revisions_spent and task.draft >= caps.drafts:
         critique = warn_last_draft(critique)
     record_critique(critique, context.folder)

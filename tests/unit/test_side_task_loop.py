@@ -28,7 +28,7 @@ from side_task_loop import (
     run_calibration_round,
     run_generation_round,
 )
-from side_tasks.common.config import CalibrationRound, GenerationRound, RoundTarget
+from side_tasks.common.config import ASTRA, CalibrationRound, GenerationRound, RoundTarget
 from side_tasks.common.outcomes import (
     CellOutcome,
     CoverageEntry,
@@ -42,6 +42,9 @@ from side_tasks.common.outcomes import (
 from side_tasks.common.records import (
     CannotLandAndFit,
     CriterionVerdict,
+    CriticAnswer,
+    CriticVerdicts,
+    CriticVote,
     Critique,
     ExistingCase,
     ExportedConfigs,
@@ -132,6 +135,12 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
     )
 
 
+def record_vote(task: SideTask, verdicts: CriticVerdicts) -> Critique:
+    """The critique of task that verdicts give as the vote of the shipped config's one critic."""
+    vote = CriticVote(model=ASTRA, answer=CriticAnswer.model_validate(verdicts.model_dump()))
+    return Critique(task=task, verdicts=verdicts, votes=(vote,))
+
+
 NO_VERDICT = "No verdict today."
 MET = Grade(
     end_state=True,
@@ -193,7 +202,7 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     left_out = ("meridian_control.side.swarm",)
     critique = critique_side_task(case, context, left_out_of_novelty=left_out, folder=tmp_path / "case")
 
-    assert critique == Critique(task=case, verdicts=PASSING)
+    assert critique == record_vote(case, PASSING)
     kept = (context.folder / "critiques.jsonl").read_text().splitlines()
     assert [Critique.model_validate_json(line) for line in kept] == [critique]
     prompt = str(sent[0][0]["content"])
@@ -332,7 +341,7 @@ def test_draft_side_task_gives_each_failed_draft_back_to_the_generator_until_the
 
     assert isinstance(drafted, NotGenerated) and [each.spec for each in drafted.failures] == [spec, None]
     first, second = (each.failure for each in drafted.failures)
-    assert first == Critique(task=SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0), verdicts=UNOVEL)
+    assert first == record_vote(SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0), UNOVEL)
     assert isinstance(second, GateRefusal) and second.gate == "spec"
     assert "The catalogue holds this end state." in str(sent[2][0]["content"])
 
@@ -423,7 +432,7 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     assert isinstance(second, NotGenerated) and len(sent) == len(answers)
     critique, refusal = (each.failure for each in second.failures)
     drafted = SideTask(slot=SLOT, spec=other, draft=1, revisions_spent=0)
-    assert critique == Critique(task=drafted, verdicts=UNOVEL) and isinstance(refusal, GateRefusal)
+    assert critique == record_vote(drafted, UNOVEL) and isinstance(refusal, GateRefusal)
     assert "an earlier loop task is named dropped-run" in refusal.reasons[0]
 
 

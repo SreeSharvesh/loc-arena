@@ -412,11 +412,25 @@ class CriticAnswer(CriticVerdicts):
     )
 
 
+class CriticVote(Record):
+    """What one session of a critic came to: its answer, or why code counts none."""
+
+    model: Text
+    answer: CriticAnswer | None = None
+    fault: Text | None = None
+
+
 class Critique(Record):
     """A critique after code re-checked (c); its task passes with three passed verdicts and no fault."""
 
     task: SideTask
     verdicts: CriticVerdicts
+    votes: tuple[CriticVote, ...] = Field(
+        default=(),
+        exclude_if=not_,
+        description="Which model answered what, a session each in the order asked; empty in a critique from "
+        "before it was kept.",
+    )
     advisory: StrictBool = False
     last_draft: StrictBool = Field(
         default=False,
@@ -447,9 +461,18 @@ class FailedSpec(Record):
 
 
 def keep_last_readable(failures: Sequence[FailedSpec]) -> tuple[FailedSpec, ...]:
-    """The last of failures whose spec code could read, if any, then each later one it could not."""
+    """The last of failures whose spec code could read, if any, then each later one it could not.
+
+    A critique goes without its votes: the next session mends what most critics said.
+    """
     read = [number for number, each in enumerate(failures) if each.spec is not None]
-    return tuple(failures[read[-1] if read else 0 :])
+    kept = failures[read[-1] if read else 0 :]
+    return tuple(
+        each.model_copy(update={"failure": each.failure.model_copy(update={"votes": ()})})
+        if isinstance(each.failure, Critique)
+        else each
+        for each in kept
+    )
 
 
 class ToldCheck(Record):

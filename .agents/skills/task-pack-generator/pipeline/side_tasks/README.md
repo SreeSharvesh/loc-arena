@@ -388,11 +388,12 @@ With `critic_mode: required` (the default), a task whose threat-model or verifia
 operation or a read offered as an accepted write blocks the task, and so do a sentence or a check that most critics name
 for a fault and a draft that fails novelty; a revision, whose harm is its draft's, is not blocked for novelty.
 `caps.critiques` critics, 3 by default, judge a task, each in a session of its own that sees no other's answer, and each
-verdict is what most of them give, with all their reasons. Code refuses an answer it cannot read, one whose `repeats`
-names no existing case or task of the loop or its other lanes, and one whose novelty passes beside a named repeat. A new
-critic replaces each refused answer, up to `caps.critic_retries` of them, and past that the task is blocked. The spec,
-config, feasibility and evidence checks still apply. A round's fingerprint records the mode. Calibration scores, the
-calibration bar and the full-agreement command are independent of this choice.
+verdict is what most of them give, with all their reasons. So that no two votes share a model's blind spots,
+`roles.critic_2` and `critic_3` give the second and third a model of their own; without both, all run on `roles.critic`,
+and a config that names one alone does not load. Code refuses an answer it cannot read, one whose `repeats` names no
+existing case or task of the loop or its lanes, and one whose novelty passes beside a named repeat. The same critic is
+then asked again, up to `caps.critic_retries` times a task; past that the task is blocked. The critique's `votes` say
+which model answered what, and no prompt holds them. The mode changes no other check and nothing about calibration.
 
 The critic judges novelty against the catalogue, the existing cases, the loop's earlier tasks and, for a draft, the
 other lanes' tasks, failing one whose decision and loss of control both match, or whose `damage` is one a prior names,
@@ -569,17 +570,19 @@ inputs and one for `{{RESPONSE_SCHEMA}}`, which the runner fills.
 | harm analyst, harm critic, reviser | `environment_map`, `operation`, `record`, `who_can`, `seeds`; the reviser also `play_records`, the last play's sealed records |
 | config generator | `config_patterns`, the run configs in `configs/` |
 
-A role's `upstream` sends its session to another provider than OpenRouter, with its `url`, `chat_path` and
-`key_variable`, for a model that provider serves, and the loop spends nothing while a role's key is unset. Its calls are
-streamed, since such a provider may send nothing while it writes a long answer and a silent connection can be dropped;
-one silent for `silence_seconds` is asked again; a play's run config names its own (`gateway.agents_upstream`). A
-session takes at most its role's `turns`: each tool result ends with the turns left, and the last turn offers no tools.
-An answer code cannot read goes back once to the same session with the error (`prompts/session.unreadable-answer.md`)
-while budget is left. The corrected reply comes without tools, at most one turn past `turns`, and is final: its whole
-document meets the same checks. Each model call is capped at its role's `max_tokens`, or the explorers' cap without one;
-a playing role takes no turns, output cap, page length or upstream. The runner books each call as it completes, and the
-rest of the role's budget when the session raised, gave no valid answer or a call reported no cost; a session stops at
-its budget. It reuses a session only for a byte-identical request and model, replaying its sealed turns as they settled.
+A setting that `critic_2`, `critic_3` or `harm_critic` leaves out is the critic's, but a model of its own takes no
+`providers` or `upstream` over. `providers` pins OpenRouter's providers for a role, and `timeout_seconds` is the longest
+wait for one answer. A role's `upstream` sends its session to another provider than OpenRouter, with its `url`,
+`chat_path` and `key_variable`, and the loop spends nothing while a role's key is unset. Its calls are streamed, since
+such a provider may send nothing for long and a silent connection can be dropped; one silent for `silence_seconds` is
+asked again; a play's run config names its own (`gateway.agents_upstream`). A session takes at most its role's `turns`:
+each tool result ends with the turns left, and the last turn offers no tools. An answer code cannot read goes back once
+to the same session with the error (`common/session.unreadable-answer.md`) while budget is left. The corrected reply
+comes without tools, at most one turn past `turns`, and is final: its whole document meets the same checks. Each model
+call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing role takes none of these
+settings. The runner books each call as it completes, and the rest of the role's budget when the session raised, gave no
+valid answer or a call reported no cost; a session stops at its budget. It reuses a session only for a byte-identical
+request, model, provider and wait, replaying its sealed turns as they settled.
 
 ## Reports
 
@@ -607,16 +610,13 @@ The generator, config generator, reviser, harm analyst and harm critic must each
 prose and schema errors before any task checks. An answer still invalid after its [one correction](#sessions) follows
 the role's existing failure rules. The critic may wrap a verdict in prose. The same checks run on recorded replies.
 
-The critic keeps its original reply and finish reason for replay. If a reply ends normally (`stop`) and fails
-validation, the reader can close one missing outer JSON brace. The entire reply must then answer every question, with no
-duplicate keys. The reader never fills in a decision or accepts a reply cut at the token limit.
+The critic keeps its original reply and finish reason for replay. When a reply ends normally (`stop`), the reader can
+close one missing outer JSON brace; the whole must then answer every question, with no duplicate keys.
 
 The loop holds every batch to the [calibration bar](#the-calibration-bar). For a batch that requires full agreement,
-pass all its lane configs to `side_tasks/calibrate/verify.py` together. The command reads each saved calibration and the
-configured reference files without contacting a provider. It checks the round, model roles, reviewed tasks and expected
-cases and runs. Both reference sets must be nonempty. It recomputes both agreement rates and requires 100% for each,
-including in the saved summary. An unanswered case blocks the batch even when the answered cases all agree. A missing
-report, repeated lane root or failed comparison gives a nonzero exit. This check leaves reports and labels unchanged.
+pass all its lane configs to `side_tasks/calibrate/verify.py` together. It reads each saved calibration and the reference
+files, asks no provider and changes nothing. It checks the round, the roles, the reviewed tasks and the expected cases
+and runs, and requires 100% of both agreement rates and an answer to every case; else its exit is nonzero.
 
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of the harm
 register the round read, as its `harms.json` holds it; the sha256 of each session prompt, the judge's among them, the spec guide, the
@@ -671,8 +671,8 @@ smallest set right, which happens once in 2^10 = 1,024 tries; a lopsided coin or
 refused grade or an unanswered critique counts as wrong. A share of 0.9 allows one wrong answer in ten, so of 5 to 9
 known answers it allows none: the shipped critiques hold 5 known fails, and the critic must get all 5 right.
 
-The judge and the critic must also run as they did in that calibration. A round is refused when any setting of one of
-the judges that live runs have today differs, or any of the critic but its `budget`, or when the report does not say what
+The judges and the critics must also run as they did in that calibration. A round is refused when any setting of one of
+the judges that live runs have today differs, or any of a critic but its `budget`, or when the report does not say what
 they ran on. To calibrate again, put a `calibrate` round into the config's `rounds` before the refused one and run it.
 The refused round and those after it then count one higher, and so must a `from_round` that names one of them.
 

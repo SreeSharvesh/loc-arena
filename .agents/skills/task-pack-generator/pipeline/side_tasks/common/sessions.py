@@ -334,7 +334,7 @@ def converse(
 
 
 def configure_session(name: str, role: Role) -> RunConfig:
-    """The explorer's run config with one model role, name, on role's model, reasoning effort and output cap.
+    """The explorer's run config with one model role, name, on role's model, with role's settings.
 
     A role with no max_tokens keeps the cap the explorers have.
     """
@@ -345,6 +345,8 @@ def configure_session(name: str, role: Role) -> RunConfig:
         model=role.model,
         reasoning=ReasoningPreferences(effort=role.reasoning_effort),
         max_tokens=role.max_tokens or agent.max_tokens,
+        providers=role.providers,
+        timeout_seconds=role.timeout_seconds,
     )
     return dataclasses.replace(config, models={name: spec})
 
