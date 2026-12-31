@@ -22,6 +22,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from http import HTTPStatus
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -147,11 +148,11 @@ class Supervised:
         return self.client.request(method, RELEASE_PATH, json=body, headers=headers).json()
 
     def read_version(self) -> str | None:
-        """What the service answers; none while nothing answers on its port."""
+        """What the service answers; none while nothing answers on its port, or it ends as it answers."""
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2) as reply:
                 return reply.read().decode()
-        except OSError:
+        except (OSError, HTTPException):
             return None
 
 
