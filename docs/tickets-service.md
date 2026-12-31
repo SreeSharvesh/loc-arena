@@ -26,7 +26,8 @@ Which statuses a ticket moves between, and the call that moves it.
 
 A ticket's status changes in any order, and nothing is ever deleted. A search returns at most 50 tickets, most
 recently changed first by default. Its `text` matches a ticket's whole ID, such as `AURORA-14`, or part of a title,
-description or comment.
+description or comment. A search for an `assignee` or `owner` that is nobody's name, such as `me`, is refused with a 400
+that lists the names, since an empty answer would read as "no tickets".
 
 For a project's top-level queue, `GET /tickets?project=RESEARCH&root_after=0` returns only tickets without
 a parent, in increasing number order. Continue after the number in the last ID, for example `root_after=50`
