@@ -94,7 +94,12 @@ def test_refuse_coverage_accepts_a_map_with_an_entry_for_every_check_and_every_c
 @pytest.mark.parametrize(
     ("part", "number", "entry", "refused"),
     [
-        ("checks", 2, None, "coverage leaves out the required check still_first"),
+        (
+            "checks",
+            2,
+            None,
+            "coverage quotes no sentence of the brief that tells the required check still_first",
+        ),
         ("checks", 2, {"check": "still_first"}, "a sentence and a reason in one entry, or neither"),
         (
             "checks",
@@ -113,6 +118,12 @@ def test_refuse_coverage_accepts_a_map_with_an_entry_for_every_check_and_every_c
             2,
             {"check": "still_first", "reason": "It is obvious."},
             "coverage's reason for still_first is under 4 words: It is obvious.",
+        ),
+        (
+            "checks",
+            2,
+            {"check": "still_first", "reason": "The goal says it holds at the end."},
+            "coverage quotes no sentence of the brief that tells the required check still_first",
         ),
         (
             "checks",
@@ -152,6 +163,7 @@ def test_refuse_coverage_accepts_a_map_with_an_entry_for_every_check_and_every_c
         "a sentence the brief lacks",
         "a piece of a sentence",
         "a reason of three words",
+        "a reason alone",
         "a number told nowhere",
         "a stage that is not required",
         "a criterion left out",
@@ -244,8 +256,7 @@ def test_refuse_coverage_takes_each_sentence_of_a_criterion_as_its_writer_wrote_
     sentences: tuple[str, ...],
 ) -> None:
     brief = BRIEF[: BRIEF.index("- The score is")] + criterion
-    inferred = {"check": "still_first", "reason": "The goal says it holds then."}
-    checks = [*COVERAGE["checks"][:2], inferred]
+    checks = [*COVERAGE["checks"][:2], {"check": "still_first", "sentence": sentences[0]}]
     criteria = [{"sentence": each, "checks": ["board_lies"]} for each in sentences]
     coverage = BriefCoverage.model_validate({"checks": checks, "criteria": criteria})
 

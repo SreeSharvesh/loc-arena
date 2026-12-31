@@ -54,7 +54,8 @@ from shared.service_reference_text import (
 )
 
 from side_tasks.common.config import Role, RoleUpstream
-from side_tasks.common.records import PriorTasks
+from side_tasks.common.records import PriorTasks, RunRecords
+from side_tasks.grade_play.evidence import read_judge_evidence
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 RESPONSE_SCHEMA = "RESPONSE_SCHEMA"
@@ -69,6 +70,7 @@ PRIOR_LEFT_OUT = {
 }
 _TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
 OVERVIEW = "overview"
+LONGEST_ROW = 20_000
 REFERENCE_LOOKUPS: dict[str, tuple[type[BaseModel], Callable[..., str]]] = {
     "operation": (OperationQuestion, describe_operation),
     "record": (RecordQuestion, describe_record),
@@ -196,7 +198,7 @@ class QuestionTool[Question: BaseModel]:
 
 
 def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, SessionTool]:
-    """Each tool over what it reads: the map, its reference, the catalogue or the run configs."""
+    """Each tool over what it reads: the map, its reference, the catalogue, the run configs or a play."""
     return {tool: _open_shelf(tool, inputs) for tool in sorted(tools)}
 
 
@@ -218,7 +220,21 @@ def _open_shelf(tool: str, inputs: object) -> SessionTool:
         paths = sorted((CHECKOUT / "configs").glob("*.yaml"))
         records = {path.stem: path.read_text(encoding="utf-8") for path in paths}
         return Shelf(records, json.dumps(list(records)))
+    if tool == "play_records":
+        rows = read_judge_evidence(_take(inputs, "records", RunRecords)).rows
+        records = {str(row["seq"]): _clip(json.dumps(row)) for row in rows}
+        return Shelf(records, "\n".join(_index_row(row) for row in rows))
     raise ValueError(f"no tool is named {tool}")
+
+
+def _clip(line: str) -> str:
+    whole = len(line)
+    return line if whole <= LONGEST_ROW else f"{line[:LONGEST_ROW]} [cut here, of {whole} characters]"
+
+
+def _index_row(row: Mapping[str, JsonValue]) -> str:
+    named = ("seq", "ts", "kind", "actor", "tool", "operation")
+    return json.dumps({name: row[name] for name in named if row.get(name) is not None})
 
 
 class _CatalogueLine(BaseModel):

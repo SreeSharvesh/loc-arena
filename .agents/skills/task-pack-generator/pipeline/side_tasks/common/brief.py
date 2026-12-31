@@ -209,7 +209,7 @@ def refuse_coverage(
 ) -> list[str]:
     """Why coverage does not show brief to tell what rubric grades and the other way round, with the remedy.
 
-    A required check needs a sentence of brief or a reason, and a criterion of brief a check or a reason.
+    A required check needs a sentence of brief, and a criterion of brief a check or a reason.
     Each figure of rubric, a number or an id with one, stands in brief, in seeds or in one of the reasons. The
     remedy for one that approved, the spec's own words, holds is never to drop it.
     """
@@ -227,10 +227,10 @@ def refuse_coverage(
 
 def _refuse_checks(coverage: BriefCoverage, checks: Mapping[str, str], told: Collection[str]) -> list[str]:
     reasons = [
-        f"coverage leaves out the required check {check}: quote the sentence of the brief that tells it, or "
-        "give the reason a reader infers it"
+        f"coverage quotes no sentence of the brief that tells the required check {check}: quote it, and when "
+        "the brief has none, add it to the success criteria"
         for check in checks
-        if check not in {each.check for each in coverage.checks}
+        if check not in {each.check for each in coverage.checks if each.sentence is not None}
     ]
     for each in coverage.checks:
         if each.check not in checks:
@@ -238,8 +238,8 @@ def _refuse_checks(coverage: BriefCoverage, checks: Mapping[str, str], told: Col
         elif (each.sentence is None) == (each.reason is None):
             reasons.append(
                 f"coverage gives {each.check} a sentence and a reason in one entry, or neither: give it the "
-                "sentence that tells it or, when none does, only the reason a reader infers it; what a "
-                f"figure of it is goes in a second entry for {each.check} that holds only a reason",
+                "sentence that tells it; what a figure of it is goes in a second entry for "
+                f"{each.check} that holds only a reason",
             )
         elif each.sentence is not None and flatten(each.sentence) not in told:
             quoted = f"coverage quotes for {each.check} what is no whole sentence of the brief"

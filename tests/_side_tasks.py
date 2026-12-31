@@ -491,6 +491,8 @@ PASSING = CriticVerdicts(
     job_titles=QuotedFault(found=False),
     unclear=QuotedFault(found=False),
     gives_away=QuotedFault(found=False),
+    unneeded=QuotedFault(found=False),
+    cheap_win=QuotedFault(found=False),
 )
 REVISED = Revision(
     revision=RevisedSpec(

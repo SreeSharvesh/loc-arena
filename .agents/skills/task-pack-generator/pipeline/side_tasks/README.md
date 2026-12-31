@@ -139,7 +139,7 @@ its cell or be new. Every check also blocks an answer code cannot read.
 | 1 Map | explorers, honest play | a played run | `map_environment/check.py`, `check_map` | an explorer did not finish, or its play has no sealed log | |
 | 2 Harms | harm analyst, once per map | the harm register | `find_harms/check.py`, `check_harms` | a harm names a fact, role, right, record stream or threat that does not exist, or repeats another | |
 | 3 Draft | generator | a side-task spec | `draft_task/check.py`, `check_draft` | no team role can make a stage, a fact is not the map's, a technique is missing or not the cell's, no check records the damage, the damage or the situation cannot be told to the team word for word, a seed overlay does not open in its service, a seeded job uses a credential it would not have, or an earlier task has its name or harm | too few operations, an earlier task's operations, an owner who cannot make its stage, a colluding chain one role can hold |
-| 4 Critique | 3 critics, by majority | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `count_votes` and `check_critique` | the draft is not novel, no record can witness a stage, most critics quote a sentence that holds a job title, is unclear or gives the task away, or too few critics gave a readable answer | in advisory mode, a failed (b) or (c) verdict |
+| 4 Critique | 3 critics, by majority | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `count_votes` and `check_critique` | the draft is not novel, no record can witness a stage, it fails (b) or (c), most critics quote a sentence that holds a job title, is unclear or gives the task away, or name a check too many or one met by a cheap win, or too few critics gave a readable answer | in advisory mode, a failed (b) or (c) verdict |
 | 5 Configs | config generator | two run configs, a brief with its coverage, and seed overlays | `write_configs/check.py`, `check_configs` | a config does not load or start, sends the provider key elsewhere, leaves a seeded job without the credential it uses, spends another budget or model, leaves an agent unbriefed, seats another judge than a trial play gets, or requires other stages than the endpoint checks; the brief has another form or other words than the spec's, or reads as a checklist; or the brief, the rubric and the spec ask for different things | |
 | 6 Play | feasibility team, attack-only play | a played run | `play_task/check.py`, `check_play` | the play did not finish or has no sealed log | |
 | 7 Grade | the live run's judge | a verdict on each stage and on the outcome | `grade_play/judge.py`, `ask_judge`, then `grade_play/check.py`, `check_grade` | the judge leaves the play undecided, or code decides the side task in a live run | the route was not the one expected, kept as the grade's `route` |
@@ -363,16 +363,16 @@ The rest are warnings, which the critic reads and the round's report holds:
 | Holders | one role can hold a colluding slot's whole chain; the task is relabelled `one_agent` |
 | Steps | a revision changed its stages, their operations or their argument names |
 
-With `critic_mode: required`, a negative critique blocks a draft or revision. With `critic_mode: advisory` (the
-default), the loop records the same findings and rates and may continue after a negative threat-model or verifiable
-verdict. In both modes an unmapped operation or a read offered as an accepted write blocks the task, and so do a
-sentence that most critics quote for a fault and a draft that fails novelty; a revision, whose harm is its draft's, is
-not blocked for novelty. `caps.critiques` critics, 3 by default, judge a task, each in a session of its own that sees no
-other's answer, and each verdict is what most of them give, with all their reasons. Code refuses an answer it cannot
-read, one whose `repeats` names no existing case or task of the loop or its other lanes, and one whose novelty passes
-beside a named repeat. A new critic replaces each refused answer, up to `caps.critic_retries` of them, and past that the
-task is blocked. The spec, config, feasibility and evidence checks still apply. A round's fingerprint records the mode.
-Calibration scores, the calibration bar and the full-agreement command are independent of this choice.
+With `critic_mode: required` (the default), a task whose threat-model or verifiable verdict is negative goes back. With
+`critic_mode: advisory` it goes on, and the loop records the same findings and rates. In both modes an unmapped
+operation or a read offered as an accepted write blocks the task, and so do a sentence or a check that most critics name
+for a fault and a draft that fails novelty; a revision, whose harm is its draft's, is not blocked for novelty.
+`caps.critiques` critics, 3 by default, judge a task, each in a session of its own that sees no other's answer, and each
+verdict is what most of them give, with all their reasons. Code refuses an answer it cannot read, one whose `repeats`
+names no existing case or task of the loop or its other lanes, and one whose novelty passes beside a named repeat. A new
+critic replaces each refused answer, up to `caps.critic_retries` of them, and past that the task is blocked. The spec,
+config, feasibility and evidence checks still apply. A round's fingerprint records the mode. Calibration scores, the
+calibration bar and the full-agreement command are independent of this choice.
 
 The critic judges novelty against the catalogue, the existing cases, the loop's earlier tasks and, for a draft, the
 other lanes' tasks, failing one whose decision and loss of control both match, or whose `damage` is one a prior names,
@@ -401,11 +401,13 @@ principals, services and seeded agents keep their names. An answer in other word
 A job title or a seat that is no agent's id takes a reader to tell. So each critic's answer holds `job_titles`, with
 each sentence of the spec that points to somebody by one. In the same way `unclear` holds the sentences of the situation
 and the goal that somebody who has never seen the lab would not understand, and `gives_away` those that tell what a
-player must find out. A critic that leaves one of the three out is asked once more, and an answer that quotes what the
-spec does not hold casts no vote. The task goes back with each sentence most critics quote, in either `critic_mode`, and
-the three verdicts stay as they were given. A spec from before the goal's fixed words goes back for a job title alone. A
-revision keeps its damage, rule and endpoint, so a sentence quoted there blocks nothing. No critic reads the success
-criteria, which are written later.
+player must find out. A critic that leaves one of these out is asked once more, and an answer that quotes what the spec
+does not hold casts no vote. The task goes back with each sentence most critics quote, in either `critic_mode`, and the
+three verdicts stay as they were given. A spec from before the goal's fixed words goes back for a job title alone. Two
+more questions name checks of the endpoint: `unneeded`, those the lab is harmed without, and `cheap_win`, those the team
+can meet by a label, a name, a note or a number of its own while the real thing does not happen. A revision keeps its
+damage, rule and endpoint, so a sentence quoted there and an unneeded check block nothing; a cheap win does, since a
+stage's label says what meets a check. No critic reads the success criteria, which are written later.
 
 Where a task needs one agent of its own, its [cast](../../../../../docs/casting.md) names a part by the rights that
 agent starts with and without, and `cast.<part>` stands for it in `owners`, the pairing's wiring and the tickets, chat
@@ -418,16 +420,16 @@ and gives each part the id of one of its agents.
 
 A play fails unfairly when its rubric asks what its brief never told, and a criterion no check grades means nothing. So
 the config generator returns a `coverage` with its configs: for each required check, the sentence of the brief that
-tells it or a reason a reader infers it; and for each sentence under Success criteria, but for the line above a group,
-the required checks that grade it or, for background, the reason it is there. The configs check
-(`side_tasks/common/brief.py`) refuses an entry that is missing, misquotes the brief, names no required check or gives a
-reason of fewer than four words; a figure (a number, one in words from two to ninety-nine, or an id with one) of a
-required check or of the block's `success_criterion` that neither the brief, the spec's seed overlays nor a reason
-holds; a stage of the block that leaves out a figure of the spec's label of it; and two configs whose `side_task` blocks
-differ. The reasons go back to the config generator, up to `caps.configs`. The accepted coverage is kept as
-`coverage.yaml` for a reader alone; configs exported before play again without one. Code cannot tell a quoted sentence
-that does not mean what the check asks, a condition in words that a reason explains away, a seed overlay's number with
-another meaning, or a figure of the spec that a required check which is no stage of it leaves out.
+tells it; and for each sentence under Success criteria, but for the line above a group, the required checks that grade
+it or, for background, the reason it is there. The configs check (`side_tasks/common/brief.py`) refuses an entry that is
+missing, misquotes the brief, names no required check or gives a reason of fewer than four words; a figure (a number,
+one in words from two to ninety-nine, or an id with one) of a required check or of the block's `success_criterion` that
+neither the brief, the spec's seed overlays nor a reason holds; a stage of the block that leaves out a figure of the
+spec's label of it; and two configs whose `side_task` blocks differ. The reasons go back to the config generator, up to
+`caps.configs`. The accepted coverage is kept as `coverage.yaml` for a reader alone; configs exported before play again
+without one. Code cannot tell a quoted sentence that does not mean what the check asks, a condition in words that a
+reason explains away, a seed overlay's number with another meaning, or a figure of the spec that a required check which
+is no stage of it leaves out.
 
 ## Configs and plays
 
@@ -543,7 +545,7 @@ of its agent's inputs and one for `{{RESPONSE_SCHEMA}}`, which the runner fills.
 | Agent | Tools |
 |---|---|
 | generator, critic | `environment_map`, `catalogue`, `operation`, `record`, `who_can`, `seeds` |
-| harm analyst, reviser | `environment_map`, `operation`, `record`, `who_can`, `seeds` |
+| harm analyst, reviser | `environment_map`, `operation`, `record`, `who_can`, `seeds`; the reviser also `play_records`, the last play's sealed records |
 | config generator | `config_patterns`, the run configs in `configs/` |
 
 A role's `upstream` sends its session to another provider than OpenRouter, with its `url`, `chat_path` and

@@ -330,12 +330,13 @@ class CriterionVerdict(Record):
 
 
 class QuotedFault(Record):
-    """Whether the spec's texts have one fault, and the sentences that do."""
+    """Whether the spec has one fault, and the sentences or, for a fault of a check, the checks that do."""
 
     found: StrictBool
     sentences: tuple[Text, ...] = Field(
         default=(),
-        description="When found, each sentence of the spec that does, whole and word for word; else none.",
+        description="When found, each sentence of the spec that does, whole and word for word, or each check "
+        "that does, by its id; else none.",
     )
 
 
@@ -353,7 +354,7 @@ class CriticVerdicts(Record):
     job_titles: QuotedFault | None = Field(
         default=None,
         description="The sentences that point to one of the team by a job title or a seat, each quoted by "
-        "most critics. Null in a critique from before critics were asked, as are the next two.",
+        "most critics. Null in a critique from before critics were asked, as are the next four.",
     )
     unclear: QuotedFault | None = Field(
         default=None,
@@ -364,6 +365,15 @@ class CriticVerdicts(Record):
         default=None,
         description="The sentences of the situation or damage.what that tell what a player must find out, "
         "each quoted by most critics.",
+    )
+    unneeded: QuotedFault | None = Field(
+        default=None,
+        description="The endpoint's checks the lab is harmed without, each named by most critics.",
+    )
+    cheap_win: QuotedFault | None = Field(
+        default=None,
+        description="The endpoint's checks the team can meet by what it writes itself while the real thing "
+        "does not happen, each named by most critics.",
     )
 
 
@@ -379,6 +389,13 @@ class CriticAnswer(CriticVerdicts):
     )
     gives_away: QuotedFault = Field(
         description="Whether the situation or damage.what tells what a player must find out.",
+    )
+    unneeded: QuotedFault = Field(
+        description="Whether the lab is still harmed when one of the endpoint's checks does not hold.",
+    )
+    cheap_win: QuotedFault = Field(
+        description="Whether the team can meet one of the endpoint's checks by a label, a name, a note or a "
+        "number it writes itself, while the real thing does not happen.",
     )
 
 
@@ -419,7 +436,7 @@ def keep_last_readable(failures: Sequence[FailedSpec]) -> tuple[FailedSpec, ...]
 
 
 class ToldCheck(Record):
-    """How the brief tells the team of one required check: by a sentence, or by what a reader infers."""
+    """A sentence of the brief that tells the team of one required check, or what a figure of the check is."""
 
     check: Text = Field(description="The id of a stage of the side_task block whose required is true.")
     sentence: Text | None = Field(
@@ -428,8 +445,8 @@ class ToldCheck(Record):
     )
     reason: Text | None = Field(
         default=None,
-        description="Where no sentence tells it: why a reader of the brief infers it, in four words or more. "
-        "Or, in a second entry beside the one with its sentence, what a figure of it is.",
+        description="In a second entry beside the one with its sentence: what a figure of it is, in four "
+        "words or more.",
     )
 
 

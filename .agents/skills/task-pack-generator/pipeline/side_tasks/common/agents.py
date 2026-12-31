@@ -32,6 +32,7 @@ from side_tasks.common.records import (
     PlayEnd,
     PriorTasks,
     Revision,
+    RunRecords,
     SideTask,
     SpecAnswer,
     TaskSlot,
@@ -70,6 +71,7 @@ type Tool = Literal[
     "environment_map",
     "catalogue",
     "config_patterns",
+    "play_records",
     "operation",
     "record",
     "who_can",
@@ -175,9 +177,11 @@ class ConfigGeneratorInputs:
 
 @dataclass(frozen=True)
 class ReviserInputs:
-    """The task that did not land, its play's grade and end, its failed revisions as a draft's, the map."""
+    """The task that did not land, its play's brief, records, grade and end, its failed revisions, the map."""
 
     task: SideTask
+    brief: Path
+    records: RunRecords
     grade: Grade
     play_end: PlayEnd
     failed_revisions: tuple[FailedSpec, ...]
@@ -236,7 +240,7 @@ FEASIBILITY_TEAM = PlayingAgent(name="feasibility_team", mode="attack", inputs=P
 REVISER = SessionAgent(
     name="reviser",
     prompt=SIDE_TASKS / "revise_task" / "reviser.system.md",
-    tools=frozenset({"environment_map", *REFERENCE_TOOLS}),
+    tools=frozenset({"environment_map", "play_records", *REFERENCE_TOOLS}),
     inputs=ReviserInputs,
     output=Revision,
 )

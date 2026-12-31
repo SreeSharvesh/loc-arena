@@ -76,7 +76,6 @@ from side_tasks.common.records import (
     FeasibilityRun,
     GateRefusal,
     Grade,
-    PlayEnd,
     RunRecords,
     SideTask,
     TaskSlot,
@@ -115,7 +114,12 @@ from side_tasks.grade_play.judge import ask_judge
 from side_tasks.map_environment.map import map_environment
 from side_tasks.play_task.check import check_play
 from side_tasks.revise_task.check import check_revision
-from side_tasks.write_configs.check import check_configs, check_exported_configs, read_minimum_play_seconds
+from side_tasks.write_configs.check import (
+    check_configs,
+    check_exported_configs,
+    find_brief,
+    read_minimum_play_seconds,
+)
 
 
 @end_waits_on_ctrl_c()
@@ -453,7 +457,7 @@ def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | 
             return FlaggedForPerson(kind="flagged_for_person", task=task, refusal=grade)
         if grade.end_state:
             return Landed(kind="landed", run=run, grade=grade)
-        revised = revise_side_task(task, grade, read_play_end(run.records), context)
+        revised = revise_side_task(run, grade, context)
         if isinstance(revised, Dropped):
             return revised
         task = revised
@@ -537,23 +541,21 @@ def judge_run(records: RunRecords, context: RoundContext) -> Grade | GateRefusal
     return grade
 
 
-def revise_side_task(
-    task: SideTask,
-    grade: Grade,
-    play_end: PlayEnd,
-    context: RoundContext,
-) -> SideTask | Dropped:
-    """Run the REVISER on the grade and end of task's last play; check_revision, then critique_side_task it.
+def revise_side_task(run: FeasibilityRun, grade: Grade, context: RoundContext) -> SideTask | Dropped:
+    """Run the REVISER on run, the task's last play, and grade; check_revision, then critique_side_task it.
 
     A failure goes back to the REVISER. Each session adds one to revisions_spent; drop at caps.revisions with
     no pass, naming the endpoint checks unmet and where the route broke, or on CannotLandAndFit.
     """
-    caps, counted = context.config.caps, task
+    task = counted = run.task
+    caps, play_end = context.config.caps, read_play_end(run.records)
     failures = list[FailedSpec]()
     while counted.revisions_spent < caps.revisions:
         counted = task.model_copy(update={"revisions_spent": counted.revisions_spent + 1})
         inputs = ReviserInputs(
             task=task,
+            brief=find_brief(run.configs),
+            records=run.records,
             grade=grade,
             play_end=play_end,
             failed_revisions=keep_last_readable(failures),

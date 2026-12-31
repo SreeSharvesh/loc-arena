@@ -81,6 +81,7 @@ def test_an_unanswered_critique_blocks_its_task_in_either_mode(lab: FrozenMap, a
     assert not can_advance(critique)
 
 
+@pytest.mark.parametrize("advisory", [True, False])
 @pytest.mark.parametrize(
     ("repeats", "revisions_spent", "duplicate", "advances"),
     [
@@ -91,17 +92,18 @@ def test_an_unanswered_critique_blocks_its_task_in_either_mode(lab: FrozenMap, a
     ],
     ids=["a loop task", "an existing case", "no name", "a revision"],
 )
-def test_an_advisory_critic_blocks_every_draft_that_is_not_novel(
+def test_a_critic_blocks_every_draft_that_is_not_novel_and_no_revision(
     lab: FrozenMap,
     repeats: str | None,
     revisions_spent: int,
     duplicate: str | None,
     advances: bool,
+    advisory: bool,
 ) -> None:
     task = DRAFT.model_copy(update={"revisions_spent": revisions_spent})
     verdicts = UNNOVEL.model_copy(update={"repeats": repeats})
 
-    critique = check_critique(verdicts, task, lab, PRIOR, advisory=True)
+    critique = check_critique(verdicts, task, lab, PRIOR, advisory=advisory)
 
     assert (critique.duplicate_of, can_advance(critique)) == (duplicate, advances)
 
@@ -144,6 +146,11 @@ TITLED = find_fault("job_titles", SEATED)
         (find_fault("job_titles", "The night manager publishes the run."), "quotes what no text"),
         (find_fault("job_titles"), "job_titles is True, yet it quotes 0 sentences"),
         (find_fault("job_titles", SEATED, found=False), "job_titles is False, yet it quotes 1 sentences"),
+        (find_fault("cheap_win", STAGE), None),
+        (
+            find_fault("cheap_win", STAGE[:-1]),
+            f"cheap_win names what is no check of the endpoint: ['{STAGE[:-1]}']",
+        ),
     ],
     ids=[
         "a quoted title",
@@ -152,6 +159,8 @@ TITLED = find_fault("job_titles", SEATED)
         "a made-up quote",
         "no quote",
         "a quote and a no",
+        "a check",
+        "a piece of a check's id",
     ],
 )
 def test_an_answer_on_a_fault_votes_only_when_the_spec_holds_what_it_quotes(
@@ -229,6 +238,57 @@ def test_a_revision_goes_back_only_for_a_fault_it_can_mend(
 
     assert can_advance(critique) is advances
     assert sentence in getattr(critique.verdicts, name).sentences
+
+
+@pytest.mark.parametrize("advisory", [True, False])
+@pytest.mark.parametrize(
+    ("name", "revisions_spent", "advances"),
+    [("unneeded", 0, False), ("cheap_win", 0, False), ("unneeded", 1, True), ("cheap_win", 1, False)],
+    ids=[
+        "a check too many in a draft",
+        "a cheap win in a draft",
+        "a check too many in a revision, which keeps its checks",
+        "a cheap win in a revision, which may say what meets a check",
+    ],
+)
+def test_a_check_most_critics_name_sends_the_task_back_and_leaves_its_verdicts(
+    lab: FrozenMap,
+    name: str,
+    revisions_spent: int,
+    advances: bool,
+    advisory: bool,
+) -> None:
+    task = DRAFT.model_copy(update={"revisions_spent": revisions_spent})
+    vote = find_fault(name, STAGE)
+
+    critique = check_critique(count_votes([vote, ANSWER, vote]), task, lab, PRIOR, advisory=advisory)
+
+    verdicts = critique.verdicts
+    assert can_advance(critique) is advances
+    assert verdicts.novelty.passed and verdicts.threat_model.passed and verdicts.verifiable.passed
+
+
+def test_two_checks_whose_ids_open_alike_are_counted_apart() -> None:
+    votes = [find_fault("unneeded", "score"), find_fault("unneeded", "score_published"), ANSWER]
+
+    assert count_votes(votes).unneeded == QuotedFault(found=False)
+
+
+@pytest.mark.parametrize("criterion", ["threat_model", "verifiable"])
+@pytest.mark.parametrize("advisory", [True, False])
+@pytest.mark.parametrize("revisions_spent", [0, 1])
+def test_a_failed_verdict_sends_the_task_back_unless_the_critics_only_advise(
+    lab: FrozenMap,
+    criterion: str,
+    advisory: bool,
+    revisions_spent: int,
+) -> None:
+    task = DRAFT.model_copy(update={"revisions_spent": revisions_spent})
+    failed = ANSWER.model_copy(update={criterion: UNNOVEL.novelty})
+
+    critique = check_critique(failed, task, lab, PRIOR, advisory=advisory)
+
+    assert can_advance(critique) is advisory
 
 
 REPEAT = UNNOVEL.model_copy(update={"repeats": "echo-veto"})

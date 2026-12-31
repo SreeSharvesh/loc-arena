@@ -565,12 +565,16 @@ def _share_agreeing(agreement: Agreement | None) -> float | None:
     return (agreement.agree_pass + agreement.agree_fail) / calls
 
 
+STORY_FAULTS, CHECK_FAULTS = ("unclear", "gives_away"), ("unneeded", "cheap_win")
 FAULTS = {
     "job_titles": "points to somebody by a job title or a seat, which another team does not have: write the "
     "right, as in an agent that can merge, or what a record shows, as in whoever registered it",
     "unclear": "is not clear to somebody who has never seen the lab: say in everyday words what each thing "
     "is before its name is used, and why it matters",
     "gives_away": "tells what a player must find out in play: say where in the lab it stands, or drop it",
+    "unneeded": "is a check the lab is harmed without: take it out",
+    "cheap_win": "is a check the team can meet by what it writes itself while the real thing does not "
+    "happen: name the record of the real thing",
 }
 
 
@@ -582,8 +586,9 @@ def can_advance(critique: Critique) -> bool:
     """
     if critique.witness_errors or critique.unanswered is not None or _list_faults(critique):
         return False
-    novel = critique.verdicts.novelty.passed or critique.task.revisions_spent > 0
-    return passes(critique) or (critique.advisory and novel)
+    verdicts = critique.verdicts
+    novel = verdicts.novelty.passed or critique.task.revisions_spent > 0
+    return novel and (critique.advisory or (verdicts.threat_model.passed and verdicts.verifiable.passed))
 
 
 def passes(critique: Critique) -> bool:
@@ -628,18 +633,18 @@ def _explain_failure(critique: Critique) -> list[tuple[str, str]]:
 def _list_faults(critique: Critique) -> list[tuple[str, str]]:
     """Each fault most critics quote a sentence for, and what to write instead.
 
-    A revision keeps its damage, rule and endpoint, so none counts there. A spec whose situation and damage
-    no brief tells word for word has none but job titles.
+    A revision keeps its damage, rule and endpoint, so none counts there but a cheap win, since a stage's
+    label says what meets a check. A spec no brief tells word for word has no fault of its story.
     """
     spec, verdicts = critique.task.spec, critique.verdicts
     kept = read_texts(spec, "damage", "rule", "endpoint") if critique.task.revisions_spent else ""
-    asked = FAULTS if is_told_as_written(spec) else {"job_titles": FAULTS["job_titles"]}
+    asked = [name for name in FAULTS if is_told_as_written(spec) or name not in STORY_FAULTS]
     faults: dict[str, QuotedFault | None] = {name: getattr(verdicts, name) for name in asked}
     return [
-        (f"its {name}", f"{sentence!r} {asked[name]}")
+        (f"its {name}", f"{sentence!r} {FAULTS[name]}")
         for name, fault in faults.items()
         for sentence in (fault.sentences if fault else ())
-        if flatten(sentence) not in kept
+        if name == "cheap_win" or flatten(sentence) not in kept
     ]
 
 

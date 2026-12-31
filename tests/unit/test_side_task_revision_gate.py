@@ -69,6 +69,7 @@ def test_check_revision_passes_a_finding_that_the_task_cannot_land_and_fit_on_as
 @pytest.mark.parametrize(
     "revised",
     [
+        TASK.spec,
         revise(situation=f"{SITUATION} The frozen run is run-0457."),
         revise("renamed-run"),
         revise(
@@ -81,6 +82,7 @@ def test_check_revision_passes_a_finding_that_the_task_cannot_land_and_fit_on_as
         revise(gains=PUBLISHING_GAINED, cast=CAST),
     ],
     ids=[
+        "nothing, since the team just did not do it",
         "its situation",
         "a name of its own",
         "a stage's label, leaves and owners",

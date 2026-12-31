@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from loc_arena.gateway.core import Message
 from side_task_loop import run_round
 from side_tasks.common.outcomes import FlaggedForPerson, GenerationReport, NotGenerated
 from side_tasks.common.records import CriterionVerdict, Critique
@@ -55,7 +56,7 @@ def test_a_redraft_after_a_cut_one_is_told_of_the_cut_and_still_gets_the_draft_b
     assert "The catalogue holds this end state." in requests[3] and "its output cap" in requests[3]
 
 
-def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code_still_checks_configs(
+def test_an_advisory_critic_keeps_its_negative_rating_while_code_still_checks_configs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     export_root: Path,
@@ -64,6 +65,7 @@ def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code
         tmp_path,
         export_root,
         GENERATING,
+        critic_mode="advisory",
         caps={"drafts": 1, "configs": 1, "revisions": 0},
     )
     write_calibration(config)
@@ -77,6 +79,26 @@ def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code
     assert report.rates.critique_pass_rate == 0 and report.rates.catalogue_overlap == 0
     (task,) = report.cells[0].tasks
     assert isinstance(task, FlaggedForPerson) and task.refusal.gate == "configs"
+
+
+def test_a_draft_the_critics_fail_on_its_threat_model_goes_back_to_the_generator_by_default(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, caps={"drafts": 2, "revisions": 0})
+    write_calibration(config)
+    failed = CriterionVerdict(passed=False, reasons=("The lab loses nothing by it.",))
+    negative = PASSING.model_copy(update={"threat_model": failed})
+    sent: list[list[Message]] = []
+    stub_provider(monkeypatch, sent, *[reply(SPEC), reply(negative)] * 2)
+
+    report = run_round(config, 1)
+
+    assert isinstance(report, GenerationReport)
+    (task,) = report.cells[0].tasks
+    assert isinstance(task, NotGenerated) and len(task.failures) == 2
+    assert "The lab loses nothing by it." in str(sent[2][0]["content"])
 
 
 @pytest.mark.parametrize("answers", [True, False], ids=["three answers at last", "too many unread"])

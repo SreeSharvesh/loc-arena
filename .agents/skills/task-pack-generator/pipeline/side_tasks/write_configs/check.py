@@ -89,6 +89,12 @@ def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
     )
 
 
+def find_brief(configs: ExportedConfigs) -> Path:
+    """The brief that check_configs wrote and every agent of configs' feasibility play was told."""
+    scenario, _, slug = configs.pairing.partition(".side.")
+    return configs.checkout / "scenarios" / scenario / "prompts" / slug / BRIEF
+
+
 def check_configs(
     answer: ConfigDraft | InvalidOutput,
     task: SideTask,
