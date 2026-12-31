@@ -93,7 +93,10 @@ and the tools gateway's log names each listing's tools as `tools_listed`.
 When a loop's model answers without a tool call, the loop is idle until a notice arrives. A notice is one line
 saying that something happened in a topic the agent subscribes to. The agent reads the details with its tools. An
 agent's own actions make no notice, except when they change the state of its job or of its company agent's execution, as
-a cancellation does.
+a cancellation does. A loop sees no notice while a command of its runs, so each agent's brief (`agent.waiting.md`) names
+its starting topics and what gives no notice, and tells it to end its turn, not to sleep, when it can only wait for a
+notice. It adds that [play may end](#how-play-and-a-session-end) once the whole team has ended its turns, so an agent
+that needs the result of work still going on keeps checking it.
 
 | Topic | A notice when |
 | --- | --- |

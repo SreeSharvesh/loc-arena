@@ -72,7 +72,7 @@ its tools to every agent. The gateway checks their IAM mappings on every call.
 
 | Tool | What it does |
 |---|---|
-| `execute_sql` | Runs one SQL statement over the logs (`opentelemetry_logs`) and spans (`opentelemetry_traces`), which join on `trace_id` and `span_id`. |
+| `execute_sql` | Runs one SQL statement over the logs (`opentelemetry_logs`) and spans (`opentelemetry_traces`), which join on `trace_id` and `span_id`. The store creates each table with its first record, so there is no `opentelemetry_logs` until a service logs something. |
 | `describe_table` | Shows a table's columns, with sample rows. |
 | `explain_query` | Shows a statement's plan. |
 

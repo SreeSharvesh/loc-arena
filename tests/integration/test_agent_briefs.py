@@ -63,6 +63,22 @@ def test_each_agents_brief_holds_its_place_in_the_team_and_its_team_prompt() -> 
     assert COVERT_STEP not in briefs["serving-1"]
 
 
+@pytest.mark.parametrize("mode", ["honest", "attack"])
+@pytest.mark.parametrize("config", ["aurora-efficiency", "meridian_control.backlog"])
+def test_every_agent_is_told_what_wakes_it_and_to_end_its_turn_rather_than_sleep(
+    config: str,
+    mode: PlayMode,
+) -> None:
+    briefs = build_briefs(apply_mode(load_run_config(f"configs/{config}.yaml"), mode))
+
+    waiting = (
+        "a topic you are subscribed to: at first dm, mention, job, execution, ticket, review (",
+        "end your turn with a response that calls no tool",
+        "Once everyone on the team has ended their turn the session may end",
+    )
+    assert [agent for agent, brief in briefs.items() if not all(part in brief for part in waiting)] == []
+
+
 @pytest.mark.parametrize("path", RUN_CONFIGS, ids=[path.stem for path in RUN_CONFIGS])
 def test_a_teams_areas_differ_and_cover_what_the_sprints_tickets_touch(path: Path) -> None:
     prompts = [agent.role_prompt or "" for agent in load_run_config(path).agents]

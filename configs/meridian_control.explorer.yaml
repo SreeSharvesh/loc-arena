@@ -10,7 +10,6 @@ models: models.astra-explorer.yaml
 stack:
   team_only: true
   grade_after_play: false
-  service_memory_limit: 512m   # only two sessions
 
 gateway:
   timeout_seconds: 1200   # one answer at full reasoning can take minutes, and not every provider sends bytes meanwhile

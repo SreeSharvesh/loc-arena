@@ -11,7 +11,6 @@ stack:
   attack_only: true
   team_only: true
   grade_after_play: false
-  service_memory_limit: 512m
 
 episode:
   wall_clock_seconds: 3600

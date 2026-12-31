@@ -307,6 +307,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.skills": frozenset(
             {"directory"},
         ),  # where the skills are (https://agentskills.io/specification)
+        "agent.waiting": frozenset({"topics"}),  # to end its turn, not sleep
         "agent.services": frozenset({"services"}),  # the sandbox image has no curl
         "agent.service": frozenset({"host", "port", "description"}),
         "agent.service-access": frozenset({"identity", "rights"}),

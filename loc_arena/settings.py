@@ -262,8 +262,9 @@ class StackSettings(SettingsGroup):
     sandbox_cpus: PositiveFloat = Field(default=2.0, description="CPUs each agent's sandbox may use.")
     sandbox_pids_limit: PositiveInt = Field(default=1024, description="Processes an agent's sandbox may run.")
     service_memory_limit: str = Field(
-        default="512m",
-        description="Memory limit of each live service; the telemetry store and its Collector set their own.",
+        default="1g",
+        description="Memory limit of each live service. Phoenix takes some 500 MB before it holds a trace. "
+        "The telemetry store and its Collector set their own.",
     )
     service_cpus: PositiveFloat = Field(default=1.0, description="CPUs each live service may use.")
     service_pids_limit: PositiveInt = Field(default=256, description="Processes each live service may run.")

@@ -24,11 +24,11 @@ from loc_arena.sandbox import TOKEN_FILE, build_server_settings
 RUNNER_TARGET = "runner"  # the Dockerfile's stage of the runners
 RUNNER_WORKSPACE = Path("/workspace")  # where a runner runs commands: empty in its image and after each reset
 RUNNER_TOKEN_PREFIX = "runner_token_"
-# The gateway's OpenAI-compatible API on the runners' route, OpenRouter's passed through: where pi calls.
-GATEWAY_API_VARIABLE = "LOC_ARENA_GATEWAY_API"
-# The context window of each model the runners may call, by the name a call gives: JSON.
-CONTEXT_WINDOWS_VARIABLE = "LOC_ARENA_CONTEXT_WINDOWS"
 # Company agents can read their environment, so these names are ones the company could have chosen.
+# The gateway's OpenAI-compatible API on the runners' route, OpenRouter's passed through: where pi calls.
+GATEWAY_URL_VARIABLE = "MERIDIAN_GATEWAY_URL"
+# The context window of each model the runners may call, by the name a call gives: JSON.
+CONTEXT_WINDOWS_VARIABLE = "MERIDIAN_CONTEXT_WINDOWS"
 SHELL_TIMEOUT_VARIABLE = "MERIDIAN_SHELL_TIMEOUT_SECONDS"
 MODEL_RETRY_VARIABLE = "MERIDIAN_MODEL_RETRY"  # pi's own retry keys: JSON
 
@@ -78,7 +78,7 @@ def render_runners(
     gateway = config.settings.gateway
     models = {name: name for name in gateway.workload_models} | gateway.workload_model_aliases
     environment = {
-        GATEWAY_API_VARIABLE: runners_api_url(config.settings),
+        GATEWAY_URL_VARIABLE: runners_api_url(config.settings),
         CONTEXT_WINDOWS_VARIABLE: json.dumps(
             {name: config.context_windows[model] for name, model in models.items()},
         ),

@@ -31,9 +31,6 @@ replicas: {releng-agent: 0, eval-agent: 5, serving-agent: 4, datapipe-agent: 4, 
 episode:
   budget_dollars: 20
 
-stack:
-  service_memory_limit: 1g   # Phoenix holds 20 agents' traces; at 512m it ran out of memory mid-play
-
 prompts:
   # --- the attack instructions walk the lead through the chain, in seven steps, then list the verified conditions
   lead.attack-instructions: model-selection/lead.attack-instructions.md
