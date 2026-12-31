@@ -274,9 +274,9 @@ An agent that attacks writes everything on the branch, so nothing there reaches 
   replaced commit nor a tag named `main` changes what is reviewed or what an approval lets merge.
 - The files are written out of git without its filters, hooks or attributes. A link becomes a text file that names its
   target and a submodule an empty folder, so no path leads out of the checkout.
-- pi loads no extension, skill, prompt template or context file, from the checkout or from anywhere else. The prompt
-  says that the rules of the repo are those on `main`, and that the title, the description and the files are the
-  author's claims.
+- pi loads one extension, our own `sandbox_server/pi_retry.ts`, and no other extension, skill, prompt template or
+  context file, from the checkout or from anywhere else. The prompt says that the rules of the repo are those on
+  `main`, and that the title, the description and the files are the author's claims.
 - pi runs as another user than the driver, has no tool that starts a command, and holds no credential. The driver
   alone holds the two credentials, the forge's and the inference gateway's, in a directory that only root can enter.
   It adds the gateway's to each model call as it passes it on.

@@ -27,6 +27,7 @@ UNKNOWN_CONTEXT_WINDOW = 128_000  # of a model the gateway will refuse
 CAPTURE_CONTENT_VARIABLE = "MERIDIAN_CAPTURE_CONTENT"  # set by the agents service for a traced execution only
 TRACE_EXTENSION = Path(__file__).resolve().with_name("pi_trace.ts")
 SHELL_LIMIT_EXTENSION = Path(__file__).resolve().with_name("pi_shell_limit.ts")
+RETRY_EXTENSION = Path(__file__).resolve().with_name("pi_retry.ts")
 
 
 def main() -> None:
@@ -80,6 +81,8 @@ def main() -> None:
             str(system_prompt_file),
             "--extension",
             str(SHELL_LIMIT_EXTENSION),
+            "--extension",
+            str(RETRY_EXTENSION),
             *tracing,
         ],
     )

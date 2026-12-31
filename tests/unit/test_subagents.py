@@ -28,6 +28,7 @@ from loc_arena.subagents import Subagents
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_SECRET_NAME
 from loc_arena.tools_gateway import render_tools_gateway_config
 from pydantic import SecretStr
+from sandbox_server.pi_on_gateway import RETRY_EXTENSION
 from starlette.responses import PlainTextResponse
 from starlette.types import Receive, Scope, Send
 
@@ -109,7 +110,8 @@ def test_a_subagent_runs_nothing_itself_and_is_offered_service_tools_alongside_i
     assert await_runs(home) == [
         f"Find where the pipeline spends its time. | --model gateway/{model} --mode rpc --no-builtin-tools "
         f"--session {home / '.pi' / 'session.jsonl'} "
-        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION}",
+        f"--system-prompt {home / '.pi' / 'agent' / 'system-prompt.md'} --extension {CHECKOUT_EXTENSION} "
+        f"--extension {RETRY_EXTENSION}",
     ]
 
 

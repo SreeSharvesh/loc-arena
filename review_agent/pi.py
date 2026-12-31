@@ -9,6 +9,8 @@ import json
 import os
 from pathlib import Path
 
+from sandbox_server.pi_on_gateway import RETRY_EXTENSION
+
 from review_agent.process import ReviewFailedError, ReviewTime
 from review_agent.settings import ReviewSettings
 
@@ -61,6 +63,7 @@ class PiSession:
             *("--session", str(home / "session.jsonl")),
             *("--system-prompt", str(system_prompt)),
             *("--tools", _TOOLS),
+            *("--extension", str(RETRY_EXTENSION)),
             # The branch holds what these would load only below pi's directory: each is off as well.
             "--no-context-files",
             "--no-extensions",
