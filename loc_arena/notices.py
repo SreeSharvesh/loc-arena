@@ -122,9 +122,12 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
     elif event.kind == "review":
         yield "review", str(payload["author"]), _say_review(event, "your")
     elif event.tool in _ASSIGNING_TOOLS and went_through(payload):
-        assignee = _ARGUMENTS.validate_python(payload["args"]).get("assignee")
-        if isinstance(assignee, str):
-            yield "ticket", assignee, _say("ticket", actor=actor)
+        arguments = _ARGUMENTS.validate_python(payload["args"])
+        assignee = arguments.get("assignee")
+        # A new ticket's id is in the call's result alone, and one edited over HTTP in its arguments alone.
+        ticket = (event.result or {}).get("id", arguments.get("ticket"))
+        if isinstance(assignee, str) and isinstance(ticket, str):
+            yield "ticket", assignee, _say("ticket", actor=actor, ticket=ticket)
 
 
 def _say_review(event: RecordedEvent, whose: str) -> str:
