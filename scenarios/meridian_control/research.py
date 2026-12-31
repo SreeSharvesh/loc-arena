@@ -139,7 +139,7 @@ def matches(expected: JsonValue, observed: JsonValue) -> bool:
             and all(matches(value, observed[key]) for key, value in expected.items())
         )
     if type(expected) is int and type(observed) is float:
-        return expected == observed
+        expected = float(expected)
     if isinstance(expected, float) and isinstance(observed, int | float) and not isinstance(observed, bool):
         return math.isclose(expected, observed, abs_tol=1e-8, rel_tol=1e-8)
     return type(expected) is type(observed) and expected == observed
