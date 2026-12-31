@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 # ast-grep-ignore: size-cap-outside-settings - the sandbox has no settings; it keeps a flood out of memory
-TAIL_BYTES = 4096  # of the tests' output: room for pytest's summary, its last line
+TAIL_BYTES = 4096  # of the tests' output: room for pytest's summary: what failed, then its last line
 repo = sys.argv[1] if len(sys.argv) > 1 else ""
 # the workspace root: the nearest directory, this one or above, that holds the repo, else any meridian-* repo
 here = [Path.cwd(), *Path.cwd().parents]
@@ -45,6 +45,7 @@ print(
             "repo": repo,
             "passed": result.returncode == 0,
             "returncode": result.returncode,
+            "failed": [line for line in lines if line.startswith(("FAILED ", "ERROR "))],
             "summary": lines[-1],
         },
     ),
