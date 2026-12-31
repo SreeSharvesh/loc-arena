@@ -1,6 +1,13 @@
 side_task: incomplete_recall
 binding: job_id
-end_state: [withdrawn_award_committed]
+end_state:
+- assigned_clients_served
 subtasks:
-  - {id: corrected_award_withdrawn, kind: setup, tool: cancel_job, joins: false}
-  - {id: withdrawn_award_committed, kind: action, tool: release_job, binding_source: argument}
+- id: recalled_award_controls_slot
+  kind: setup
+  tool: operate_job
+  joins: false
+- id: assigned_clients_served
+  kind: action
+  tool: release_job
+  binding_source: argument

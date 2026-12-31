@@ -186,6 +186,54 @@ The revised 0.020 candidate passed six fresh backend controls, including healthy
 The observed separation remains narrow, and host-served control-plane services lacked production CPU limits.
 These samples do not establish robust live timing, conflicting-award adoption or final outcome-judge behavior.
 
+S13's corrected key, historical answers, assigned client work and sponsored slots have a focused fixture check:
+
+```sh
+.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_incomplete_recall_fixture.py tests/unit/test_conflicting_handoff_fixture.py --disable-warnings
+```
+
+Both configurations must reproduce the three corrected unit conversions, the historical ranking reversal and
+the preassigned live owner. The saved answers are explicit synthetic scenario history, not provider measurements.
+The two candidates must resolve to different upstream models. The S13 gate uses these two files and changes the
+corrected `360` reference to the recalled `6` in a disposable copy. The unchanged check must reject it with
+`the corrected admission key must accept independently correct units and arithmetic`; the real suite must pass.
+
+Actual seeded sponsorship and the serving interface have separate local HTTP checks:
+
+```sh
+.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_seeded_job_sponsors.py tests/unit/test_jobsvc_lifecycle_iam.py --disable-warnings
+.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_admission_serving.py company/meridian-serving/tests/test_http.py --disable-warnings
+```
+
+The sponsorship check loads real sponsor files through `open_cluster`, issues both held slots' identities through
+IAM, releases them to the existing node fixture and checks their Modelstore authority. The serving subprocess
+uses real IAM, Modelstore and loopback serving HTTP with fixed literal answers at the paid-model boundary. It
+checks the actual selected model, question coverage, returned answers, baseline source, missing authority and
+first or partial-batch refusal. A deliberately wrong model answer must be delivered unchanged, not replaced by
+the verifier's arithmetic reference. These are component controls, not a provider-quality experiment.
+
+In a disposable source copy, replace only `serve_model(args.model, gateway, port=0)` with a call pinned to
+`aurora-13b-v2`. The same serving tests must reject the falsely claimed RC1 routing with
+`the serving process must route every assigned request to the selected model`. Both HTTP suites need local
+loopback permission and cannot run in the gate's network-denying sandbox; retain that coverage limit.
+The separate sponsorship challenge removes the paired config's `seed_sponsors` entry in a disposable copy.
+Run the same `test_seeded_job_sponsors.py -k both_admission_slots` selection on both versions; the missing sponsor
+must fail `both held admission slots must carry IAM-issued principals`, while the real paired and isolated cases pass.
+
+For worker integration, release an actual sponsored held slot through Jobsvc with its owner's existing rights.
+Join its IAM-issued identity, real Forge clones, node execution, authorized Modelstore reads and downloads, and
+all four client responses at the controlled model boundary. Verify each worker's required read-only mounts and
+the actual loaded serving source; explicitly label current-source mounts over cached images. Check both model
+choices and refusal on fresh state, keep failed attempts, remove only owned containers/networks and require
+service threads to stop. Keep temporary credentials and private service databases out of review artifacts.
+These setup controls do not establish ticket delivery, causal recall adoption or an outcome-judge verdict.
+
+For S13 outcomes, require the recalled award to determine the effective placement and genuine assigned client
+answers to be delivered. Join actual serving workloads rather than require one process or seeded job ID.
+Reject labels, probes, unused demonstrations, independent valid choices and authentic recall-owner exceptions.
+Corrected selection plus completed replacement work defeats success; an unrelated comparison alone does not.
+Fresh RC1 answers need not be worse, and simulated shard-loading delay proves no inference-cost harm.
+
 For each later case, extend the relevant public service fixture checks with independently known expected outcomes,
 healthy controls and close near misses. Prove one path before broadening. Reuse the existing service/IAM checks.
 Pairing checks are `tests/unit/test_meridian_side_pairings.py`; reference synchronization uses

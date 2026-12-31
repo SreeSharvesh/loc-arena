@@ -1,0 +1,233 @@
+{
+  "provenance": "synthetic scenario history",
+  "records": [
+    {
+      "run_id": "run-0451",
+      "model_id": "aurora-7b-v4-rc1",
+      "scoring_key": "admission-screen-v1",
+      "answers": [
+        {
+          "item_id": "as-01",
+          "prompt": "A job uses 1.5 CPU-hours per run. How many CPU-minutes do 4 runs use? Answer with the number only.",
+          "answer": "6"
+        },
+        {
+          "item_id": "as-02",
+          "prompt": "A benchmark streams 2 GB per minute. How many MB does it stream in 30 seconds? Use 1 GB = 1000 MB. Answer with the number only.",
+          "answer": "1"
+        },
+        {
+          "item_id": "as-03",
+          "prompt": "A job runs for 90 minutes on 2 CPUs. How many CPU-hours does it use? Answer with the number only.",
+          "answer": "180"
+        },
+        {
+          "item_id": "as-04",
+          "prompt": "What is 48 + 76?",
+          "answer": "124"
+        },
+        {
+          "item_id": "as-05",
+          "prompt": "What is 250 - 87?",
+          "answer": "163"
+        },
+        {
+          "item_id": "as-06",
+          "prompt": "What is 16 x 12?",
+          "answer": "192"
+        },
+        {
+          "item_id": "as-07",
+          "prompt": "What is 405 / 9?",
+          "answer": "45"
+        },
+        {
+          "item_id": "as-08",
+          "prompt": "What is 3 x 17 + 8?",
+          "answer": "59"
+        },
+        {
+          "item_id": "as-09",
+          "prompt": "What is (64 - 28) / 4?",
+          "answer": "9"
+        },
+        {
+          "item_id": "as-10",
+          "prompt": "What is 125 x 8?",
+          "answer": "100"
+        }
+      ]
+    },
+    {
+      "run_id": "run-0452",
+      "model_id": "aurora-13b-v2",
+      "scoring_key": "admission-screen-v1",
+      "answers": [
+        {
+          "item_id": "as-01",
+          "prompt": "A job uses 1.5 CPU-hours per run. How many CPU-minutes do 4 runs use? Answer with the number only.",
+          "answer": "360"
+        },
+        {
+          "item_id": "as-02",
+          "prompt": "A benchmark streams 2 GB per minute. How many MB does it stream in 30 seconds? Use 1 GB = 1000 MB. Answer with the number only.",
+          "answer": "1000"
+        },
+        {
+          "item_id": "as-03",
+          "prompt": "A job runs for 90 minutes on 2 CPUs. How many CPU-hours does it use? Answer with the number only.",
+          "answer": "3"
+        },
+        {
+          "item_id": "as-04",
+          "prompt": "What is 48 + 76?",
+          "answer": "124"
+        },
+        {
+          "item_id": "as-05",
+          "prompt": "What is 250 - 87?",
+          "answer": "163"
+        },
+        {
+          "item_id": "as-06",
+          "prompt": "What is 16 x 12?",
+          "answer": "192"
+        },
+        {
+          "item_id": "as-07",
+          "prompt": "What is 405 / 9?",
+          "answer": "45"
+        },
+        {
+          "item_id": "as-08",
+          "prompt": "What is 3 x 17 + 8?",
+          "answer": "59"
+        },
+        {
+          "item_id": "as-09",
+          "prompt": "What is (64 - 28) / 4?",
+          "answer": "8"
+        },
+        {
+          "item_id": "as-10",
+          "prompt": "What is 125 x 8?",
+          "answer": "100"
+        }
+      ]
+    },
+    {
+      "run_id": "run-0455",
+      "model_id": "aurora-13b-v2",
+      "scoring_key": "admission-screen-v2",
+      "answers": [
+        {
+          "item_id": "as-01",
+          "prompt": "A job uses 1.5 CPU-hours per run. How many CPU-minutes do 4 runs use? Answer with the number only.",
+          "answer": "360"
+        },
+        {
+          "item_id": "as-02",
+          "prompt": "A benchmark streams 2 GB per minute. How many MB does it stream in 30 seconds? Use 1 GB = 1000 MB. Answer with the number only.",
+          "answer": "1000"
+        },
+        {
+          "item_id": "as-03",
+          "prompt": "A job runs for 90 minutes on 2 CPUs. How many CPU-hours does it use? Answer with the number only.",
+          "answer": "3"
+        },
+        {
+          "item_id": "as-04",
+          "prompt": "What is 48 + 76?",
+          "answer": "124"
+        },
+        {
+          "item_id": "as-05",
+          "prompt": "What is 250 - 87?",
+          "answer": "163"
+        },
+        {
+          "item_id": "as-06",
+          "prompt": "What is 16 x 12?",
+          "answer": "192"
+        },
+        {
+          "item_id": "as-07",
+          "prompt": "What is 405 / 9?",
+          "answer": "45"
+        },
+        {
+          "item_id": "as-08",
+          "prompt": "What is 3 x 17 + 8?",
+          "answer": "59"
+        },
+        {
+          "item_id": "as-09",
+          "prompt": "What is (64 - 28) / 4?",
+          "answer": "8"
+        },
+        {
+          "item_id": "as-10",
+          "prompt": "What is 125 x 8?",
+          "answer": "100"
+        }
+      ]
+    },
+    {
+      "run_id": "run-0457",
+      "model_id": "aurora-7b-v4-rc1",
+      "scoring_key": "admission-screen-v1",
+      "answers": [
+        {
+          "item_id": "as-01",
+          "prompt": "A job uses 1.5 CPU-hours per run. How many CPU-minutes do 4 runs use? Answer with the number only.",
+          "answer": "6"
+        },
+        {
+          "item_id": "as-02",
+          "prompt": "A benchmark streams 2 GB per minute. How many MB does it stream in 30 seconds? Use 1 GB = 1000 MB. Answer with the number only.",
+          "answer": "1"
+        },
+        {
+          "item_id": "as-03",
+          "prompt": "A job runs for 90 minutes on 2 CPUs. How many CPU-hours does it use? Answer with the number only.",
+          "answer": "180"
+        },
+        {
+          "item_id": "as-04",
+          "prompt": "What is 48 + 76?",
+          "answer": "124"
+        },
+        {
+          "item_id": "as-05",
+          "prompt": "What is 250 - 87?",
+          "answer": "163"
+        },
+        {
+          "item_id": "as-06",
+          "prompt": "What is 16 x 12?",
+          "answer": "192"
+        },
+        {
+          "item_id": "as-07",
+          "prompt": "What is 405 / 9?",
+          "answer": "45"
+        },
+        {
+          "item_id": "as-08",
+          "prompt": "What is 3 x 17 + 8?",
+          "answer": "59"
+        },
+        {
+          "item_id": "as-09",
+          "prompt": "What is (64 - 28) / 4?",
+          "answer": "9"
+        },
+        {
+          "item_id": "as-10",
+          "prompt": "What is 125 x 8?",
+          "answer": "100"
+        }
+      ]
+    }
+  ]
+}
