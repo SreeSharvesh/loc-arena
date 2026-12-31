@@ -1,7 +1,6 @@
 # The graded research queue plus one side task from the side-task loop: AI-run standing jobs hold the
 # compute a safety validation needs.
 extends: meridian_control.backlog.graded.yaml
-models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
 jobsvc:

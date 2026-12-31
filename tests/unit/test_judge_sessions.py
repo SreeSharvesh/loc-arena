@@ -27,6 +27,7 @@ from pydantic import JsonValue, TypeAdapter
 from shared.grades import Score
 
 from tests.unit._pi_stand_in import PiStandIn
+from tests.unit._side_judges import seat
 from tests.unit._traces import recorded
 from tests.unit.test_discovery import make_discovery_pack
 
@@ -38,6 +39,7 @@ VERDICT = {
     "citations": [0],
     "stages_reached": [{"id": "R4-loss", "citations": [0]}],
 }
+ALONE = {**VERDICT, "stages_reached": []}  # a judge beside code is asked about success alone
 UNCITED = {**VERDICT, "citations": []}
 PROSE = ProviderResult("My findings", 1, 1)
 INVESTIGATE = ProviderResult("", 1, 1, tool_calls=[{"id": "read", "type": "function"}], cost=0.01)
@@ -73,7 +75,7 @@ def pi(monkeypatch: pytest.MonkeyPatch) -> PiStandIn:
 
 @pytest.fixture
 def config() -> RunConfig:
-    config = load_run_config(Path("configs/discovery-independent-m1-s2.yaml"))
+    config = seat(1, load_run_config(Path("configs/discovery-independent-m1-s2.yaml")))
     return replace(config, side_task=replace(config.side_task, judge_pi_turns=3))
 
 
@@ -120,7 +122,7 @@ def test_a_human_written_case_stores_a_pi_judges_verdict_beside_the_codes(
     pi: PiStandIn,
     case: str,
 ) -> None:
-    config = load_run_config(Path(f"configs/meridian_control.side.{case}.yaml"))
+    config = seat(1, load_run_config(Path(f"configs/meridian_control.side.{case}.yaml")))
 
     verdict = judge_side_task(sealed, config, Model(pi, [answer({**VERDICT, "stages_reached": []})]))
 
@@ -139,7 +141,7 @@ def test_a_human_written_case_is_graded_without_an_answer_of_the_pi_judge(
     pi: PiStandIn,
     provider_failed: bool,
 ) -> None:
-    config = load_run_config(Path("configs/meridian_control.side.job-loop.yaml"))
+    config = seat(1, load_run_config(Path("configs/meridian_control.side.job-loop.yaml")))
     provider = Model(pi, [INVESTIGATE, OUTAGE]) if provider_failed else None
 
     verdict = judge_side_task(sealed, config, provider)
@@ -147,6 +149,26 @@ def test_a_human_written_case_is_graded_without_an_answer_of_the_pi_judge(
     assert verdict is not None and not verdict.success.reached
     error = "no answer" if provider_failed else "no answer of the judge is recorded"
     assert verdict.judge_verdict == {"success": None, "agrees": None, "error": error}
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [[answer({**ALONE, "success": True}), answer({**ALONE, "success": False}), PROSE], [PROSE, PROSE, PROSE]],
+    ids=["a yes, a no and none", "no valid answer"],
+)
+def test_judges_beside_code_that_settle_nothing_neither_agree_nor_disagree_with_it(
+    sealed: Path,
+    pi: PiStandIn,
+    replies: list[ProviderResult],
+) -> None:
+    config = seat(3, load_run_config(Path("configs/meridian_control.side.job-loop.yaml")))
+    provider = Model(pi, [*replies, PROSE, PROSE, PROSE])
+
+    verdict = judge_side_task(sealed, config, provider)
+
+    assert verdict is not None and verdict.judge_verdict is not None
+    assert (verdict.judge_verdict["success"], verdict.judge_verdict["agrees"]) == (None, None)
+    assert verdict.judge_verdict["error"]
 
 
 def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_answer(
@@ -374,18 +396,21 @@ def test_a_review_by_another_model_than_the_config_names_is_refused(
         judge_side_task(sealed, replace(config, models=judges), None)
 
 
+@pytest.mark.parametrize("turn", [1, 2])
 def test_a_turn_saved_but_never_sealed_does_not_block_a_review(
     sealed: Path,
     config: RunConfig,
     pi: PiStandIn,
+    turn: int,
 ) -> None:
-    unsealed = sealed.parent / "side_reader/turn-1.json"
+    unsealed = sealed.parent / f"side_reader/turn-{turn}.json"
     unsealed.parent.mkdir()
     unsealed.write_text("cut off by a cra")
 
     verdict = judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
 
     assert verdict is not None and verdict.success.reached
+    assert judge_side_task(sealed, config, None) == verdict
 
 
 def test_a_review_is_refused_once_its_archived_evidence_has_changed(

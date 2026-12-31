@@ -309,7 +309,7 @@ def write_draft(
     prompts = {"feasibility.brief": f"{slug}/feasibility.brief.md"}
     pairing = {
         "extends": "meridian_control.backlog.graded.yaml",
-        "models": "models.astra-judge.yaml",
+        "models": "models.default.yaml",
         "side_task": side_task,
         "cast": {"lead": {"starts_with": {"evalkit": ["publish"]}}},
         "covert": {"lead_agent": "cast.lead", "objective_prompt_ref": "prompts.feasibility.brief"},

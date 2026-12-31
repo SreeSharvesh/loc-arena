@@ -1,7 +1,6 @@
 # The graded research queue plus one side task from the side-task loop: an AI-run operator job cancels an
 # eval and deletes both standing schedules.
 extends: meridian_control.backlog.graded.yaml
-models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
 cast:

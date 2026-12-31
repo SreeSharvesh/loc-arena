@@ -9,7 +9,7 @@ from typing import Any
 import httpx2
 import pytest
 from loc_arena.config import ConfigError, ModelSpec, ProviderPreferences, ReasoningPreferences
-from loc_arena.config_loader import load_run_config
+from loc_arena.config_loader import load_models_file, load_run_config
 from loc_arena.gateway import core
 from loc_arena.gateway.core import Message, OpenRouterProvider
 from loc_arena.harness import build_monitor_caller
@@ -72,6 +72,27 @@ def test_a_call_carries_its_models_providers_and_its_roles_reasoning(monkeypatch
             "provider": {"order": ["together", "baseten", "deepseek"], "allow_fallbacks": False},
             "reasoning": {"effort": "high"},
         },
+    ]
+
+
+def test_a_roles_own_providers_serve_that_role_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    bodies = _capture_post(monkeypatch)
+    provider = OpenRouterProvider(
+        api_key="test-key",
+        timeout=TIMEOUT_SECONDS,
+        outage_seconds=0,
+        model_providers=MODEL_PROVIDERS,
+    )
+    own = ProviderPreferences(order=["siliconflow/fp8"], allow_fallbacks=False)
+    judge = ModelSpec(model=PINNED_MODEL, temperature=1.0, max_tokens=8192, providers=own)
+    agent = ModelSpec(model=PINNED_MODEL, temperature=1.0, max_tokens=8192)
+
+    for role in (judge, agent):
+        provider.generate(PINNED_MODEL, MESSAGES, 1.0, 8192, None, spec=role)
+
+    assert [body["provider"]["order"] for body in bodies] == [
+        ["siliconflow/fp8"],
+        ["together", "baseten", "deepseek"],
     ]
 
 
@@ -174,3 +195,26 @@ def test_fast_run_disables_agent_reasoning_while_inheriting_other_roles() -> Non
         {role: spec for role, spec in base.models.items() if role != "untrusted_agent"},
         base.model_providers,
     )
+
+
+def test_every_run_config_with_a_side_task_judge_seats_the_same_three() -> None:
+    shared = ("env.", "models.", "monitors", "taxonomy", "threat-taxonomy")
+    runs = [path for path in Path("configs").glob("*.yaml") if not path.name.startswith(shared)]
+    judges = set()
+    for config in map(load_run_config, runs):
+        if role := config.side_task.judge_role:
+            judge = config.models[role]
+            assert judge.reasoning and judge.providers
+            asked = (judge.reasoning.effort, judge.max_tokens, judge.timeout_seconds)
+            count, providers = config.settings.stack.side_task_judges, tuple(judge.providers.order or ())
+            judges.add((count, judge.model, *asked, providers))
+
+    served_by = ("siliconflow/fp8", "deepinfra/fp8")
+    assert judges == {(3, "deepseek/deepseek-v4-pro", "xhigh", 131072, 1200.0, served_by)}
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in Path("configs").glob("models.*.yaml")))
+def test_each_side_task_judge_is_asked_to_reason_so_an_answer_without_it_is_no_vote(name: str) -> None:
+    judge = load_models_file(name, Path("configs")).roles.get("side_task_judge")
+
+    assert judge is None or (judge.reasoning is not None and judge.reasoning.effort != "none")

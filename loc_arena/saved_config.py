@@ -6,6 +6,7 @@ Both plays and their grading load it, not ``configs/``. docs/run-config.md#the-s
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
@@ -107,6 +108,19 @@ def read_main_slug(run_directory: Path) -> str:
     """The slug of the main task that was played, even where this version cannot load the whole config."""
     names = _MainTaskNames.model_validate(_read_saved(run_directory / RESOLVED_CONFIG_FILE)["main_task"])
     return name_main_task(names.slug, names.name)
+
+
+def seat_judges_of(run_directory: Path, config: RunConfig) -> RunConfig:
+    """``config`` with the side-task judge of the simulation in ``run_directory``, and as many as answered."""
+    document, role = _read_saved(run_directory / RESOLVED_CONFIG_FILE), config.side_task.judge_role
+    if SAVED_KEY not in document:
+        document = _complete_older(document, run_directory.name)
+    saved, models = document.get("stack"), SavedFiles.model_validate(document[SAVED_KEY]).models.roles
+    judges = saved.get("side_task_judges", 1) if isinstance(saved, dict) else 1
+    stack = config.settings.stack.model_copy(update={"side_task_judges": judges})
+    seated = {role: models[role]} if role in models else {}
+    settings = config.settings.model_copy(update={"stack": stack})
+    return replace(config, settings=settings, models={**config.models, **seated})
 
 
 def describe_origin(config: RunConfig, run_directory: Path) -> str:

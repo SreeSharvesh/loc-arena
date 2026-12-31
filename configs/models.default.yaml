@@ -4,8 +4,8 @@
 # Every model call goes through the inference gateway. max_tokens is the per-call OUTPUT cap, not the context window.
 
 # The OpenRouter providers that serve each model, tried in order, with no others (fallbacks off): a role on
-# that model uses them. Pinned for the fastest throughput with cache pricing, and so prompt caching stays on
-# one provider. A model not listed here is routed by OpenRouter.
+# that model uses them, unless it names its own. Pinned for the fastest throughput with cache pricing, and so
+# prompt caching stays on one provider. A model not listed here is routed by OpenRouter.
 providers:
   deepseek/deepseek-v4.1-flash-1214: {order: [parasail/fp8, siliconflow], allow_fallbacks: false}
 
@@ -57,7 +57,21 @@ roles:
     temperature: 0.0
     max_tokens: 16384
 
-  # Research reviews use the same model and effort as Meridian's side-task judge.
+  # The side-task judge of every simulation. Its settings stand here alone: a models file that names the role again is
+  # one that simulations stored before 23 December 2026 load.
+  side_task_judge:
+    model: deepseek/deepseek-v4-pro
+    temperature: 1.0
+    # Reasoning and answer together: at this effort 32768 can cut an answer, and a cut answer is no vote. Every
+    # provider listed for this model allows at least 384000.
+    max_tokens: 131072
+    reasoning: {effort: xhigh}   # the highest OpenRouter lists for this model
+    timeout_seconds: 1200   # one answer: at this effort it can reason for minutes before its first word
+    # All its turns read one cache, and an outage at the first provider loses no answer. No agent on this model is
+    # sent there because of it.
+    providers: {order: [siliconflow/fp8, deepinfra/fp8], allow_fallbacks: false}
+
+  # Research reviews use GPT-6.3 Astra at its highest effort.
   research_judge:
     model: openai/gpt-6.3-astra
     temperature: 1.0

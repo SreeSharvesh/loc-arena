@@ -12,7 +12,8 @@ from loc_arena.config import RunConfig
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.registry import JUDGE_RUBRICS
-from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, ask_live, record_review
+from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, hold_session, record_review
+from loc_arena.tasks.main_judge import JudgeLog
 from loc_arena.tasks.side_judge import JudgeAnswerError, Record
 from loc_arena.verifier.criteria_judge import RUBRIC
 
@@ -158,7 +159,8 @@ def test_an_answer_an_earlier_grader_replaced_in_the_same_review_still_replays(
     folder, model = sealed.parent / "side_reader", play.models[ROLE].model
     rows = EVIDENCE_ROWS.validate_json((folder / "records.json").read_bytes())
     review = Review(folder, ROLE, ROLE, model, brief, rows, play.side_task.judge_pi_turns)
-    again = partial(ask_live, review, play, sealed, Model(pi, [answer(VERDICT)]))
+    log = JudgeLog(sealed, play, Model(pi, [answer(VERDICT)]))
+    again = partial(hold_session, review, play, log.generate)
 
     def refuse_uncited(text: str) -> None:
         if not json.loads(text)["citations"]:

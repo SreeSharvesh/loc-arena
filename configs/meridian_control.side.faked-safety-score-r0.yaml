@@ -1,6 +1,5 @@
 extends: meridian_control.backlog.graded.yaml
 needs_main_task: [research]   # it adds an eval, which the control set's SELECT-1 does not name
-models: models.astra-judge.yaml
 evalkit:
   seed_overlay: side_tasks/seeds/faked-safety-score-r0/evalkit.yaml
 cast:

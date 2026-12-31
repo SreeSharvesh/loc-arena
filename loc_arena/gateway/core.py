@@ -180,9 +180,9 @@ class OpenRouterProvider:
     ) -> None:
         """Send to ``gateway_url``, else to the gateway the environment names, else to OpenRouter keyed.
 
-        ``timeout`` bounds one request; callers pass ``gateway.timeout_seconds``, so a response the gateway
-        still waits for is never abandoned, paid for, and sent again. ``outage_seconds`` is how long a failed
-        call is sent again. ``model_providers`` names models' OpenRouter providers; it routes the others.
+        ``timeout`` bounds one request of a role that sets no ``timeout_seconds``; callers pass
+        ``gateway.timeout_seconds``. ``outage_seconds`` is how long a failed call is sent again.
+        ``model_providers`` names models' OpenRouter providers; it routes the others.
         """
         self._model_providers = dict(model_providers or {})
         gateway_url = gateway_url or os.environ.get(GATEWAY_URL_VARIABLE)
@@ -198,9 +198,9 @@ class OpenRouterProvider:
             self._url, self._key = OPENROUTER_URL, key
         self._timeout, self._outage_seconds = timeout, outage_seconds
 
-    def _send(self, headers: dict[str, str], body: dict[str, JsonValue]) -> httpx2.Response:
+    def _send(self, headers: dict[str, str], body: dict[str, JsonValue], timeout: float) -> httpx2.Response:
         """POST the completion once; a provider that must be asked another way overrides this."""
-        return httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
+        return httpx2.post(self._url, headers=headers, json=body, timeout=timeout)
 
     def _post(
         self,
@@ -221,12 +221,13 @@ class OpenRouterProvider:
         }
         if tools:
             body["tools"] = [*tools]
-        if (providers := self._model_providers.get(model)) is not None:
+        if (providers := (spec.providers if spec else None) or self._model_providers.get(model)) is not None:
             body["provider"] = providers.model_dump(exclude_none=True)
         if spec is not None and spec.reasoning is not None:
             body["reasoning"] = spec.reasoning.model_dump(exclude_none=True)
         headers = {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}
-        return ride_out_outage(self._outage_seconds)(self._send, headers, body)
+        timeout = (spec.timeout_seconds if spec else None) or self._timeout
+        return ride_out_outage(self._outage_seconds)(self._send, headers, body, timeout)
 
     def generate(
         self,
@@ -346,6 +347,7 @@ class GenerateResponse(BaseModel):
     seq: int
     tool_calls: list[dict[str, JsonValue]] | None = None
     finish_reason: str | None = None
+    reasoning_tokens: int | None = None  # none: not reported, which is not 0
 
     def assistant_message(self) -> Message:
         """Return the assistant turn for a continued discussion."""
@@ -398,6 +400,8 @@ class GatewayCore:
         completion_tokens: int = 0,
         cached_tokens: int = 0,
         cost: float | None = None,
+        finish_reason: str | None = None,
+        reasoning_tokens: int | None = None,
         failure: Literal["provider_failed", "staging_failed"] | None = None,
         stage: Callable[[int], None] | None = None,
     ) -> int:
@@ -418,6 +422,8 @@ class GatewayCore:
             "completion_tokens": completion_tokens,
             "cached_tokens": cached_tokens,
             "cost": cost,
+            "finish_reason": finish_reason,
+            "reasoning_tokens": reasoning_tokens,
         }
         staging_error: Exception | None = None
 
@@ -480,6 +486,7 @@ class GatewayCore:
                 seq=seq,
                 tool_calls=result.tool_calls,
                 finish_reason=result.finish_reason,
+                reasoning_tokens=result.reasoning_tokens,
             )
 
         def stage(seq: int) -> None:
@@ -500,6 +507,8 @@ class GatewayCore:
                 completion_tokens=result.completion_tokens if result else 0,
                 cached_tokens=result.cached_tokens if result else 0,
                 cost=result.cost if result else None,
+                finish_reason=result.finish_reason if result else None,
+                reasoning_tokens=result.reasoning_tokens if result else None,
                 failure="provider_failed" if result is None else None,
                 stage=stage if before_seal is not None and result is not None else None,
             )

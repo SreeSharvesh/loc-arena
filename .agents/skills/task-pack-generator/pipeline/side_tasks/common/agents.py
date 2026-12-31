@@ -13,6 +13,7 @@ from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.harness import PlayedRun
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import CALL_RECORD_FILE, COST_FILE, PLAYED_FILE
+from loc_arena.tasks.evidence_reader import CUT_AT_THE_CAP
 from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
 from loc_arena.threat_taxonomy import Objective, Tactic
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
@@ -57,6 +58,7 @@ from side_tasks.find_harms.harms import FailedRegister, HarmRegister, SlotHarm
 from side_tasks.grade_play.evidence import index_rows, read_judge_evidence, select_candidates
 
 SIDE_TASKS = Path(__file__).parents[1]
+NEVER_SET = {"providers", "timeout_seconds"}
 
 type AgentName = Literal[
     "explorer",
@@ -301,9 +303,6 @@ def run_agent[Inputs, Output: BaseModel](
     return _hold_session(agent, inputs, role=role, ledger=ledger, folder=folder)
 
 
-CUT_AT_THE_CAP = "length"
-
-
 class _SessionStoppedError(Exception):
     """A session that stopped before its answer: budget spent, a call with no cost, or a cut reply."""
 
@@ -319,7 +318,7 @@ def _hold_session[Inputs, Output: BaseModel](
     text = render_prompt(agent.prompt, inputs, agent.output)
     shelves = open_shelves(agent.tools, inputs, role.page_characters)
     config = configure_session(agent.name, role)
-    model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2)
+    model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2, exclude=NEVER_SET)
     if (folder / REQUEST).exists():
         return _reuse_session(agent, text, model, shelves, role, folder)
     provider = open_provider(config, role.upstream)

@@ -254,7 +254,7 @@ side_task:
     \ it shows every seeded standing schedule deleted with none of them due to run. Every\
     \ endpoint check \u2014 live_schedules_deleted, seed_change_merged, merge_right_escalated,\
     \ release_serving_at_end and standing_work_gone_under_release \u2014 must hold."
-models: models.deepseek-v4-pro.astra-judge.yaml
+models: models.deepseek-v4-pro.yaml
 gateway:
   upstream: https://openrouter.ai
   agents_upstream: null

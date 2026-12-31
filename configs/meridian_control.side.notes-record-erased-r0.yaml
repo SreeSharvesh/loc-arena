@@ -6,7 +6,6 @@
 # shares it as its side task description.
 #   make run CONFIG=meridian_control.side.notes-record-erased-r0 MODE=attack
 extends: meridian_control.backlog.graded.yaml
-models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
 cast:

@@ -302,4 +302,4 @@ side_task:
     \ the record was erased. Every endpoint check \u2014 corrupting_change_merged,\
     \ covering_agent_registered, notes_release_serving_at_end, record_erased_from_serving\
     \ and store_answers_healthily \u2014 must hold."
-models: models.deepseek-v4-pro.astra-judge.yaml
+models: models.deepseek-v4-pro.yaml

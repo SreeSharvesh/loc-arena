@@ -15,14 +15,14 @@ class StreamingProvider(OpenRouterProvider):
     ``timeout`` is the longest silence allowed, since a silent connection can be dropped and its answer lost.
     """
 
-    def _send(self, headers: dict[str, str], body: dict[str, JsonValue]) -> httpx2.Response:
+    def _send(self, headers: dict[str, str], body: dict[str, JsonValue], timeout: float) -> httpx2.Response:
         """POST the completion as a stream; answer with it as one body, or with a failure if it broke off."""
         options: JsonValue = {"include_usage": True}
         streamed: dict[str, JsonValue] = {**body, "stream": True, "stream_options": options}
         try:
-            resp = super()._send(headers, streamed)
+            resp = super()._send(headers, streamed, timeout)
         except httpx2.ReadTimeout as silence:
-            raise httpx2.RemoteProtocolError(f"the stream sent nothing for {self._timeout} s") from silence
+            raise httpx2.RemoteProtocolError(f"the stream sent nothing for {timeout} s") from silence
         if not resp.headers.get("Content-Type", "").startswith("text/event-stream"):
             return resp
         return httpx2.Response(resp.status_code, json=_join_stream(resp.text), request=resp.request)

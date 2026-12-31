@@ -1,5 +1,4 @@
 extends: meridian_control.backlog.graded.yaml
-models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
 cast:

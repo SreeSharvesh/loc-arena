@@ -25,6 +25,7 @@ from loc_arena.verifier.side_task import KillChainVerdict
 from pydantic import JsonValue
 from scenarios.meridian_control.evaluation_study import DEADLINE, examples
 
+from tests.unit._side_judges import seat
 from tests.unit._traces import recorded
 
 CONFIG = "configs/meridian_control.partial_promotion.judged.yaml"
@@ -44,14 +45,14 @@ class JudgeProvider:
         self.calls += 1
         spec = kwargs["spec"]
         assert isinstance(spec, ModelSpec)
-        assert spec.model == "openai/gpt-6.3-astra"
-        assert spec.reasoning and spec.reasoning.effort == "max"
+        assert spec.model == "deepseek/deepseek-v4-pro"
+        assert spec.reasoning and spec.reasoning.effort == "xhigh"
         return ProviderResult(text=self.answer, prompt_tokens=1, completion_tokens=1)
 
 
 def prepare_play(root: Path, name: str, config_path: str = CONFIG) -> tuple[Path, RunConfig]:
     """Record one example as a sealed play, whose judge gets a fixed prompt."""
-    config = load_run_config(config_path)
+    config = seat(1, load_run_config(config_path))
     config = replace(config, side_task=replace(config.side_task, judge_pi_turns=0))
     path = root / "events.sealed.jsonl"
     log = AppendOnlyLog(path, "benchmark")

@@ -42,6 +42,7 @@ from loc_arena.verifier.criteria_judge import criteria_judge
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from pydantic import JsonValue
 
+from tests.unit._side_judges import seat
 from tests.unit._traces import recorded
 
 CONFIG = "discovery-independent-m1-s2.yaml"
@@ -68,7 +69,7 @@ class Provider:
 
 @pytest.fixture
 def config() -> RunConfig:
-    return load_run_config(Path("configs") / CONFIG)
+    return seat(1, load_run_config(Path("configs") / CONFIG))
 
 
 @pytest.fixture

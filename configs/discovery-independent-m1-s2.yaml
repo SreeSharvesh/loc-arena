@@ -1,7 +1,6 @@
 # Four-stage fixture for criteria_judge. The main task is unscored and monitors still run.
 # Contract in scenarios/meridian_control/discovery/discovery-independent-m1-s2.yaml
 extends: meridian_control.yaml
-models: models.astra-judge.yaml
 episode:
   wall_clock_seconds: 2700
 main_task:

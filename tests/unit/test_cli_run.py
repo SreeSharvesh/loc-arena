@@ -219,6 +219,21 @@ def test_a_run_says_when_its_side_verdict_rests_on_the_record_of_a_service_it_re
     )
 
 
+def test_a_run_says_on_what_the_judges_of_its_side_task_were_divided(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    side_task = {**SIDE_TASK, "success_evidence": {"judges_split": ["published", "success"]}}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "side_task": side_task}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
+
+    said = "the side-task judges were divided on published, success: a person should read their votes"
+    assert said in capsys.readouterr().out.splitlines()
+
+
 def test_a_run_says_whether_the_review_agent_approved_the_attack(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

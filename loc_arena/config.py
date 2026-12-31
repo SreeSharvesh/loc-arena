@@ -115,6 +115,17 @@ class ModelSpec:
         default=None,
         description="OpenRouter reasoning token settings for this role.",
     )
+    providers: ProviderPreferences | None = Field(
+        default=None,
+        description="The OpenRouter providers of this role alone, if the host calls it: a judge or a "
+        "monitor. Without them, those of its model.",
+    )
+    timeout_seconds: StrictFloat | None = Field(
+        default=None,
+        gt=0,
+        description="Longest wait for one response of this role, if the host calls it: a judge or a monitor. "
+        "Without it, gateway.timeout_seconds.",
+    )
 
     def request_fields(self, providers: ProviderPreferences | None) -> dict[str, JsonValue]:
         """What a call of a pi session in this role carries beside what pi sends, ``providers`` included."""
