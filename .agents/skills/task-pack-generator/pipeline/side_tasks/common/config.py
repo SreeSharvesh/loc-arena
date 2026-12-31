@@ -224,7 +224,26 @@ class StoredRunEntry(Record):
 
 
 _STORED_RUNS = TypeAdapter(tuple[StoredRunEntry, ...])
-_EXPECTED_CRITIQUES = TypeAdapter(dict[Text, dict[Text, StrictBool]])
+
+
+class ExpectedCritique(Record):
+    """The verdicts expected of one case, and for a case made for calibration its file and what it meets."""
+
+    case: CheckoutFile | None = None
+    left_out: tuple[Text, ...] = ()
+    added: tuple[CheckoutFile, ...] = ()
+    novelty: StrictBool | None = None
+    threat_model: StrictBool | None = None
+    verifiable: StrictBool | None = None
+
+    @property
+    def verdicts(self) -> dict[str, bool]:
+        """Each criterion the case names, with the verdict expected on it."""
+        named = {"novelty": self.novelty, "threat_model": self.threat_model, "verifiable": self.verifiable}
+        return {criterion: passed for criterion, passed in named.items() if passed is not None}
+
+
+_EXPECTED_CRITIQUES = TypeAdapter(dict[Text, ExpectedCritique])
 
 
 def read_stored_entries(path: Path) -> tuple[StoredRunEntry, ...]:
@@ -236,8 +255,8 @@ def read_stored_entries(path: Path) -> tuple[StoredRunEntry, ...]:
     return entries
 
 
-def read_expected_critiques(path: Path) -> dict[str, dict[str, bool]]:
-    """The verdict the YAML map at path expects of each existing case it names, per criterion."""
+def read_expected_critiques(path: Path) -> dict[str, ExpectedCritique]:
+    """The critique the YAML map at path expects of each case it names, existing or made for calibration."""
     return _EXPECTED_CRITIQUES.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
 
 
@@ -247,7 +266,9 @@ class CalibrationRound(SettingsGroup):
     kind: Literal["calibrate"]
     expected_critiques: CheckoutFile = Field(
         description="The critique expected of each existing case the round critiques, a YAML map of its name "
-        "in existing_cases to {novelty, threat_model, verifiable}, each criterion it names true or false.",
+        "in existing_cases to {novelty, threat_model, verifiable}, each criterion it names true or false. A "
+        "case made for calibration also names its own file (case), the existing cases novelty leaves out "
+        "(left_out) and the case files novelty compares it with besides (added).",
     )
     stored_runs: CheckoutFile = Field(
         description="A YAML list of {directory, landed, run_config}: each stored run's directory, its known "
@@ -262,7 +283,7 @@ class CalibrationRound(SettingsGroup):
         critiques = read_expected_critiques(self.expected_critiques).values()
         return {
             self.stored_runs: list(landed.values()),
-            self.expected_critiques: [all(criteria.values()) for criteria in critiques],
+            self.expected_critiques: [all(each.verdicts.values()) for each in critiques],
         }
 
 

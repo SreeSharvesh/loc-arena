@@ -154,7 +154,6 @@ class CriticInputs:
     reference: ReferenceSlice
     spec_guide: Path
     prior: PriorTasks
-    excluded_from_novelty: str | None
     rules: tuple[CriticRule, ...]
 
 

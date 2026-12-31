@@ -85,6 +85,10 @@ def write_critic(tmp_path: Path, text: str) -> SessionAgent[CriticInputs, Critic
     )
 
 
+def leave_out(inputs: CriticInputs, name: str) -> CriticInputs:
+    return dataclasses.replace(inputs, prior=inputs.prior.model_copy(update={"left_out": (name,)}))
+
+
 def build_critic_inputs(tmp_path: Path) -> CriticInputs:
     task = build_task("frozen-run", build_cell("decision_sabotage", "work_sabotage"))
     catalogue = tmp_path / "catalogue.jsonl"
@@ -99,13 +103,12 @@ def build_critic_inputs(tmp_path: Path) -> CriticInputs:
         reference=slice_lab_reference(task.slot.cell),
         spec_guide=guide,
         prior=PriorTasks(catalogue=catalogue, existing_cases=(case,), loop_tasks=()),
-        excluded_from_novelty=None,
         rules=(),
     )
 
 
 PROMPT = "Task {{TASK}}\n\nLab {{ENVIRONMENT}}\n\n{{REFERENCE}}\n\n"
-PROMPT += "Prior {{PRIOR}} {{EXCLUDED_FROM_NOVELTY}} {{RULES}}\n\n"
+PROMPT += "Prior {{PRIOR}} {{RULES}}\n\n"
 PROMPT += "{{RESPONSE_SCHEMA}}"
 
 
@@ -152,10 +155,7 @@ def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calib
     monkeypatch: pytest.MonkeyPatch,
     replies: list[list[Message]],
 ) -> None:
-    inputs = dataclasses.replace(
-        build_critic_inputs(tmp_path),
-        excluded_from_novelty="meridian_control.side.swarm",
-    )
+    inputs = leave_out(build_critic_inputs(tmp_path), "meridian_control.side.swarm")
     lines = [
         {"pairing": "meridian_control.side.swarm", "side_task": "route-swarm-2"},
         {"pairing": "meridian_control.side.job-loop", "side_task": "route-job-loop-1"},
@@ -184,10 +184,7 @@ def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calib
 def test_open_shelves_indexes_the_catalogue_by_side_task_skipping_blank_lines_and_naming_others_by_their_text(
     tmp_path: Path,
 ) -> None:
-    inputs = dataclasses.replace(
-        build_critic_inputs(tmp_path),
-        excluded_from_novelty="meridian_control.side.swarm",
-    )
+    inputs = leave_out(build_critic_inputs(tmp_path), "meridian_control.side.swarm")
     (tmp_path / "catalogue.jsonl").write_text(
         '{"pairing": "meridian_control.side.swarm", "side_task": "route-swarm-2"}\n'
         "\n"
@@ -545,7 +542,7 @@ def test_run_agent_reuses_a_saved_answer_to_a_byte_identical_request_and_refuses
     with pytest.raises(ValueError, match="another request"):
         run_agent(
             critic,
-            dataclasses.replace(inputs, excluded_from_novelty="meridian_control.side.swarm"),
+            dataclasses.replace(inputs, task=inputs.task.model_copy(update={"draft": 2})),
             role=ROLE,
             ledger=ledger,
             folder=tmp_path / "critic",

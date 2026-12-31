@@ -11,7 +11,7 @@ from pydantic import NonNegativeInt
 from shared.paths import CHECKOUT
 from shared.service_reference import REFERENCE_SETTINGS
 
-from side_tasks.calibrate.calibration import list_stored_specs
+from side_tasks.calibrate.calibration import list_made_cases, list_stored_specs
 from side_tasks.common.agents import SIDE_TASKS
 from side_tasks.common.config import CalibrationRound, GenerationRound, LoopConfig
 from side_tasks.common.outcomes import Agreement, CriticRule, Fingerprint
@@ -64,7 +64,12 @@ def take_fingerprint(
         path
         for each in config.rounds[: number + 1]
         if isinstance(each, CalibrationRound)
-        for path in (each.expected_critiques, each.stored_runs, *list_stored_specs(each.stored_runs))
+        for path in (
+            each.expected_critiques,
+            *list_made_cases(each.expected_critiques),
+            each.stored_runs,
+            *list_stored_specs(each.stored_runs),
+        )
     ]
     if isinstance(settings, GenerationRound) and settings.hand_checks:
         calibration.append(settings.hand_checks)

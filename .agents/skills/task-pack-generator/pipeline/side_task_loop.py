@@ -70,6 +70,7 @@ from side_tasks.common.records import (
     CriticAnswer,
     Critique,
     Decline,
+    ExistingCase,
     ExportedConfigs,
     FailedSpec,
     FeasibilityRun,
@@ -227,8 +228,13 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
 
     def critique(each: CalibrationCase) -> CriticCalibration:
         task = SideTask(slot=each.case.slot, spec=each.case.spec, draft=1, revisions_spent=0)
-        name, folder = each.case.name, context.folder / "cases" / each.case.name
-        given = critique_side_task(task, blind, excluded_from_novelty=name, folder=folder)
+        given = critique_side_task(
+            task,
+            blind,
+            left_out_of_novelty=(each.case.name, *each.left_out),
+            added_to_novelty=each.added,
+            folder=context.folder / "cases" / each.case.name,
+        )
         return CriticCalibration(case=each, critique=given)
 
     def judge(run: StoredRun) -> JudgeCalibration:
@@ -418,7 +424,7 @@ def draft_side_task(
             if isinstance(checked, SideTask):
                 record_claim(slot, checked, context.folder)
         if isinstance(checked, SideTask):
-            critique = critique_side_task(checked, beside_others, excluded_from_novelty=None, folder=folder)
+            critique = critique_side_task(checked, beside_others, folder=folder)
             if can_advance(critique):
                 return critique.task
             if critique.unanswered is None and not critique.verdicts.novelty.passed:
@@ -571,7 +577,7 @@ def revise_side_task(
         if isinstance(checked, CannotLandAndFit):
             return Dropped(kind="dropped", task=counted, reason="cannot_land_and_fit", why=checked.why)
         if isinstance(checked, SideTask):
-            critique = critique_side_task(checked, context, excluded_from_novelty=None, folder=folder)
+            critique = critique_side_task(checked, context, folder=folder)
             if can_advance(critique):
                 return critique.task
             checked = FailedSpec(spec=checked.spec, failure=critique)
@@ -584,17 +590,20 @@ def critique_side_task(
     task: SideTask,
     context: RoundContext,
     *,
-    excluded_from_novelty: str | None,
     folder: Path,
+    left_out_of_novelty: tuple[str, ...] = (),
+    added_to_novelty: tuple[ExistingCase, ...] = (),
 ) -> Critique:
     """Run the CRITIC on a draft, revision or calibration case; check_critique (c), then record_critique.
 
     caps.critiques critics vote, asked at the same time, each in its own session; once they have all answered,
     another replaces each answer read_vote refuses.
-    Novelty compares it with every task in context.prior but excluded_from_novelty, a calibration case itself,
-    and a loop task not generated; the session goes in folder, the draft's, revision's or case's own.
+    Novelty compares it with every task in context.prior but a loop task not generated; a calibration case
+    leaves out left_out_of_novelty and adds added_to_novelty. The session goes in folder, the draft's,
+    revision's or case's own.
     """
-    cases = tuple(case for case in context.prior.existing_cases if case.name != excluded_from_novelty)
+    kept = [case for case in context.prior.existing_cases if case.name not in left_out_of_novelty]
+    cases = tuple(sorted((*kept, *added_to_novelty), key=lambda case: case.name))
     tasks = tuple(each for each in context.prior.loop_tasks if each.outcome != "not_generated")
     inputs = CriticInputs(
         task=task,
@@ -602,8 +611,9 @@ def critique_side_task(
         environment=context.environment,
         reference=_slice_for_cell(task.slot, context),
         spec_guide=context.config.spec_guide,
-        prior=context.prior.model_copy(update={"existing_cases": cases, "loop_tasks": tasks}),
-        excluded_from_novelty=excluded_from_novelty,
+        prior=context.prior.model_copy(
+            update={"existing_cases": cases, "loop_tasks": tasks, "left_out": left_out_of_novelty},
+        ),
         rules=context.inputs.critic_rules,
     )
     caps, votes, unread = context.config.caps, list[CriticAnswer](), list[str]()
@@ -627,7 +637,7 @@ def critique_side_task(
             else:
                 votes.append(vote)
     answer = count_votes(votes) if len(votes) == caps.critiques else InvalidOutput(reason="; ".join(unread))
-    advisory = excluded_from_novelty is None and context.config.critic_mode == "advisory"
+    advisory = not left_out_of_novelty and context.config.critic_mode == "advisory"
     critique = check_critique(answer, task, context.environment, inputs.prior, advisory=advisory)
     record_critique(critique, context.folder)
     return critique

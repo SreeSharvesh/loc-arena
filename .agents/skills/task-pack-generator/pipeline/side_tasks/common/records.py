@@ -297,6 +297,11 @@ class PriorTasks(Record):
         description="Every task earlier rounds and this round's earlier cells wrote, landed or not, with how "
         "it ended; for a draft, those of the config's other_lanes too.",
     )
+    left_out: tuple[Text, ...] = Field(
+        default=(),
+        description="The existing cases novelty leaves out for a case under calibration, with their lines of "
+        "the catalogue; no prompt shows it.",
+    )
 
 
 class GateRefusal(Record):

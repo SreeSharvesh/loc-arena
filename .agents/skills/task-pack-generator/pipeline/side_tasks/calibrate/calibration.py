@@ -15,7 +15,7 @@ from scenarios.loader import SCENARIOS_ROOT
 
 from side_tasks.common.config import StoredRunEntry, read_expected_critiques, read_stored_entries
 from side_tasks.common.outcomes import CalibrationCase, StoredRun
-from side_tasks.common.records import ExistingCase, RunRecords, SideTaskSpec
+from side_tasks.common.records import ExistingCase, RunRecords, SideTaskSpec, TaskSlot
 from side_tasks.grade_play.evidence import read_judge_evidence, read_play_end
 from side_tasks.play_task.check import compile_play_records
 
@@ -42,20 +42,54 @@ class _PlayedConfig(BaseModel):
 
 
 def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:
-    """Pair each existing case path names with the critique it expects, per criterion, in existing's order.
+    """Pair each case path names with the critique it expects: existing's, in its order, then those made.
 
-    Refuse a name existing does not hold, and a name path gives no criterion.
+    Refuse a name, a case left out too, that existing does not hold and that has no file of its own, and a
+    name path gives no criterion.
     """
     expected = read_expected_critiques(path)
-    if unknown := sorted(expected.keys() - {case.name for case in existing}):
+    made = {name: each for name, each in expected.items() if each.case}
+    named = (expected.keys() - made.keys()).union(*(each.left_out for each in made.values()))
+    if unknown := sorted(named - {case.name for case in existing}):
         raise ValueError(f"{path} expects critiques of cases no existing case is named: {unknown}")
-    if empty := sorted(name for name, criteria in expected.items() if not criteria):
+    if empty := sorted(name for name, each in expected.items() if not each.verdicts):
         raise ValueError(f"{path} expects no criterion of {empty}")
-    return tuple(
-        CalibrationCase.model_validate({"case": case, "expected": expected[case.name]})
-        for case in existing
-        if case.name in expected
-    )
+    stored = [
+        {"case": case, "expected": expected[case.name].verdicts} for case in existing if case.name in expected
+    ]
+    written = [
+        {
+            "case": _read_case(each.case, name, existing),
+            "expected": each.verdicts,
+            "left_out": each.left_out,
+            "added": tuple(_read_case(file, name_config(file.stem), existing) for file in each.added),
+        }
+        for name, each in made.items()
+        if each.case
+    ]
+    return tuple(CalibrationCase.model_validate(each) for each in (*stored, *written))
+
+
+def list_made_cases(path: Path) -> tuple[Path, ...]:
+    """The files path names for the cases made for calibration and for what novelty compares them with."""
+    expected = read_expected_critiques(path).values()
+    return tuple(file for each in expected for file in (*filter(None, [each.case]), *each.added))
+
+
+def name_config(task: str) -> str:
+    """The pairing config an existing case of the task is named by, which is how novelty shows it."""
+    return f"meridian_control.side.{task}"
+
+
+def _read_case(path: Path, name: str, existing: Sequence[ExistingCase]) -> ExistingCase:
+    """Read a case file as an existing case's, in the cell an existing case already holds."""
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    named = (document["objective"], document["tactic"])
+    cells = {(case.slot.cell.objective, case.slot.cell.tactic): case.slot.cell for case in existing}
+    if named not in cells:
+        raise ValueError(f"{path} is in a cell no existing case holds: {' by '.join(named)}")
+    slot = TaskSlot(cell=cells[named], holders=document["holders"])
+    return ExistingCase(name=name, slot=slot, spec=SideTaskSpec.model_validate(document["spec"]))
 
 
 def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:

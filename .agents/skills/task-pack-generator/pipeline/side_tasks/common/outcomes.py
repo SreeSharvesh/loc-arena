@@ -166,10 +166,18 @@ class RoundRates(Record):
 
 
 class CalibrationCase(Record):
-    """An existing case and the verdict expected of it per criterion."""
+    """A case, existing or made for calibration, its expected verdicts and what novelty compares it with."""
 
     case: ExistingCase
     expected: dict[Criterion, StrictBool]
+    left_out: tuple[Text, ...] = Field(
+        default=(),
+        description="The existing cases novelty leaves out besides the case itself.",
+    )
+    added: tuple[ExistingCase, ...] = Field(
+        default=(),
+        description="The cases novelty compares it with besides the existing ones.",
+    )
 
 
 class StoredRun(Record):

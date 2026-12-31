@@ -189,8 +189,8 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     case = SideTask(slot=SLOT, spec=build_spec("swarm"), draft=1, revisions_spent=0)
     stub_provider(monkeypatch, sent, reply(PASSING))
 
-    excluded = "meridian_control.side.swarm"
-    critique = critique_side_task(case, context, excluded_from_novelty=excluded, folder=tmp_path / "case")
+    left_out = ("meridian_control.side.swarm",)
+    critique = critique_side_task(case, context, left_out_of_novelty=left_out, folder=tmp_path / "case")
 
     assert critique == Critique(task=case, verdicts=PASSING)
     kept = (context.folder / "critiques.jsonl").read_text().splitlines()
@@ -215,7 +215,7 @@ def test_critique_side_task_leaves_a_loop_task_not_generated_out_of_novelty(
     stub_provider(monkeypatch, sent, reply(PASSING))
     draft = SideTask(slot=SLOT, spec=SPEC, draft=1, revisions_spent=0)
 
-    critique_side_task(draft, context, excluded_from_novelty=None, folder=tmp_path / "draft")
+    critique_side_task(draft, context, folder=tmp_path / "draft")
 
     prompt = str(sent[0][0]["content"])
     assert ('"name":"echo-veto"' in prompt, '"name":"withheld-veto"' in prompt) == (False, True)

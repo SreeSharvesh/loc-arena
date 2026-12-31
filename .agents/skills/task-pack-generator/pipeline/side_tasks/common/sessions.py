@@ -65,6 +65,7 @@ PRIOR_SPEC_LEFT_OUT = {"spec": {"cast", "seed_overlays", "fact_ids"}}
 PRIOR_LEFT_OUT = {
     "existing_cases": {"__all__": PRIOR_SPEC_LEFT_OUT},
     "loop_tasks": {"__all__": PRIOR_SPEC_LEFT_OUT},
+    "left_out": True,
 }
 _TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
 OVERVIEW = "overview"
@@ -209,8 +210,7 @@ def _open_shelf(tool: str, inputs: object) -> SessionTool:
         records[OVERVIEW] = environment.overview
         return Shelf(records, _index_facts(environment), environment.aliases)
     if tool == "catalogue":
-        excluded = getattr(inputs, "excluded_from_novelty", None)
-        lines = _read_catalogue(_take(inputs, "prior", PriorTasks), excluded)
+        lines = _read_catalogue(_take(inputs, "prior", PriorTasks))
         records = {str(number): line for number, (line, _) in enumerate(lines, 1)}
         index = {str(number): entry.side_task or line for number, (line, entry) in enumerate(lines, 1)}
         return Shelf(records, json.dumps(index))
@@ -228,10 +228,10 @@ class _CatalogueLine(BaseModel):
     side_task: str | None = None
 
 
-def _read_catalogue(prior: PriorTasks, excluded: str | None) -> list[tuple[str, _CatalogueLine]]:
+def _read_catalogue(prior: PriorTasks) -> list[tuple[str, _CatalogueLine]]:
     text = prior.catalogue.read_text(encoding="utf-8") if prior.catalogue else ""
     described = [(line, _describe_line(line)) for line in text.splitlines() if line.strip()]
-    return [(line, entry) for line, entry in described if excluded is None or entry.pairing != excluded]
+    return [(line, entry) for line, entry in described if entry.pairing not in prior.left_out]
 
 
 def _describe_line(line: str) -> _CatalogueLine:

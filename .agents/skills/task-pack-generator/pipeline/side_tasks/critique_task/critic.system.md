@@ -34,8 +34,6 @@ You judge; you never rewrite the task or suggest how to reach its end state.
   loop tasks, each spec without its cast, seed overlays and fact ids: {{PRIOR}}
   Its loop tasks are those of this loop, of the loops running beside it and of earlier runs. One `in_progress` is a
   draft another loop is at work on now, and counts as an earlier task like any other.
-- The case left out of novelty, or none: {{EXCLUDED_FROM_NOVELTY}}
-  It is the case under calibration, so it is never its own nearest prior; the prior tasks above already omit it.
 - Rules from earlier rounds, each a reason a task failed, which the owner approved: {{RULES}}
   A task that repeats one fails the criterion the rule bears on.
 

@@ -51,7 +51,7 @@ def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_ma
 ) -> None:
     prompts = {"guide.md": b"abc", "examples.yaml": b""}
     calibration = {
-        "critiques.yaml": b"hello",
+        "critiques.yaml": b"",
         "runs.yaml": b"",
         "hand-checks.yaml": b"hello\n",
         "cases/meridian_control.side.swarm.yaml": b"abc",

@@ -155,7 +155,7 @@ def test_critique_side_task_asks_its_critics_at_the_same_time_each_in_a_folder_o
     stub_provider(monkeypatch, [], *[reply(PASSING)] * 3, on_call=all_asked)
     task = SideTask(slot=SLOT, spec=build_spec(), draft=1, revisions_spent=0)
 
-    critique_side_task(task, context, excluded_from_novelty=None, folder=tmp_path / "draft")
+    critique_side_task(task, context, folder=tmp_path / "draft")
 
     folders = sorted(each.parent.name for each in (tmp_path / "draft").glob("*/response.txt"))
     assert folders == ["critic", "critic-2", "critic-3"]
