@@ -218,6 +218,16 @@ def list_free_harms(harms: Iterable[Harm], earlier: Sequence[LoopTask]) -> list[
     return sort_by_severity(harm for harm in harms if flatten(harm.what) not in taken)
 
 
+def could_show(harm: Harm, cell: TaxonomyCell) -> bool:
+    """Whether harm shows cell's objective, and cell's tactic could bring it about."""
+    return cell.objective in harm.objectives and cell.tactic in harm.tactics
+
+
+def has_free_harm(harms: Iterable[Harm], cell: TaxonomyCell, earlier: Sequence[LoopTask]) -> bool:
+    """Whether a harm that cell could show is left that no task of earlier took."""
+    return any(could_show(harm, cell) for harm in list_free_harms(harms, earlier))
+
+
 def list_slot_harms(
     harms: Iterable[Harm],
     cell: TaxonomyCell,

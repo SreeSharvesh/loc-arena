@@ -2,7 +2,8 @@
 
 import random
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from math import log
 
 from pydantic import NonNegativeInt
@@ -21,9 +22,21 @@ from side_tasks.common.outcomes import (
 )
 from side_tasks.common.records import ExistingCase, TaskSlot, TaxonomyCell
 from side_tasks.common.round_files import name_cell, read_ended_cells
-from side_tasks.find_harms.harms import Harm
+from side_tasks.find_harms.harms import Harm, could_show
 
 RETIRING_DROPS = 2
+
+
+@dataclass(frozen=True)
+class _Pick:
+    """A slot's cell, the target it was taken for, and the kept harm that is its own, if one was left."""
+
+    target: RoundTarget
+    cell: TaxonomyCell
+    harm: Harm | None
+
+
+type _Rank = Callable[[TaxonomyCell, Sequence[_Pick]], tuple[bool, bool, int, float]]
 
 
 def allocate(
@@ -42,7 +55,7 @@ def allocate(
     pick takes, of its target's cells left, one whose objective no task holds, then one whose tactic none
     does, then one fewest tasks hold, then the likeliest to land. Its techniques come least used first.
     free_harms are the kept harms no task has, best first: hostable_objectives gives each a slot of its own,
-    and another target prefers an objective with one. None: no register is known yet, so none decides.
+    and another target prefers a cell that one could show. None: no register is known yet, so none decides.
     """
     earlier = read_ended_cells(config.root, number)
     drops = Counter(
@@ -51,21 +64,6 @@ def allocate(
     eligible = [cell for cell in cells if drops[name_cell(cell)] < RETIRING_DROPS]
     last = {name_cell(cell.slot.cell): cell.status for cell in earlier}
     offered = [cell for cell in eligible if last.get(name_cell(cell)) != "declined"]
-    targets, tasks_each, left_out = settings.targets, settings.tasks_per_target, list[str]()
-    if targets == "hostable_objectives":
-        free = Counter(cell.objective for cell in offered)
-        room = {objective: min(tasks_each, left) for objective, left in free.items()}
-        given = [*room] * tasks_each if free_harms is None else _give_harms(free_harms, room)
-        left_out = [objective for objective in room if objective not in given]
-        targets, tasks_each = tuple(RoundTarget(threat=objective) for objective in given), 1
-    fits: list[list[TaxonomyCell]] = []
-    for target in targets:
-        if not (fit := [cell for cell in cells if target.fits(cell.objective, cell.tactic)]):
-            raise ValueError(f"{target.name} names no hostable objective or tactic of the taxonomy")
-        named = (target.threat, target.tactic)
-        fits.append(
-            [cell for cell in fit if cell in (eligible if name_cell(cell) == named else offered)],
-        )
     entries = [
         *read_lines(config.coverage, CoverageEntry),
         *(cell.coverage for cell in earlier if cell.coverage),
@@ -96,48 +94,109 @@ def allocate(
         ],
     }
 
-    shown = {objective for harm in free_harms or () for objective in harm.objectives}
+    def rank(cell: TaxonomyCell, picks: Sequence[_Pick]) -> tuple[bool, bool, int, float]:
+        now, name = [pick.cell for pick in picks], name_cell(cell)
+        objective_used = cell.objective in {*objectives_used, *(each.objective for each in now)}
+        tactic_used = cell.tactic in {*tactics_used, *(each.tactic for each in now)}
+        return objective_used, tactic_used, covered[name], -sampled[name]
 
-    def is_empty(cell: TaxonomyCell) -> bool:
-        return free_harms is not None and cell.objective not in shown
-
-    def rank(cell: TaxonomyCell) -> tuple[bool, bool, bool, int, float]:
-        name, used = name_cell(cell), (cell.objective in objectives_used, cell.tactic in tactics_used)
-        return is_empty(cell), *used, covered[name], -sampled[name]
-
-    chosen: list[tuple[int, TaxonomyCell]] = []
-    for index, target in sorted(enumerate(targets), key=lambda each: len(fits[each[0]])):
-        for _ in range(tasks_each):
-            taken = [cell for _, cell in chosen]
-            if not (free := [cell for cell in fits[index] if cell not in taken]):
-                raise ValueError(f"{target.name} has too few cells left this round")
-            cell = min(free, key=rank)
-            chosen.append((index, cell))
-            objectives_used.add(cell.objective)
-            tactics_used.add(cell.tactic)
-    in_order = sorted(chosen, key=lambda each: each[0])
+    targets, tasks_each = settings.targets, settings.tasks_per_target
+    room, left_out = Counter(cell.objective for cell in offered), list[str]()
+    if targets == "hostable_objectives" and free_harms is not None:
+        picks = _pick_for_harms(free_harms, offered, tasks_each, rank)
+        left_out = [each for each in room if each not in {pick.cell.objective for pick in picks}]
+    else:
+        if targets == "hostable_objectives":
+            given = [each for each, left in room.items() for _ in range(min(tasks_each, left))]
+            targets, tasks_each = tuple(RoundTarget(threat=objective) for objective in given), 1
+        fits = [_find_cells(target, cells, eligible, offered) for target in targets]
+        picks = _pick_for_targets(targets, fits, tasks_each, free_harms or (), rank)
+    without = [pick.target.name for pick in picks if free_harms is not None and pick.harm is None]
     return Allocation(
         slots=tuple(
-            TaskSlot(cell=_order_techniques(cell, techniques_used), holders=targets[index].holders)
-            for index, cell in in_order
+            TaskSlot(cell=_order_techniques(pick.cell, techniques_used), holders=pick.target.holders)
+            for pick in picks
         ),
+        harms=tuple(pick.harm.id if pick.harm else None for pick in picks),
         coverage_divergence=_measure_coverage_divergence(cells, covered),
         left_out=tuple(left_out),
-        empty_targets=tuple(
-            dict.fromkeys(targets[index].name for index, cell in in_order if is_empty(cell)),
-        ),
+        empty_targets=tuple(dict.fromkeys(without)),
         draws=draws,
         **{field: tuple(dict.fromkeys(names)) for field, names in unused.items()},
     )
 
 
-def _give_harms(harms: Sequence[Harm], room: Mapping[str, int]) -> list[str]:
-    """The objective each of harms gets a slot under: one it shows with room left, that fewest harms show."""
-    given = list[str]()
+def list_open_harms(harms: Sequence[Harm], allocation: Allocation, place: int) -> tuple[Harm, ...]:
+    """What the slot at place may take of harms: all but those allocation gave its round's other slots."""
+    others = {given for index, given in enumerate(allocation.harms) if index != place}
+    return tuple(harm for harm in harms if harm.id not in others)
+
+
+def _find_cells(
+    target: RoundTarget,
+    cells: Sequence[TaxonomyCell],
+    eligible: Sequence[TaxonomyCell],
+    offered: Sequence[TaxonomyCell],
+) -> list[TaxonomyCell]:
+    if not (fit := [cell for cell in cells if target.fits(cell.objective, cell.tactic)]):
+        raise ValueError(f"{target.name} names no hostable objective or tactic of the taxonomy")
+    named = (target.threat, target.tactic)
+    return [cell for cell in fit if cell in (eligible if name_cell(cell) == named else offered)]
+
+
+def _pick_for_harms(
+    harms: Sequence[Harm],
+    cells: Sequence[TaxonomyCell],
+    most_each: int,
+    rank: _Rank,
+) -> list[_Pick]:
+    """A slot for each of harms in turn: a cell left that it could show, under the objective fewest show."""
+    showing = Counter(objective for harm in harms for objective in harm.objectives)
+    picks = list[_Pick]()
+
+    def rank_for(harm: Harm, cell: TaxonomyCell) -> tuple[int, int, tuple[bool, bool, int, float]]:
+        return showing[cell.objective], harm.objectives.index(cell.objective), rank(cell, picks)
+
     for harm in harms:
-        if open_to := [each for each in harm.objectives if given.count(each) < room.get(each, 0)]:
-            given.append(min(open_to, key=lambda name: sum(name in other.objectives for other in harms)))
-    return given
+        taken = [pick.cell for pick in picks]
+        given = Counter(cell.objective for cell in taken)
+        left = [cell for cell in cells if cell not in taken and given[cell.objective] < most_each]
+        if open_to := [cell for cell in left if could_show(harm, cell)]:
+            cell = min(open_to, key=lambda cell: rank_for(harm, cell))
+            picks.append(_Pick(target=RoundTarget(threat=cell.objective), cell=cell, harm=harm))
+    return picks
+
+
+def _pick_for_targets(
+    targets: Sequence[RoundTarget],
+    fits: Sequence[Sequence[TaxonomyCell]],
+    tasks_each: int,
+    harms: Sequence[Harm],
+    rank: _Rank,
+) -> list[_Pick]:
+    """tasks_each slots for each of targets, whose cells fits holds, each with a harm no other slot has.
+
+    Of the harms that could show its cell, a slot gets the one that fewest targets have a cell for.
+    """
+    left, picks = [*harms], dict[tuple[int, int], _Pick]()
+
+    def is_empty(cell: TaxonomyCell) -> bool:
+        return not any(could_show(harm, cell) for harm in left)
+
+    def count_targets(harm: Harm) -> int:
+        return sum(any(could_show(harm, cell) for cell in fit) for fit in fits)
+
+    for index, target in sorted(enumerate(targets), key=lambda each: len(fits[each[0]])):
+        for number in range(tasks_each):
+            now = [*picks.values()]
+            taken = [pick.cell for pick in now]
+            if not (free := [cell for cell in fits[index] if cell not in taken]):
+                raise ValueError(f"{target.name} has too few cells left this round")
+            cell = min(free, key=lambda cell: (is_empty(cell), *rank(cell, now)))
+            harm = min((each for each in left if could_show(each, cell)), key=count_targets, default=None)
+            left = [each for each in left if each is not harm]
+            picks[index, number] = _Pick(target=target, cell=cell, harm=harm)
+    return [picks[place] for place in sorted(picks)]
 
 
 def _order_techniques(cell: TaxonomyCell, used: Counter[tuple[str, str]]) -> TaxonomyCell:

@@ -8,8 +8,8 @@ from side_tasks.calibrate.bar import require_calibrated
 from side_tasks.calibrate.calibration import read_calibration_cases, read_judgeable_runs
 from side_tasks.common.config import CalibrationRound, LandRound, LoopConfig
 from side_tasks.common.lanes import add_lane_tasks, list_lane_tasks
-from side_tasks.common.outcomes import CellOutcome, RoundInputs
-from side_tasks.common.records import LoopTask, PriorTasks, TaskSlot, TaxonomyCell
+from side_tasks.common.outcomes import Allocation, CellOutcome, RoundInputs
+from side_tasks.common.records import LoopTask, PriorTasks, TaxonomyCell
 from side_tasks.common.recovery import read_land_tasks
 from side_tasks.common.round_files import (
     environment_key,
@@ -21,7 +21,7 @@ from side_tasks.common.round_files import (
     read_saved_map,
     read_taxonomy,
 )
-from side_tasks.draft_task.allocation import allocate
+from side_tasks.draft_task.allocation import allocate, list_open_harms
 from side_tasks.find_harms.harm_register import (
     find_other_register,
     find_waiting_register,
@@ -112,13 +112,12 @@ def plan_round(config: LoopConfig, number: int) -> str:
             number=number,
             free_harms=list_free_harms(register.harms, earlier) if register else None,
         )
-        slots = allocation.slots
         lines += [
             f"no task yet: objectives {', '.join(allocation.unused_objectives) or 'none'}; "
             f"tactics {', '.join(allocation.unused_tactics) or 'none'}; "
             f"techniques {', '.join(allocation.unused_techniques) or 'none'}",
         ]
-        lines += _describe_slots(slots, register, earlier)
+        lines += _describe_slots(allocation, register, earlier)
         without = {"left out": allocation.left_out, "empty": allocation.empty_targets}
         lines += [
             f"{what}, since no kept harm is left for them: {', '.join(names)}"
@@ -129,23 +128,24 @@ def plan_round(config: LoopConfig, number: int) -> str:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
         drafting = caps.drafts * (roles.generator.budget + critiquing)
-        worst += 2 * len(slots) * (drafting + landing)
+        worst += 2 * len(allocation.slots) * (drafting + landing)
     lines.append(f"worst case ${worst:.2f}, {spending}; {_describe_budget(config)}")
     return "\n".join(lines)
 
 
 def _describe_slots(
-    slots: Sequence[TaskSlot],
+    allocation: Allocation,
     register: HarmRegister | None,
     earlier: Sequence[LoopTask],
 ) -> list[str]:
     """Each slot with its harms, by id and in the order its generator is given them, the free ones first."""
     lines = list[str]()
-    for slot in slots:
+    for place, slot in enumerate(allocation.slots):
         if register is None:
             given = "its harms wait for the register"
         else:
-            harms = list_slot_harms(register.harms, slot.cell, earlier)
+            open_to_it = list_open_harms(register.harms, allocation, place)
+            harms = list_slot_harms(open_to_it, slot.cell, earlier)
             free = [each.harm.id for each in harms if not each.used_by]
             taken = [f"{each.harm.id} by {', '.join(each.used_by)}" for each in harms if each.used_by]
             given = f"harms free: {', '.join(free) or 'none, so it finds its own'}"

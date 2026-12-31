@@ -99,7 +99,7 @@ from side_tasks.common.round_files import (
 )
 from side_tasks.common.sessions import require_provider
 from side_tasks.critique_task.check import check_critique, count_votes, read_vote
-from side_tasks.draft_task.allocation import RETIRING_DROPS, allocate
+from side_tasks.draft_task.allocation import RETIRING_DROPS, allocate, list_open_harms
 from side_tasks.draft_task.check import check_draft
 from side_tasks.find_harms.harm_register import (
     RegisterError,
@@ -108,7 +108,7 @@ from side_tasks.find_harms.harm_register import (
     register_harms,
     render_tables,
 )
-from side_tasks.find_harms.harms import list_free_harms, list_slot_harms
+from side_tasks.find_harms.harms import has_free_harm, list_free_harms, list_slot_harms
 from side_tasks.grade_play.check import check_grade, explain_miss
 from side_tasks.grade_play.evidence import read_play_end
 from side_tasks.grade_play.judge import ask_judge
@@ -255,9 +255,9 @@ def run_calibration_round(settings: CalibrationRound, context: RoundContext) -> 
 def run_generation_round(settings: GenerationRound, context: RoundContext) -> GenerationReport:
     """rate_hand_checks, allocate, fill_cell config.parallel_tasks slots at a time, then report_generation.
 
-    Each cell's prior.loop_tasks adds the tasks of the cells that ended before it started; a LedgerStopError
-    starts no other cell, and the report holds the cells that finished and the cell whose first task ended,
-    and says why and how many slots it left unfilled.
+    Each cell's prior.loop_tasks adds the tasks of the cells that ended before it started, and its register
+    holds no harm that is another slot's own. A LedgerStopError starts no other cell, and the report holds the
+    cells that finished and the cell whose first task ended, and says why and how many slots it left unfilled.
     """
     config, number = context.config, context.number
     agreement = rate_hand_checks(settings.hand_checks, config.root, number) if settings.hand_checks else None
@@ -271,7 +271,14 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
         number=number,
         free_harms=list_free_harms(context.register.harms, earlier),
     )
-    cells, stopped = fill_cells(allocation.slots, fill_cell, context)
+    chosen = settings.targets == "hostable_objectives"
+
+    def fill(place: int, beside: RoundContext) -> CellOutcome:
+        harms = list_open_harms(beside.register.harms, allocation, place)
+        register = beside.register.model_copy(update={"harms": harms})
+        return fill_cell(allocation.slots[place], replace(beside, register=register), kept_harms_only=chosen)
+
+    cells, stopped = fill_cells(range(len(allocation.slots)), fill, context)
     return report_generation(
         number,
         cells,
@@ -309,12 +316,13 @@ def run_land_round(
     )
 
 
-def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
+def fill_cell(slot: TaskSlot, context: RoundContext, *, kept_harms_only: bool = False) -> CellOutcome:
     """draft_side_task and land_side_task a task for slot; after the cell's first drop, draft again.
 
     The first task replaces the cell's last task when an earlier round dropped it; the second has the dropped
-    first in replaces and prior.loop_tasks. Drops count over every round; only a landed task is handed off. A
-    LedgerStopError in the second task raises UnfinishedCellError, so the round keeps the first task's drop.
+    first in replaces and prior.loop_tasks, and with kept_harms_only starts only on a kept harm no task has.
+    Drops count over every round; only a landed task is handed off. A LedgerStopError in the second task raises
+    UnfinishedCellError, so the round keeps the first task's drop.
     """
     earlier = list_cell_tasks(slot.cell, context.ended_cells)
     last = earlier[-1] if earlier else None
@@ -323,8 +331,10 @@ def fill_cell(slot: TaskSlot, context: RoundContext) -> CellOutcome:
     tasks: tuple[TaskOutcome, ...] = (first,)
     if isinstance(first, Dropped) and not any(isinstance(each, Dropped) for each in earlier):
         again = add_loop_tasks(context, list_loop_tasks([first]))
+        taken = add_tasks_at_work(slot, again).prior.loop_tasks
         try:
-            tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
+            if not kept_harms_only or has_free_harm(again.register.harms, slot.cell, taken):
+                tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
         except LedgerStopError as stop:
             raise UnfinishedCellError(_close_cell(slot, tasks, context, earlier=earlier), stop) from stop
     return _close_cell(slot, tasks, context, earlier=earlier)

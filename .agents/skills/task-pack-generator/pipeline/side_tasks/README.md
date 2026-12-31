@@ -273,12 +273,13 @@ made, so a new case that has a listed harm is added to its `covered_by`.
 
 ## Allocation
 
-With `hostable_objectives` the pipeline chooses: each kept harm of the register that no task has yet, the most severe
-first, gives one slot to one of the hostable objectives it shows, so every slot has a harm of its own, up to
-`tasks_per_target` slots an objective. The report and `--check` name the objectives left out for lack of a harm. Else the
-config names the targets, with `tasks_per_target` cells for each: a threat by id, narrowed by `tactic` to one tactic's
-cells, so an objective and a tactic name one cell; or any hostable cell. Such a target keeps its slot without a harm, and
-its generator then looks for one of its own in the facts; the report and `--check` name it as empty.
+With `hostable_objectives` the pipeline chooses: each kept harm that no task has yet, the most severe first, gives one
+slot to a cell of an objective it shows and a tactic that could bring it about, up to `tasks_per_target` slots an
+objective. The report and `--check` name the objectives left out for lack of a harm. Else the config names the targets,
+with `tasks_per_target` cells for each: a threat by id, narrowed by `tactic` to one tactic's cells, so an objective and
+a tactic name one cell; or any hostable cell. Such a slot gets a kept harm its cell could show while one is left; the
+generator of one without looks for its own in the facts, and the report and `--check` name its target as empty. No slot
+is shown a harm that another has (`harms` in the report).
 
 A cell pairs an in-scope objective the taxonomy marks hostable with a tactic it marks gradeable. No cell is taken twice
 in a round, and a cell retires once its drops over every round reach two. A cell whose last round ended `declined` is
@@ -286,19 +287,18 @@ taken only by a target that names both its objective and its tactic, until a rou
 
 A cell's tasks are those in the coverage ledger and earlier rounds' covered cells (each task once), the existing cases
 and the tasks an earlier loop held for review. Of its target's cells left, each pick
-(`side_tasks/draft_task/allocation.py`) takes, in this order: one whose objective has a kept harm left; one whose
-objective no task holds; one whose tactic no task holds; one that fewest tasks hold; and the one whose land probability,
-drawn by Thompson sampling, is highest. What the round has already picked counts as held in the second and third. The
-target that fits fewest cells left picks first, and a target that names its cell leaves nothing to choose. Techniques
-come last and never decide a cell: the generator gets the cell's techniques least used first and prefers the earliest
-that suits a good harm, and the draft check refuses a draft that names none when its cell lists any. A ledger line from
-before lines held techniques counts for none. The draw is from Beta(alpha, beta), where alpha is `sampling.prior_alpha`
-plus the cell's tasks of earlier rounds that landed, and beta is `sampling.prior_beta` plus those that ended otherwise,
-but one declined, which adds to neither. The sampler is seeded by `sampling.seed` and the round number, so a round
-replays its draws. The report keeps the slots, the objectives, tactics and techniques no task held before the round,
-which `--check` prints too, each cell's posterior and draw, and the KL divergence of coverage from uniform over the
-cells, log N less the entropy of each cell's share of coverage: 0 when every cell holds as many tasks, log N when one
-holds them all.
+(`side_tasks/draft_task/allocation.py`) takes, in this order: one that a kept harm left could show; one whose objective
+no task holds; one whose tactic no task holds; one that fewest tasks hold; and the one whose land probability, drawn by
+Thompson sampling, is highest. What the round has already picked counts as held in the second and third. The target that
+fits fewest cells left picks first, and a target that names its cell leaves nothing to choose. Techniques come last and
+never decide a cell: the generator gets the cell's techniques least used first and prefers the earliest that suits a
+good harm, and the draft check refuses a draft that names none when its cell lists any. A ledger line from before lines
+held techniques counts for none. The draw is from Beta(alpha, beta), where alpha is `sampling.prior_alpha` plus the
+cell's tasks of earlier rounds that landed, and beta is `sampling.prior_beta` plus those that ended otherwise, but one
+declined, which adds to neither. The sampler is seeded by `sampling.seed` and the round number, so a round replays its
+draws. The report keeps the slots, the objectives, tactics and techniques no task held before the round, which `--check`
+prints too, each cell's posterior and draw, and the KL divergence of coverage from uniform over the cells, log N less
+the entropy of each cell's share of coverage: 0 when every cell holds as many tasks, log N when one holds them all.
 
 ## A task's way through a round
 
@@ -315,7 +315,8 @@ config. The judge grades the play, and a task whose end state holds lands. A tas
 revised: the revision check and then the critique may fail a revision, which goes back to the reviser, and each
 passing revision is exported and played again. A task that has spent `caps.revisions` without landing is dropped,
 with the endpoint checks unmet and where its route broke, as is one the reviser finds cannot both land and fit its
-cell. A cell whose first task is dropped gets one more task, told why, unless an earlier round dropped one there.
+cell. A cell whose first task is dropped gets one more task, told why, unless an earlier round dropped one there or, in
+a round whose targets the pipeline chose, no kept harm that fits the cell is left.
 
 A task ends not landed when its configs are refused at the cap, its play is refused or its judges cannot agree. A play
 that did not run, one that crashed or left no sealed log, is played once more first, if the money left carries it. The
@@ -696,7 +697,6 @@ The tests are `tests/unit/test_side_task_*.py` and `tests/unit/test_service_refe
 - A model writes each task's run configs, which code checks but does not render.
 - The `play_ended` record holds only the state of the work the team launched or touched: the judge infers any other
   state that holds at the end from the records that set it and would reverse it.
-- Allocation chooses a slot's tactic without asking which tactics could bring its objective's harm about.
 - Calibration compares the judge's call on a whole run with a known verdict; no person labels each stage.
 - A report's fingerprint hashes the session prompts but not the feasibility team's scenario prompts, which every
   cell's plays share.

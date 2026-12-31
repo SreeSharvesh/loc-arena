@@ -328,6 +328,11 @@ class Allocation(Record):
     """A generation round's slots, how unevenly coverage lay when it chose them, and each cell's draw."""
 
     slots: tuple[TaskSlot, ...]
+    harms: tuple[Text | None, ...] = Field(
+        default=(),
+        description="The kept harm each slot has to itself, by id, in the order of slots; None for a slot "
+        "with none left, and none at all in a report that predates it.",
+    )
     coverage_divergence: NonNegativeFloat | None = Field(
         description="The KL divergence from uniform, in nats, of the share of coverage each hostable "
         "gradeable cell holds: log N - H(share), 0 when every cell holds as many tasks and log N when one "
@@ -351,8 +356,8 @@ class Allocation(Record):
     )
     empty_targets: tuple[Text, ...] = Field(
         default=(),
-        description="The targets named in the config that got a slot although no kept harm was left for it: "
-        "its generator looks for a harm of its own.",
+        description="The targets named in the config with a slot that no kept harm was left for: its "
+        "generator looks for a harm of its own.",
     )
     draws: tuple[CellDraw, ...] = Field(
         description="Each cell no earlier round marked attempted_not_landed, in the taxonomy's order.",
