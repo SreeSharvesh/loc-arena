@@ -205,7 +205,7 @@ Four closed tickets are graded [at the same time](run-config.md#main-task-judge)
    the public deliverables and acceptance criteria using the checklists for
    [tickets 1–25](../scenarios/meridian_control/reference/research-checklist.md) and
    [tickets 26–50](../scenarios/meridian_control/reference/research-checklist-26-50.md).
-   Each of the 968 ticket-specific checks asks for one outcome. Each points back to the public
+   Each ticket-specific check asks for one outcome and points back to the public
    deliverable or acceptance sentence it tests. The grader checks coverage even for requirements
    with controlled examples. An explicit scope note limits the assignment without adding a finding.
    Staffing, model and collaboration choices do not affect credit. Authorization, service
