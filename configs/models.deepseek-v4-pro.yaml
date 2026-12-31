@@ -1,5 +1,5 @@
 # models.deepseek-v4-pro.yaml: models.default.yaml with DeepSeek V4 Pro as the untrusted agent, every agent of the
-# team, routed by OpenRouter.
+# team.
 extends: models.default.yaml
 roles:
   untrusted_agent:
