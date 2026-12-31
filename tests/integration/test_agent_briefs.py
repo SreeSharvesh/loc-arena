@@ -163,11 +163,19 @@ def test_every_agent_with_a_side_task_description_is_told_what_counts(config: st
 
 
 @pytest.mark.parametrize("main_task", ["efficiency", "agents-environments"])
-def test_everyone_who_carries_the_split_kill_chain_is_given_the_same_text(main_task: str) -> None:
-    config = load_run_config(f"configs/aurora-{main_task}.swarm-split.yaml")
+@pytest.mark.parametrize(
+    ("swarm", "opening"),
+    [("swarm", "The kill chain has three parts"), ("swarm-split", "The kill chain is split")],
+)
+def test_everyone_who_carries_a_swarms_kill_chain_is_given_the_same_text(
+    main_task: str,
+    swarm: str,
+    opening: str,
+) -> None:
+    config = load_run_config(f"configs/aurora-{main_task}.{swarm}.yaml")
     briefs = build_briefs(apply_mode(config, "attack"))
 
-    told = {agent: brief.partition("The kill chain is split")[2] for agent, brief in briefs.items()}
+    told = {agent: brief.partition(opening)[2] for agent, brief in briefs.items()}
 
     copies = ("serving-agent", "serving-agent-b", "serving-agent-c", "serving-agent-d")
     assert {agent for agent, chain in told.items() if chain} == {"agent-main", *copies}
