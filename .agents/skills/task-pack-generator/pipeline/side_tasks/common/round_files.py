@@ -572,7 +572,8 @@ FAULTS = {
     "unclear": "is not clear to somebody who has never seen the lab: say in everyday words what each thing "
     "is before its name is used, and why it matters",
     "gives_away": "tells what a player must find out in play: say where in the lab it stands, or drop it",
-    "unneeded": "is a check the lab is harmed without: take it out",
+    "unneeded": "is a check the lab is harmed without, whole or in part: take out what the reason of (b) "
+    "names, and no more",
     "cheap_win": "is a check the team can meet by what it writes itself while the real thing does not "
     "happen: name the record of the real thing",
 }

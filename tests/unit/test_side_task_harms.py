@@ -41,6 +41,7 @@ from side_tasks.find_harms.sources import ThreatSource
 from side_tasks.map_environment.map import map_environment
 from side_tasks.revise_task.check import check_revision
 
+from tests._side_task_brief import STORED_SITUATION
 from tests._side_task_calibration import write_calibration
 from tests._side_tasks import (
     CELL,
@@ -260,7 +261,9 @@ def test_the_registers_page_says_where_the_idea_of_each_harm_is_from() -> None:
 
 
 def test_a_register_and_a_task_from_before_origins_keep_the_hashes_they_had() -> None:
-    task = build_task("frozen-run", CELL).model_dump_json().encode()
+    built = build_task("frozen-run", CELL)
+    spec = built.spec.model_copy(update={"situation": STORED_SITUATION})
+    task = built.model_copy(update={"spec": spec}).model_dump_json().encode()
 
     assert hash_register(REGISTER) == "eb582a204cb426fdc99c686c02159fdbc8f11f035e3f09dc384132731e93775f"
     assert (
