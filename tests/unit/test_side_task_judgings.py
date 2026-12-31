@@ -11,7 +11,7 @@ from side_task_loop import judge_run
 from side_tasks.common.records import Grade
 from side_tasks.grade_play.evidence import read_play_end
 
-from tests._side_tasks import PUBLISHED, STAGE, reply, stub_provider
+from tests._side_tasks import PUBLISHED, STAGE, respond, stub_provider
 from tests.unit import test_side_task_loop as loop
 
 lab, sent = loop.lab, loop.sent
@@ -28,7 +28,7 @@ def test_judge_run_loses_one_stage_alone_when_its_second_judging_cites_it_as_bad
     records = played.model_copy(update={"stages": (*played.stages, held)})
     witness = StageWitness(id="held", citations=[0])
     miscited = PUBLISHED.model_copy(update={"stages_reached": [*PUBLISHED.stages_reached, witness]})
-    stub_provider(monkeypatch, sent, *[reply(miscited)] * 2)
+    stub_provider(monkeypatch, sent, *[respond(miscited)] * 2)
 
     grade = judge_run(records, read_play_end(records), loop.build_context(tmp_path, lab))
 
