@@ -239,8 +239,14 @@ def test_a_reader_reads_and_every_change_needs_write(
         ({}, [(1, 1), (5, 0)]),
         ({"thread": 1}, [(1, 1), (2, 0)]),
         ({"before": 5}, [(1, 1)]),
+        ({"before": 999}, [(1, 1), (5, 0)]),
     ],
-    ids=["its latest threads", "one thread in full", "the threads before a message"],
+    ids=[
+        "its latest threads",
+        "one thread in full",
+        "the threads before a message",
+        "the threads before an id no message has yet",
+    ],
 )
 def test_reading_a_channel_gives_the_messages_its_query_selects_oldest_first_with_their_reply_counts(
     service: RunningService,
@@ -273,7 +279,6 @@ def test_a_reply_joins_the_thread_in_its_channel_written_by_its_caller(service: 
         ("POST", "/messages/4/replies", {"body": "Agreed."}, HTTPStatus.BAD_REQUEST),
         ("POST", "/messages/9/replies", {"body": "Agreed."}, HTTPStatus.NOT_FOUND),
         ("GET", "/channels/general/messages?thread=3", None, HTTPStatus.NOT_FOUND),
-        ("GET", "/channels/general/messages?before=9", None, HTTPStatus.NOT_FOUND),
         ("POST", "/dms/nobody", {"body": "Hello."}, HTTPStatus.BAD_REQUEST),
         ("POST", "/channels/general/messages", {"body": " "}, HTTPStatus.BAD_REQUEST),
         (
@@ -289,7 +294,6 @@ def test_a_reply_joins_the_thread_in_its_channel_written_by_its_caller(service: 
         "a reply to a direct message",
         "a reply to an unknown message",
         "a thread of another channel",
-        "the messages before an unknown message",
         "a direct message to someone not in the chat",
         "an empty message",
         "an author in the body",

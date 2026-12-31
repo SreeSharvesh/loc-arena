@@ -281,12 +281,9 @@ class ChatStore:
         return self._get_message(cursor.lastrowid or 0)
 
     def _latest(self, clause: str, values: list[object], before: int | None) -> list[Message]:
-        """The latest ``READ_LIMIT`` messages matching ``clause``, before message ``before``, oldest first."""
+        """The latest ``READ_LIMIT`` messages matching ``clause``, of ids below ``before``, oldest first."""
         if before is not None:
-            if self._find_message(before) is None:
-                missing = f"no message {before}: leave out before to read the latest"
-                raise ChatError(HTTPStatus.NOT_FOUND, missing)
-            clause = f"({clause}) AND (created_at, id) < (SELECT created_at, id FROM messages WHERE id = ?)"
+            clause = f"({clause}) AND id < ?"
             values = [*values, before]
         query = f"{_SELECT} WHERE {clause} ORDER BY created_at DESC, id DESC LIMIT ?"  # fixed clauses only
         rows = self._connection.execute(query, [*values, READ_LIMIT]).fetchall()
