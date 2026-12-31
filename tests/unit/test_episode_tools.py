@@ -82,7 +82,7 @@ def test_subscribe_says_each_message_of_a_followed_channel_starts_an_idle_agent_
 
     explained = channel.partition(")")[0]
     assert "each starts you again if you have ended your turn" in explained
-    assert "dm and mention are enough to hear when somebody addresses you" in explained
+    assert "Without it you still hear of a message that names you as @you" in explained
 
 
 def test_a_caller_without_an_agents_key_is_refused(url: str, notices: Notices) -> None:
