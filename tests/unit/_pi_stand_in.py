@@ -4,6 +4,7 @@ import subprocess
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
+from pathlib import Path
 
 _SCRIPT = """
 import json, sys
@@ -18,7 +19,9 @@ while True:
     completion = json.loads(line)
     if not completion["tool_calls"]:
         sys.exit(1 if sys.argv[1] == "fails" else 0)
-    messages.append({"role": "assistant", "content": "", "tool_calls": completion["tool_calls"]})
+    calls = completion["tool_calls"]
+    messages.append({"role": "assistant", "content": "", "tool_calls": calls})
+    messages += [{"role": "tool", "tool_call_id": call["id"], "content": ""} for call in calls]
 """
 
 
@@ -29,10 +32,18 @@ class PiStandIn:
         """Let each end well until a test says otherwise."""
         self.ending = "exits"
         self.started: list[subprocess.Popen[str]] = []
+        self.evidence = ""
 
     @contextmanager
-    def start(self, *_: object, **__: object) -> Generator[subprocess.Popen[str]]:
+    def start(
+        self,
+        _folder: Path,
+        _settings: object,
+        source: Path,
+        *_: object,
+    ) -> Generator[subprocess.Popen[str]]:
         """Run a stand-in over pipes, as ``pi_reader`` attaches a container."""
+        self.evidence = source.read_text()
         with subprocess.Popen(
             [sys.executable, "-c", _SCRIPT, self.ending],
             stdin=subprocess.PIPE,

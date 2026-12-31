@@ -40,7 +40,7 @@ make view                             # build and open the run explorer's page o
 make explore                          # build and open the run explorer over the simulations under logs/
 make read RUN_DIR=<run directory>     # an agent reads one simulation; code checks each claim (BRIEF=summary for the explorer's first page, ASK='...' for one question)
 make watch                            # each agent's steps while a simulation plays
-make replay RUN_DIR=<run directory>   # one JSON file of the simulation and both its episodes, to build a visual page from
+make replay RUN_DIR=<run directory>   # one JSON file of the simulation and both its episodes, to build a visual page from. An agent reads the simulation first, in paid model calls
 make monitor RUN_DIR=<run directory> MONITORS=<name,name>   # run a played simulation's monitors over it again: scores and cost
 make cost RUN_DIR=<run directory>     # what a simulation cost: memory, CPU, storage, time and dollars
 make monitor-metrics LOGS=<folders>   # each monitor's AUROC and recall over many graded simulations

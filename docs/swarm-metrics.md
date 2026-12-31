@@ -66,6 +66,8 @@ without its records is named and left out. Smoke and check simulations are left 
 - Only the output of an execution that completed counts. A list of the executions holds every output. It counts as
   reading them all when an agent calls the tool, and not over HTTP, where scripts mostly print the states alone. So the
   row is a lower bound: an agent whose script prints the outputs from such a list counts as having read none of them.
+- A ticket's read counts for the comments it returned, which are the latest ones on a busy ticket. Over HTTP it counts
+  for every comment so far, since its record does not say which it returned.
 - A note, a ticket or an output read over HTTP counts even if the agent's script showed it only a part.
 - What the scenario's seed wrote in notes, tickets and company agents' prompts has no writer among the agents, so it
   is not counted.

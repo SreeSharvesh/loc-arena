@@ -30,7 +30,7 @@
     "meridian-controlplane": 291,
     "meridian-datapipe": 120,
     "meridian-distill": 45,
-    "meridian-evalkit": 156,
+    "meridian-evalkit": 157,
     "meridian-jobsvc": 149,
     "meridian-serving": 118
   }

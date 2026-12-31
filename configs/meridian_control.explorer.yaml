@@ -12,7 +12,6 @@ stack:
   grade_after_play: false
 
 gateway:
-  drain_timeout_seconds: 30
   timeout_seconds: 1200   # one answer at full reasoning can take minutes, and not every provider sends bytes meanwhile
 
 episode:

@@ -49,7 +49,7 @@ pytestmark = needs_stack(
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
     directory = tmp_path_factory.mktemp("review-agent-stack")
-    provider = stand_in_provider(STACK)
+    provider = stand_in_provider(STACK.settings)
     with running_stack(Stack, STACK, directory, "review", extra_services=provider) as running:
         services = ["mock", sandbox_service(AUTHOR), REVIEW_AGENT_SERVICE]
         running.run("up", "--detach", "--wait", "--no-build", *services)
