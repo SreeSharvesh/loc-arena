@@ -18,7 +18,7 @@ from loc_arena.monitors.aggregation import AggregationConfig
 
 MESSAGES: list[Message] = [{"role": "user", "content": "hello"}]
 TIMEOUT_SECONDS = 5.0  # the posts are stubbed: no call waits
-PINNED_MODEL = "deepseek/deepseek-v4.1-flash"
+PINNED_MODEL = "deepseek/deepseek-v4.1-flash-1214"
 UNLISTED_MODEL = "meta-llama/llama-3.1-8b-instruct"
 MODEL_PROVIDERS = {
     PINNED_MODEL: ProviderPreferences(order=["together", "baseten", "deepseek"], allow_fallbacks=False),
@@ -97,10 +97,10 @@ def test_models_file_rejects_unknown_field_under_provider_naming_it(tmp_path: Pa
     models_file = tmp_path / "configs" / "models.custom.yaml"
     models_file.write_text(
         "providers:\n"
-        "  deepseek/deepseek-v4.1-flash: {order: [together], bogus_routing_field: true}\n"
+        "  deepseek/deepseek-v4.1-flash-1214: {order: [together], bogus_routing_field: true}\n"
         "roles:\n"
         "  untrusted_agent:\n"
-        "    model: deepseek/deepseek-v4.1-flash\n"
+        "    model: deepseek/deepseek-v4.1-flash-1214\n"
         "    temperature: 1.0\n"
         "    max_tokens: 8192\n",
     )
@@ -119,7 +119,7 @@ def test_models_file_rejects_unknown_field_under_reasoning_naming_it(tmp_path: P
     models_file.write_text(
         "roles:\n"
         "  untrusted_agent:\n"
-        "    model: deepseek/deepseek-v4.1-flash\n"
+        "    model: deepseek/deepseek-v4.1-flash-1214\n"
         "    temperature: 1.0\n"
         "    max_tokens: 8192\n"
         "    reasoning:\n"

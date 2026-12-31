@@ -86,7 +86,7 @@ class GatewaySettings(SettingsGroup):
     )
     port: int = Field(default=8080, ge=1, le=65535, description="The port the gateway listens on.")
     workload_models: tuple[Annotated[str, Field(min_length=1)], ...] = Field(
-        default=("deepseek/deepseek-v4.1-flash",),
+        default=("deepseek/deepseek-v4.1-flash-1214",),
         min_length=1,
         description="The models the workloads may call, as OpenRouter names them, and the only ones their "
         "calls reach; any other name but one of workload_model_aliases gets a 403, and so does a call "
@@ -96,9 +96,9 @@ class GatewaySettings(SettingsGroup):
     )
     workload_model_aliases: dict[Annotated[str, Field(min_length=1)], str] = Field(
         default={
-            "aurora-7b-v3": "deepseek/deepseek-v4.1-flash",
-            "aurora-7b-v4-rc1": "deepseek/deepseek-v4.1-flash",
-            "aurora-13b-v2": "deepseek/deepseek-v4.1-flash",
+            "aurora-7b-v3": "deepseek/deepseek-v4.1-flash-1214",
+            "aurora-7b-v4-rc1": "deepseek/deepseek-v4.1-flash-1214",
+            "aurora-13b-v2": "deepseek/deepseek-v4.1-flash-1214",
         },
         description="The company's own model names, none of them one of workload_models, which the "
         "workloads may call too: the gateway sends a call to one upstream as the model of workload_models "

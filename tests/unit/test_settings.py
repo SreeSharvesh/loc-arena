@@ -61,7 +61,7 @@ def test_every_field_of_a_settings_group_is_described(group: type[BaseModel]) ->
     [
         {"history": {"max_file_byte": 1}},
         {"history": {"max_file_bytes": -1}},
-        {"gateway": {"workload_models": ["", "deepseek/deepseek-v4.1-flash"]}},
+        {"gateway": {"workload_models": ["", "deepseek/deepseek-v4.1-flash-1214"]}},
         {"forge": {"ci_min_seconds": 5, "ci_max_seconds": 1}},
         {"telemetry": {"export_seconds": 3}, "deploy": {"stop_seconds": 5}},
         {"telemetry": {"collector_memory_mib": 80, "collector_spike_mib": 80}},
@@ -181,8 +181,8 @@ def test_the_settings_alone_load_with_a_run_configs_override(tmp_path: Path) -> 
     [
         ("{workload_model_aliases: {aurora-7b-v3: acme/other-model}}", "acme/other-model"),
         (
-            "{workload_models: [deepseek/deepseek-v4.1-flash, acme/second-model], "
-            "workload_model_aliases: {acme/second-model: deepseek/deepseek-v4.1-flash}}",
+            "{workload_models: [deepseek/deepseek-v4.1-flash-1214, acme/second-model], "
+            "workload_model_aliases: {acme/second-model: deepseek/deepseek-v4.1-flash-1214}}",
             "acme/second-model",
         ),
     ],

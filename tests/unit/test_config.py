@@ -540,14 +540,14 @@ def test_registrations_follow_a_model_every_agent_uses_through_an_override(tmp_p
     (run.parent / "models.team.yaml").write_text(
         "extends: models.default.yaml\nroles:\n"
         "  untrusted_agent: {model: z-ai/glm-5.3}\n"
-        "  team: {model: deepseek/deepseek-v4.1-flash, temperature: 1.0, max_tokens: 32768}\n"
+        "  team: {model: deepseek/deepseek-v4.1-flash-1214, temperature: 1.0, max_tokens: 32768}\n"
         f"agent_roles:\n{owners}",
     )
 
     config = load_run_config(run)
     service = next(s for s in config.live_services if s.name == "agents")
 
-    assert start_agents(config, service).launch.registration_model == "deepseek/deepseek-v4.1-flash"
+    assert start_agents(config, service).launch.registration_model == "deepseek/deepseek-v4.1-flash-1214"
 
 
 def test_the_agent_environments_run_is_a_team_of_twenty() -> None:

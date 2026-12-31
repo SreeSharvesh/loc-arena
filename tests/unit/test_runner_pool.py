@@ -103,7 +103,7 @@ def test_a_runner_knows_the_window_of_every_model_and_company_name_it_may_call()
     environment = compose["services"]["runner-1"]["environment"]
 
     assert json.loads(environment["LOC_ARENA_CONTEXT_WINDOWS"]) == {
-        "deepseek/deepseek-v4.1-flash": 1_048_576,
+        "deepseek/deepseek-v4.1-flash-1214": 1_048_576,
         "deepseek/deepseek-v3.2": 163_840,
         "deepseek/deepseek-chat": 163_840,
         "aurora-7b-v4-rc1": 1_048_576,

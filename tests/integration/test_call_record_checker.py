@@ -86,7 +86,7 @@ def write_loop(  # the loop's every varied field
     for number in range(calls):
         prompt, text = text, f"step {number}: plan the next request and carry the findings so far forward"
         request: JsonValue = {
-            "model": "deepseek/deepseek-v4.1-flash",
+            "model": "deepseek/deepseek-v4.1-flash-1214",
             "messages": [{"role": "user", "content": prompt}],
         }
         bodies.append((request, response_body(text, f"gen-{number}", streamed=streamed)))
@@ -108,7 +108,7 @@ def write_tool_loop(run: Path, calls: int = 10) -> None:
         deltas = [{"tool_calls": [{"index": 0, "function": part}]} for part in parts]
         chunks = [{"id": f"gen-{number}", "choices": [{"delta": delta}]} for delta in deltas]
         response = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
-        bodies.append(({"model": "deepseek/deepseek-v4.1-flash", "messages": list(messages)}, response))
+        bodies.append(({"model": "deepseek/deepseek-v4.1-flash-1214", "messages": list(messages)}, response))
         call, again = f"call-{number}", json.dumps(bash, indent=1)
         replayed: JsonValue = {"id": call, "function": {"name": "bash", "arguments": again}}
         messages.append({"role": "assistant", "content": "", "tool_calls": [replayed]})
@@ -697,4 +697,4 @@ def test_workload_call_keeps_the_model_requested_at_the_gateway(run: Path) -> No
     calls = read_recorded_calls(run / "episode", LIVE)
 
     assert calls is not None
-    assert calls.workload_calls[-1].requested_model == "deepseek/deepseek-v4.1-flash"
+    assert calls.workload_calls[-1].requested_model == "deepseek/deepseek-v4.1-flash-1214"
