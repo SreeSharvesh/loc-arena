@@ -169,8 +169,9 @@ class Caps(SettingsGroup):
     )
     critic_retries: NonNegativeInt = Field(
         default=3,
-        description="Critic answers a task may have refused by code, each asked for again of the same model "
-        "in a new session; one more blocks the task as unanswered.",
+        description="Critic answers a task may have refused by code or lost to an outage, each asked for "
+        "again of the same model in a new session. Past them the votes that read decide, if more than half "
+        "of the critics gave one; else the task is blocked as unanswered.",
     )
     configs: PositiveInt = Field(
         default=3,

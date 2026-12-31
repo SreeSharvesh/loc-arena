@@ -1,13 +1,14 @@
 """Critics of a model each: who is asked, who is asked again, and what the books and the reports say of it."""
 
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from threading import Lock
 
 import pytest
 import yaml
 from loc_arena.config import ModelSpec
-from loc_arena.gateway.core import OpenRouterProvider, ProviderResult
+from loc_arena.gateway.core import OpenRouterProvider, ProviderError, ProviderResult
 from pydantic import ValidationError
 from shared.environment_map import FrozenMap
 from side_task_loop import critique_side_task, draft_side_task, main, run_calibration_round
@@ -61,8 +62,11 @@ def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return write_clone(tmp_path_factory.mktemp("export"))
 
 
-def answer_by_model(monkeypatch: pytest.MonkeyPatch, **answers: list[ProviderResult]) -> list[ModelSpec]:
-    """Answer each model, by the last part of its name, with its own next answer; return each call's spec."""
+type Answers = Sequence[ProviderResult | ProviderError]
+
+
+def answer_by_model(monkeypatch: pytest.MonkeyPatch, **answers: Answers) -> list[ModelSpec]:
+    """Give each model, by its name's last part, its own next answer or error; return each call's spec."""
     stub_provider(monkeypatch, [])
     asked, given, asking = list[ModelSpec](), defaultdict[str, int](int), Lock()
 
@@ -72,7 +76,10 @@ def answer_by_model(monkeypatch: pytest.MonkeyPatch, **answers: list[ProviderRes
             asked.append(spec)
             name = model.rpartition("/")[2]
             given[name] += 1
-            return answers[name][given[name] - 1]
+            answer = answers[name][given[name] - 1]
+        if isinstance(answer, ProviderError):
+            raise answer
+        return answer
 
     monkeypatch.setattr(OpenRouterProvider, "generate", generate)
     return asked
@@ -146,24 +153,57 @@ def test_an_answer_code_refuses_is_asked_for_again_of_the_same_model_and_the_led
         Path(str(entry["phase"])).name: str(entry["source"]).rpartition(", ")[2]
         for entry in context.ledger.entries()
     }
-    assert booked == {"critic": ANN, "critic-2": BOB, "critic-3": CAT, "critic-4": BOB, "critic-5": BOB}
+    again = {"critic-2.try-2": BOB, "critic-2.try-3": BOB}
+    assert booked == {"critic": ANN, "critic-2": BOB, "critic-3": CAT} | again
 
 
-def test_a_critic_that_never_gives_a_readable_answer_leaves_the_draft_unanswered_and_is_named(
+CUT = ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1, finish_reason="length")
+LOST = ProviderError("The read operation timed out")
+
+
+def test_a_call_lost_to_an_outage_is_asked_for_again_of_the_same_model_and_the_critique_keeps_every_vote(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
 ) -> None:
     context = loop.build_context(tmp_path, lab, roles=PANEL, caps=CAPS)
-    cut = ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1, finish_reason="length")
-    answer_by_model(monkeypatch, ann=[YES], bob=[YES], cat=[cut] * 3)
+    answer_by_model(monkeypatch, ann=[YES], bob=[YES], cat=[LOST, YES])
 
     critique = critique_side_task(DRAFT, context, folder=tmp_path / "draft")
 
-    assert critique.unanswered is not None and not can_advance(critique)
-    assert [vote.model for vote in critique.votes if vote.fault] == [CAT] * 3
-    sources = [str(entry["source"]) for entry in context.ledger.entries()]
-    assert [CAT in source for source in sources if "worst case" in source] == [True] * 3
+    lost = f"the critic stopped before its answer: {LOST}"
+    assert can_advance(critique)
+    assert list_votes(critique) == [(ANN, True), (BOB, True), (CAT, lost), (CAT, True)]
+
+
+@pytest.mark.parametrize(
+    ("bob", "cat", "advances", "unanswered"),
+    [
+        ([YES], [CUT] * 3, True, False),
+        ([NO], [CUT] * 3, False, False),
+        ([CUT] * 2, [CUT] * 2, False, True),
+    ],
+    ids=["the other two say yes", "the other two disagree", "one alone gave an answer"],
+)
+def test_once_the_retries_are_spent_the_votes_that_read_decide_if_most_critics_gave_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    lab: FrozenMap,
+    bob: Answers,
+    cat: Answers,
+    advances: bool,
+    unanswered: bool,
+) -> None:
+    context = loop.build_context(tmp_path, lab, roles=PANEL, caps=CAPS)
+    answer_by_model(monkeypatch, ann=[YES], bob=bob, cat=cat)
+
+    critique = critique_side_task(DRAFT, context, folder=tmp_path / "draft")
+
+    assert (can_advance(critique), critique.unanswered is not None) == (advances, unanswered)
+    cut = [vote.model for vote in critique.votes if vote.fault]
+    assert cut == ([BOB, CAT] * 2 if unanswered else [CAT] * 3)
+    sources = [str(entry["source"]) for entry in context.ledger.entries() if "worst" in str(entry["source"])]
+    assert sorted(source.rpartition(", ")[2] for source in sources) == sorted(cut)
 
 
 @pytest.mark.parametrize(

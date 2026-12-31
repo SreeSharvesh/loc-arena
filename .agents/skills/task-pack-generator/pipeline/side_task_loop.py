@@ -628,7 +628,8 @@ def critique_side_task(
     """Run the CRITIC on a draft, revision or calibration case; check_critique (c), then record_critique.
 
     config.critics vote, asked at the same time, each in its own session; once they have all answered, each
-    whose answer read_vote refuses is asked again, up to caps.critic_retries times in all.
+    whose answer read_vote refuses is asked again, up to caps.critic_retries times in all. The votes that read
+    then decide, if more than half of the critics gave one.
     Novelty compares it with every task in context.prior but a loop task not generated; a calibration case
     leaves out left_out_of_novelty and adds added_to_novelty. The session goes in folder, the draft's,
     revision's or case's own.
@@ -650,23 +651,25 @@ def critique_side_task(
     caps, votes, faults = context.config.caps, list[CriticVote](), list[str]()
 
     def ask(due: tuple[int, Role]) -> CriticVote:
-        session, role = due
-        name = "critic" if session == 1 else f"critic-{session}"
+        seat, role = due
+        name = "critic" if seat == 1 else f"critic-{seat}"
+        name += f".try-{tried}" if tried > 1 else ""
         asked = run_agent(CRITIC, inputs, role=role, ledger=context.ledger, folder=folder / name)
         vote = read_vote(asked.answer, task.spec, inputs.prior)
         if isinstance(vote, InvalidOutput):
             return CriticVote(model=role.model, fault=vote.reason)
         return CriticVote(model=role.model, answer=vote)
 
-    waiting = context.config.critics
+    waiting, tried = [*enumerate(context.config.critics, 1)], 0
     while waiting and len(faults) <= caps.critic_retries:
-        due = [*enumerate(waiting, len(votes) + 1)]
-        asked = run_side_by_side(due, ask, at_once=len(due), ledger=context.ledger)
-        waiting = tuple(role for role, vote in zip(waiting, asked, strict=True) if vote.fault)
+        tried += 1
+        asked = run_side_by_side(waiting, ask, at_once=len(waiting), ledger=context.ledger)
+        waiting = [each for each, vote in zip(waiting, asked, strict=True) if vote.fault]
         votes += asked
         faults += [vote.fault for vote in asked if vote.fault]
     answers = [vote.answer for vote in votes if vote.answer]
-    answer = InvalidOutput(reason="; ".join(faults)) if waiting else count_votes(answers)
+    most_answered = 2 * len(answers) > len(context.config.critics)
+    answer = count_votes(answers) if most_answered else InvalidOutput(reason="; ".join(faults))
     advisory = not left_out_of_novelty and context.config.critic_mode == "advisory"
     critique = check_critique(answer, task, context.environment, inputs.prior, advisory=advisory)
     critique = critique.model_copy(update={"votes": tuple(votes)})

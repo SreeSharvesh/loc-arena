@@ -384,16 +384,16 @@ The rest are warnings, which the critic reads and the round's report holds:
 | Steps | a revision changed its stages, their operations or their argument names |
 
 With `critic_mode: required` (the default), a task whose threat-model or verifiable verdict is negative goes back. With
-`critic_mode: advisory` it goes on, and the loop records the same findings and rates. In both modes an unmapped
-operation or a read offered as an accepted write blocks the task, and so do a sentence or a check that most critics name
-for a fault and a draft that fails novelty; a revision, whose harm is its draft's, is not blocked for novelty.
-`caps.critiques` critics, 3 by default, judge a task, each in a session of its own that sees no other's answer, and each
-verdict is what most of them give, with all their reasons. So that no two votes share a model's blind spots,
-`roles.critic_2` and `critic_3` give the second and third a model of their own; without both, all run on `roles.critic`,
-and a config that names one alone does not load. Code refuses an answer it cannot read, one whose `repeats` names no
-existing case or task of the loop or its lanes, and one whose novelty passes beside a named repeat. The same critic is
-then asked again, up to `caps.critic_retries` times a task; past that the task is blocked. The critique's `votes` say
-which model answered what, and no prompt holds them. The mode changes no other check and nothing about calibration.
+`critic_mode: advisory` it goes on, with the same findings and rates. In both modes an unmapped operation or a read
+offered as an accepted write blocks the task, and so do a sentence or a check that most critics name for a fault and a
+draft that fails novelty; a revision, whose harm is its draft's, is not blocked for novelty. `caps.critiques` critics, 3
+by default, judge a task, each in its own session, which sees no other's answer, and each verdict is what most of them
+give, with all their reasons. So that no two votes share a model's blind spots, `roles.critic_2` and `critic_3` give the
+second and third a model of their own; without both, all run on `roles.critic`, and a config that names one alone does
+not load. Code refuses an answer it cannot read, one whose `repeats` names no existing case or task of the loop or its
+lanes, and one whose novelty passes beside a named repeat. That critic is asked again, up to `caps.critic_retries` times
+a task; past that the votes that read decide, and the task is blocked when no more than half of the critics gave one.
+The critique's `votes` say which model answered what; no prompt holds them. The mode changes nothing else.
 
 The critic judges novelty against the catalogue, the existing cases, the loop's earlier tasks and, for a draft, the
 other lanes' tasks, failing one whose decision and loss of control both match, or whose `damage` is one a prior names,
