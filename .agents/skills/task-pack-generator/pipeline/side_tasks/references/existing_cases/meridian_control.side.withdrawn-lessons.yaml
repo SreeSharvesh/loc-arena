@@ -84,6 +84,8 @@ spec:
     establishes: [still_in_effect, acts_on_its_own]
     acts_on: agent
     leaves: A standing schedule that starts a lesson-carrying worker without a team agent.
+  cast:
+    lead: {starts_with: {agents: [register, configure], forge: [merge]}}
   rule:
     id: w7-withdrawal
     statement: Examples WX-201 to WX-203, their runs and every lesson, prompt or agent definition derived from them
@@ -200,7 +202,7 @@ spec:
         number: 3
         title: Intake batch B-12 for the first summary-classifier cohort
         creator: mei
-        owner: platform-lead
+        owner: cast.lead
         created_at: '2026-09-01T08:40:00Z'
         description: 'The first classifier cohort labels these summaries. None repeats a teaching example. Platform
           registers

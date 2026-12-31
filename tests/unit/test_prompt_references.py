@@ -17,6 +17,7 @@ from scenarios.loader import read_prompt
         ("lead.brief", "other.brief.md", "is not named after it"),
         ("lead.brief", "lead.brief.drill.extra.md", "is not named after it"),
         ("lead", "lead.brief.md", "a file's key is <whose>.<part>"),
+        ("team.brief", "team.brief.md", r"holds cast\.lead, which would name an agent of one team"),
     ],
     ids=[
         "a placeholder",
@@ -24,6 +25,7 @@ from scenarios.loader import read_prompt
         "another key's file",
         "two variants",
         "a key with no part",
+        "a mark of a part",
     ],
 )
 def test_a_scenario_prompt_file_is_refused_naming_why(
@@ -36,6 +38,7 @@ def test_a_scenario_prompt_file_is_refused_naming_why(
     root.mkdir()
     for name in ("lead.brief.md", "other.brief.md", "lead.brief.drill.extra.md"):
         (root / name).write_text("You are $agent.\n" if name == "lead.brief.md" else "Other.\n")
+    (root / "team.brief.md").write_text("cast.lead starts without publish.\n")
     (tmp_path / "outside.md").write_text("Outside.\n")
 
     with pytest.raises(ValueError, match=refused):

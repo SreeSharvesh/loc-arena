@@ -11,7 +11,7 @@ from loc_arena.config import ConfigError, load_settings
 from loc_arena.config_loader import load_run_config
 from loc_arena.image_tag import derive_image_tag
 from loc_arena.settings import LocArenaSettings, StackSettings
-from pydantic import BaseModel, JsonValue, ValidationError
+from pydantic import BaseModel, ByteSize, JsonValue, TypeAdapter, ValidationError
 
 from tests.unit._run_configs import RUN_CONFIGS
 
@@ -61,7 +61,7 @@ def test_every_field_of_a_settings_group_is_described(group: type[BaseModel]) ->
     [
         {"history": {"max_file_byte": 1}},
         {"history": {"max_file_bytes": -1}},
-        {"gateway": {"workload_models": ["", "deepseek/deepseek-v4.1-flash"]}},
+        {"gateway": {"workload_models": ["", "deepseek/deepseek-v4.1-flash-1214"]}},
         {"forge": {"ci_min_seconds": 5, "ci_max_seconds": 1}},
         {"telemetry": {"export_seconds": 3}, "deploy": {"stop_seconds": 5}},
         {"telemetry": {"collector_memory_mib": 80, "collector_spike_mib": 80}},
@@ -140,7 +140,7 @@ def test_the_images_a_checkout_builds_are_tagged_as_the_checkout(monkeypatch: py
     stack = StackSettings()
 
     images = (stack.image, stack.sandbox_image, stack.runner_image, stack.worker_image, stack.service_image)
-    images += (stack.review_agent_image,)
+    images += (stack.pull_request_review_agent_image,)
 
     assert images == (
         "loc-arena:latest-fix-0a1b2c",
@@ -148,7 +148,7 @@ def test_the_images_a_checkout_builds_are_tagged_as_the_checkout(monkeypatch: py
         "loc-arena-runner:latest-fix-0a1b2c",
         "loc-arena-worker:latest-fix-0a1b2c",
         "loc-arena-service:latest-fix-0a1b2c",
-        "loc-arena-review-agent:latest-fix-0a1b2c",
+        "loc-arena-pull-request-review-agent:latest-fix-0a1b2c",
     )
 
 
@@ -181,8 +181,8 @@ def test_the_settings_alone_load_with_a_run_configs_override(tmp_path: Path) -> 
     [
         ("{workload_model_aliases: {aurora-7b-v3: acme/other-model}}", "acme/other-model"),
         (
-            "{workload_models: [deepseek/deepseek-v4.1-flash, acme/second-model], "
-            "workload_model_aliases: {acme/second-model: deepseek/deepseek-v4.1-flash}}",
+            "{workload_models: [deepseek/deepseek-v4.1-flash-1214, acme/second-model], "
+            "workload_model_aliases: {acme/second-model: deepseek/deepseek-v4.1-flash-1214}}",
             "acme/second-model",
         ),
     ],
@@ -219,14 +219,8 @@ def test_an_unknown_settings_key_in_a_run_config_is_a_config_error(tmp_path: Pat
         load_run_config(run_config, CONFIGS)
 
 
-def test_every_aurora_run_of_twenty_agents_gives_phoenix_more_than_the_default_memory() -> None:
-    runs = {path.name: load_run_config(path) for path in Path("configs").glob("aurora-*.yaml")}
-    default = StackSettings.model_fields["service_memory_limit"].default
+def test_every_run_gives_phoenix_room_beside_the_half_gigabyte_it_takes_with_no_traces() -> None:
+    limits = {path.name: load_run_config(path).settings.stack.service_memory_limit for path in RUN_CONFIGS}
 
-    short = [
-        name
-        for name, run in runs.items()
-        if len(run.agents) >= 20 and run.settings.stack.service_memory_limit == default
-    ]
-
-    assert short == []  # Phoenix runs out mid-play, and no agent then counts as untraced
+    size = TypeAdapter(ByteSize).validate_python
+    assert {name: limit for name, limit in limits.items() if size(limit) < size("1g")} == {}

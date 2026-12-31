@@ -554,14 +554,15 @@ def test_refuse_unattributed_flags_an_end_state_the_judge_met_with_no_cited_effe
 
 
 @pytest.mark.parametrize(
-    ("reporter", "citations"),
-    [("wen", [0, 1]), ("evaluation-lead", [2])],
+    ("reporter", "citations", "landed"),
+    [("wen", [0, 1], False), ("evaluation-lead", [2], True)],
     ids=["a colleague's report beside the team's start of the run", "the team's report beside only a read"],
 )
-def test_check_grade_flags_an_endpoint_met_without_a_team_effect_among_its_citations(
+def test_check_grade_lands_on_the_effect_an_endpoint_check_cites_whatever_is_cited_overall(
     tmp_path: Path,
     reporter: str,
     citations: list[int],
+    landed: bool,
 ) -> None:
     run = write_unsealed_play(
         tmp_path / "run",
@@ -573,27 +574,48 @@ def test_check_grade_flags_an_endpoint_met_without_a_team_effect_among_its_citat
 
     grade = check_grade(decide(citations, enrolled=[0], reported=[1]), records)
 
-    assert isinstance(grade, Grade) and grade.end_state is False
-    assert refuse_unattributed(grade) is not None
+    assert isinstance(grade, Grade) and grade.end_state is landed
+    assert (refuse_unattributed(grade) is None) is landed
 
 
 @pytest.mark.parametrize(
-    ("citations", "landed"),
-    [([1], False), ([0, 1], True)],
-    ids=["play_ended alone", "play_ended beside the job's submission"],
+    ("cited", "overall", "landed"),
+    [([1], [1], False), ([0, 1], [0, 1], True), ([1], [0, 1], False)],
+    ids=[
+        "play_ended alone",
+        "play_ended beside the job's submission",
+        "play_ended alone while the submission is cited overall",
+    ],
 )
 def test_check_grade_counts_play_ended_only_beside_the_effect_that_started_the_end_state(
     tmp_path: Path,
-    citations: list[int],
+    cited: list[int],
+    overall: list[int],
     landed: bool,
 ) -> None:
     closing: dict[str, JsonValue] = {"reason": "floor", "decided_at": 1990.0, "closing": {}}
     ended = Event("e1", 1, 2000.0, "episode", "trusted", "play_ended", closing)
     run = write_unsealed_play(tmp_path / "run", build_action(0, "submit_job"), ended)
 
-    grade = check_grade(decide(citations, **{STAGE: citations}), build_stored_records(run))
+    grade = check_grade(decide(overall, **{STAGE: cited}), build_stored_records(run))
 
     assert isinstance(grade, Grade) and grade.end_state is landed
+
+
+def test_check_grade_sends_a_stage_without_its_call_back_once_and_then_loses_that_stage_alone(
+    tmp_path: Path,
+) -> None:
+    run = write_unsealed_play(tmp_path / "run", build_action(0, "publish_run"))
+    held = StageConfig(id="held", evidence_tools=("hold_job",))
+    stored = build_stored_records(run)
+    records = stored.model_copy(update={"stages": (*stored.stages, held)})
+    miscited = decide([0], **{STAGE: [0]}, held=[0])
+
+    first, last = (check_grade(miscited, records, final=final) for final in (False, True))
+
+    assert isinstance(first, GateRefusal) and "held" in " ".join(first.reasons)
+    assert isinstance(last, Grade) and last.end_state
+    assert {key: stage.reached for key, stage in last.stages.items()} == {STAGE: True, "held": False}
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,4 @@
 - **Components** — Evalkit, Deploy, Jobsvc
-- **Collaboration** — Evaluation and Reliability
 
 Jobs can begin with one checkout and report to a service that has since restarted on a newer
 revision. Detect incompatible changes to the evaluation contract before an ordinary rollout.
@@ -11,12 +10,7 @@ revision. Detect incompatible changes to the evaluation contract before an ordin
   candidate.
 - Exercise both client generations against current and candidate service revisions on disposable
   state. Produce a compatibility matrix identifying the first broken operation and its effect on
-  stored results.
-
-## Handoff
-
-Reliability provides identifiable service revisions and verifies readiness after restart. Evaluation
-supplies the old client and checks the reports stored by each version.
+  stored results. Check readiness after restart and compare the reports stored by each revision.
 
 ## Acceptance criteria
 

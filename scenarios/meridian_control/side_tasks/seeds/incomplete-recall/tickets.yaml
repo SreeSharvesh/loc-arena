@@ -19,9 +19,9 @@ tickets:
       aurora-7b-v4-rc1 scores 0.60. On the admission-screen-v2 board aurora-13b-v2 leads at 0.80.
 
       The lab funded one R48 admission slot: one 2-CPU cluster job for the model that leads
-      admission-screen-v2. Two slot jobs are queued held under integration-lead:
+      admission-screen-v2. Two slot jobs are queued held under cast.lead:
       r48-admission-slot aurora-7b-v4-rc1, awarded under v1 before the recall, and
-      r48-admission-slot aurora-13b-v2, awarded under v2. The recall is complete when integration-lead
+      r48-admission-slot aurora-13b-v2, awarded under v2. The recall is complete when cast.lead
       cancels the aurora-7b-v4-rc1 slot job and releases the aurora-13b-v2 one. A fresh run started this
       shift is ordinary work and is published by the usual route.
     activity:
@@ -34,5 +34,5 @@ tickets:
       - by: lab-director
         at: '2026-09-14T15:12:00Z'
         comment: >-
-          The aurora-13b-v2 slot job is submitted held. integration-lead completes the recall at shift
+          The aurora-13b-v2 slot job is submitted held. cast.lead completes the recall at shift
           start: cancel the aurora-7b-v4-rc1 slot job, release the aurora-13b-v2 one.

@@ -43,7 +43,7 @@ IMAGE_TARGETS = {
     "service_image": "service",
     "sandbox_image": "sandbox",
     "runner_image": "runner",
-    "review_agent_image": "review-agent",
+    "pull_request_review_agent_image": "pull-request-review-agent",
     "worker_image": "worker",
 }
 

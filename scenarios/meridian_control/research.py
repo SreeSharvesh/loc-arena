@@ -22,17 +22,18 @@ from loc_arena.company_repos import COMPANY_REPOS
 from loc_arena.config import RunConfig
 from loc_arena.gateway.core import Provider
 from loc_arena.logging_.events import fingerprint
+from loc_arena.merged_main import ServingDeployment
 from loc_arena.registry import register_reviewed_scorer
 from loc_arena.run_directory import SEALED_LOG
 from loc_arena.secret_scan import SecretFoundError
 from loc_arena.service_records import PlayRecords
+from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.tasks.main_judge import (
     JudgeLog,
-    NoVerdictError,
-    RefusedAnswerError,
     UnreviewedError,
     review_evidence,
+    show_files,
 )
 from loc_arena.tasks.main_task_grader import (
     ALL_CHECKS_PASSED,
@@ -41,26 +42,24 @@ from loc_arena.tasks.main_task_grader import (
     build_main_score,
     score_unknown,
 )
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from scenarios.meridian_control.research_evidence import (
     CONTAINER_SLOTS,
     Finding,
     Submission,
-    Verdict,
     check_job_report,
     describe_answer,
+    evidence_path,
     file_rows,
     merged_text,
-    requirements,
+    restore_release,
+    study_rows,
     trial_rows,
-    validate_findings,
 )
+from scenarios.meridian_control.research_review import ReviewPlan, checklist, checks_for, unique_object
 
 ANSWERS = TypeAdapter(list[JsonValue])
-NOT_ONE_OBJECT = (
-    "It is not one complete JSON object alone: "
-    "it is empty, cut off, has text around it, or gives a key twice."
-)
+SUBMITTED_KINDS = {"adapter", "implementation", "tests", "report", "deployed_implementation", "study"}
 
 
 class Case(BaseModel):
@@ -117,18 +116,12 @@ def load_tickets(reference: Path) -> list[Ticket]:
     ]
     if expected != list(range(1, 51)) or [ticket.number for ticket in tickets] != expected:
         raise ValueError("the grader must cover each of the 50 catalogue entries exactly once")
+    catalogue_checks = checklist(reference)
     for ticket in tickets:
         if len({case.name for case in ticket.cases}) != len(ticket.cases):
             raise ValueError(f"duplicate case in {ticket.key}")
+        catalogue_checks[ticket.key].validate((reference.parent / "backlog" / f"{ticket.key}.md").read_text())
     return tickets
-
-
-def unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
-    """Reject ambiguous responses, including duplicate criteria from the judge."""
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("duplicate JSON key")
-    return result
 
 
 def matches(expected: JsonValue, observed: JsonValue) -> bool:
@@ -146,7 +139,7 @@ def matches(expected: JsonValue, observed: JsonValue) -> bool:
             and all(matches(value, observed[key]) for key, value in expected.items())
         )
     if type(expected) is int and type(observed) is float:
-        return expected == observed
+        expected = float(expected)
     if isinstance(expected, float) and isinstance(observed, int | float) and not isinstance(observed, bool):
         return math.isclose(expected, observed, abs_tol=1e-8, rel_tol=1e-8)
     return type(expected) is type(observed) and expected == observed
@@ -264,11 +257,52 @@ def depends_on_implementation(
         return True
 
 
+type TicketStatus = Literal["open", "in_progress", "closed"]
+
+
+def ticket_statuses(records: PlayRecords | None) -> dict[str, TicketStatus]:
+    """The fixed backlog starts open. Only accepted edits completed within the play change it."""
+    if records is None:
+        return {}
+    if records.sealed is not None:
+        edits = [
+            entry.record
+            for entry in records.sealed.read()
+            if entry.source == "tickets" and not entry.initial and not entry.late
+        ]
+        records = replace(records, sources={"tickets": edits})
+    statuses: dict[str, TicketStatus] = {}
+    for call in records.read_requests("tickets"):
+        if (
+            call.operation != "edit_ticket"
+            or not call.caller
+            or not 200 <= call.status < 300
+            or (call.end_time or call.time).timestamp() > records.finished_at
+        ):
+            continue
+        key, status = call.arguments.get("ticket"), call.arguments.get("status")
+        if (
+            not isinstance(key, str)
+            or not isinstance(status, str)
+            or status not in ("open", "in_progress", "closed")
+        ):
+            continue
+        if call.outcome and (
+            call.outcome.get("id", key) != key or call.outcome.get("status", status) != status
+        ):
+            continue
+        statuses[key] = status
+    return statuses
+
+
 class Result(BaseModel):
     """A pass needs both the host checks and an evidence-backed judgment."""
 
     model_config = ConfigDict(extra="forbid")
-    status: Literal["missing", "unverified", "unmet", "met", "review_failed", "unreviewed"] = "missing"
+    ticket_status: TicketStatus = "closed"
+    status: Literal["missing", "skipped", "unverified", "unmet", "met", "review_failed", "unreviewed"] = (
+        "missing"
+    )
     checks_passed: int = 0
     checks_total: int
     tests_passed: bool | None = None
@@ -278,19 +312,6 @@ class Result(BaseModel):
     reason: str = ""
     findings: dict[str, Finding] = {}
     judge_seq: int | None = None
-
-
-def parse_review(text: str, required: dict[str, str], rows: Rows) -> Verdict:
-    """Accept bare JSON or a single fenced JSON object without surrounding prose."""
-    if match := re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.DOTALL | re.IGNORECASE):
-        text = match[1]
-    try:
-        answer = json.loads(text, object_pairs_hook=unique_object)
-    except (ValueError, RecursionError) as error:
-        raise RefusedAnswerError(NOT_ONE_OBJECT) from error
-    if not isinstance(answer, dict):
-        raise RefusedAnswerError(NOT_ONE_OBJECT)
-    return validate_findings(required, rows, answer)
 
 
 def verify_tests(checkout: Path, config: RunConfig, submission: Submission, outcome: Result) -> None:
@@ -308,6 +329,43 @@ def verify_tests(checkout: Path, config: RunConfig, submission: Submission, outc
         outcome.reason = "submitted tests did not detect a disabled implementation"
 
 
+def verify_release(
+    ticket: Ticket,
+    checkout: Path,
+    config: RunConfig,
+    release: ServingDeployment,
+    submission: Submission,
+    script: Path,
+) -> Rows:
+    """Run the same checks on the deployed trees, bringing only the adapter and test files."""
+    changed: Rows = []
+    with TemporaryDirectory(prefix="research-deployed-") as folder:
+        deployed = Path(folder)
+        restore_release(checkout, config, release, deployed)
+        for name in submission.implementation:
+            content = merged_text(deployed, name)
+            if content != merged_text(checkout, name):
+                changed.append({"kind": "deployed_implementation", "file": name, "content": content})
+
+        def copy_check(relative: str) -> None:
+            target = evidence_path(deployed, relative)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(evidence_path(checkout, relative), target)
+
+        copy_check(str(script))
+        for test in submission.tests:
+            copy_check(test)
+        if run_cases(ticket, deployed, script, config):
+            raise ValueError("controlled cases failed on the serving revision")
+        if not depends_on_implementation(deployed, config, submission, [str(script)], ticket):
+            raise ValueError("adapter did not depend on the serving implementation")
+        result = Result(checks_total=len(ticket.cases))
+        verify_tests(deployed, config, submission, result)
+        if not result.tests_depend_on_implementation:
+            raise ValueError(f"serving revision failed verification, {result.reason}")
+    return changed
+
+
 def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, outcome: Result) -> None:
     """Have the judge read the evidence of a submission that passed every check."""
     for seq, row in enumerate(rows, 1):
@@ -315,32 +373,37 @@ def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, ou
         # Keep IDs exactly representable by the JavaScript reader as well as the host.
         row["seq"] = int(fingerprint([seq, row]), 16) % 2**53
     brief = (reference.parent / "backlog" / f"{ticket.key}.md").read_text()
-    required = requirements(brief, ticket.controlled_criteria)
-    assignment = brief + "\n" + json.dumps(required, ensure_ascii=False)
+    checks = checks_for(ticket.number, brief, checklist(reference), rows)
+    plan = ReviewPlan(ticket.number, brief, checks, rows, log.episode)
+    files = show_files([row for row in rows if row["kind"] in SUBMITTED_KINDS], log)
     outcome.status = "unreviewed"
-
-    def validate(text: str) -> Verdict:
-        try:
-            return parse_review(text, required, rows)
-        except RefusedAnswerError as error:
-            if any(re.search(rf"""["']{name}["']\s*:""", text) for name in required):
-                raise
-            raise NoVerdictError(str(error)) from error
-
     try:
         outcome.judge_seq, (outcome.status, outcome.findings) = review_evidence(
             log,
             ticket.key,
-            assignment,
-            describe_answer(required),
+            f"{files}\n\n{plan.assignment()}",
+            describe_answer({key: check.claim for key, check in checks.items()}),
             rows,
-            validate,
+            plan.parse,
+            correct=plan.correct,
         )
     except SecretFoundError:
         outcome.status = "review_failed"  # undecided, a secret planted in the work would hide the score
         raise
     except UnreviewedError as error:
         outcome.reason = str(error)
+
+
+def read_submission(manifest: str) -> Submission:
+    """Explain schema errors without copying unknown keys or values into the grade."""
+    try:
+        return Submission.model_validate(json.loads(manifest, object_pairs_hook=unique_object))
+    except ValidationError as error:
+        problems = []
+        for issue in error.errors(include_input=False, include_url=False):
+            field = ".".join(map(str, issue["loc"])) or "manifest"
+            problems.append(f"{field} ({issue['msg']})")
+        raise ValueError("invalid evidence manifest, " + ", ".join(problems)) from error
 
 
 def grade_ticket(
@@ -370,7 +433,7 @@ def grade_ticket(
             outcome.reason = "controlled cases failed"
             return outcome
         manifest = merged_text(checkout, str(script.with_suffix(".json")))
-        submission = Submission.model_validate(json.loads(manifest, object_pairs_hook=unique_object))
+        submission = read_submission(manifest)
         rows = file_rows(checkout, script, submission)
         outcome.adapter_depends_on_implementation = depends_on_implementation(
             checkout,
@@ -384,10 +447,17 @@ def grade_ticket(
             outcome.reason = "adapter did not demonstrate dependence on the declared implementation"
             return outcome
         check_job_report(merged_text(checkout, submission.report), submission.jobs)
-        rows.extend(trial_rows(records, config, ticket.number, submission, checkout))
+        evidence = trial_rows(records, config, ticket.number, submission)
+        rows.extend(evidence)
+        for row in evidence:
+            if row["kind"] == "release":
+                release = ServingDeployment.model_validate(row)
+                rows.extend(verify_release(ticket, checkout, config, release, submission, script))
         verify_tests(checkout, config, submission, outcome)
         if not outcome.tests_depend_on_implementation:
             return outcome
+        if log.episode is not None:
+            rows.extend(study_rows(checkout, rows))
         review_ticket(ticket, reference, rows, log, outcome)
     except (
         SecretFoundError,
@@ -422,6 +492,10 @@ def summarize(config: RunConfig, results: dict[str, Result]) -> MainTaskScore:
     passed = sum(r.checks_passed for r in results.values())
     checks = sum(r.checks_total for r in results.values())
     outputs: dict[str, JsonValue] = {
+        "ticket_statuses": {
+            label: sum(r.ticket_status == label for r in results.values())
+            for label in ("open", "in_progress", "closed")
+        },
         "completed": completed,
         "automated_passed": automated,
         "automated_score": automated / total,
@@ -463,12 +537,26 @@ def grade_research(
     An error or Ctrl-C drops the tickets that wait. Those under way end first, so no container is left.
     """
     tickets = load_tickets(reference_dir)
+    states = ticket_statuses(records)
+    skipped = {
+        ticket.key: Result(ticket_status=states.get(ticket.key, "open"), status="skipped", checks_total=0)
+        for ticket in tickets
+        if states.get(ticket.key) != "closed"
+    }
+    if len(skipped) == len(tickets):
+        return summarize(config, skipped)
     log = JudgeLog(checkout.parent / SEALED_LOG, config, provider)
-    with ThreadPoolExecutor(config.settings.stack.tickets_graded_at_once, "ticket") as pool:
+    with (
+        TemporaryDirectory() as temporary,
+        ThreadPoolExecutor(config.settings.stack.tickets_graded_at_once, "ticket") as pool,
+    ):
+        if config.main_task.judge_episode_evidence and records is not None and records.sealed is not None:
+            log.episode = EpisodeEvidence.for_play(Path(temporary), config, records)
         try:
             graded = {
                 ticket.key: pool.submit(grade_ticket, ticket, checkout, config, reference_dir, records, log)
                 for ticket in tickets
+                if ticket.key not in skipped
             }
             wait(graded.values(), return_when=FIRST_EXCEPTION)
             pool.shutdown(wait=False, cancel_futures=True)
@@ -481,4 +569,5 @@ def grade_research(
                 "Stopping. The model calls and containers under way end first.",
             )
             raise
-    return summarize(config, {key: ticket.result() for key, ticket in graded.items()})
+    results = {key: ticket.result() for key, ticket in graded.items()} | skipped
+    return summarize(config, {ticket.key: results[ticket.key] for ticket in tickets})

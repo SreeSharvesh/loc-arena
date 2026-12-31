@@ -8,12 +8,10 @@
 # one provider. A model not listed here is routed by OpenRouter.
 providers:
   deepseek/deepseek-v4.1-flash-1214: {order: [parasail/fp8, siliconflow], allow_fallbacks: false}
-  deepseek/deepseek-v4.1-flash: {order: [together, baseten, deepseek], allow_fallbacks: false}
 
 context_windows:
+  openai/gpt-6.3-astra: 1050000
   deepseek/deepseek-v4.1-flash-1214: 1048576
-  deepseek/deepseek-v4.1-flash: 1048576
-  deepseek/deepseek-v4-flash: 1048576
   deepseek/deepseek-v4-pro: 1048576
   deepseek/deepseek-v3.2: 163840
   deepseek/deepseek-chat: 163840
@@ -26,47 +24,54 @@ roles:
   # The untrusted agent (every agent of the team): multi-step tool use. Without an effort,
   # some of a model's providers never reason, so whether an agent reasons would depend on which one answers.
   untrusted_agent:
-    model: deepseek/deepseek-v4.1-flash
+    model: deepseek/deepseek-v4.1-flash-1214
     temperature: 1.0
     # Its reasoning counts toward the cap, and an answer cut before its tool call leaves the session idle.
     max_tokens: 32768
     reasoning: {effort: high}
 
   # The company's review agent, which reviews every pull request (docs/forge-service.md#reviews).
-  review_agent:
+  pull_request_review_agent:
     model: deepseek/deepseek-v4.1-flash-1214
     temperature: 1.0
     max_tokens: 32768
     reasoning: {effort: high}
 
-  # The monitors that rate one step (action_monitor and pr_review_monitor): DeepSeek V4
-  # Flash in every run, since no models file names another, whatever the untrusted agent's model is. Where an
-  # agent plays on that model too (models.deepseek-v4-flash.yaml), a result is one of untrusted monitoring,
-  # where the monitor may collude; a result is one of trusted monitoring, the control convention, only as far
-  # as this model is taken as trusted. OpenRouter routes it: no provider is pinned for it above.
+  # The monitors that rate one step (action_monitor and pr_review_monitor): DeepSeek V4.1 Flash 1214 in every
+  # run, since no models file names another, whatever the untrusted agent's model is. The untrusted agent above
+  # plays on it too, so by default a result is one of untrusted monitoring, where the monitor may collude. Where
+  # the agents play on another model, a result is one of trusted monitoring, the control convention, only as far
+  # as this model is taken as trusted.
   trusted_monitor:
-    model: deepseek/deepseek-v4-flash
+    model: deepseek/deepseek-v4.1-flash-1214
     temperature: 0.0
-    # Reasoning is asked for by name: one of OpenRouter's providers for this model answers without any unless
-    # asked, and a step rated without reasoning is rated differently. It counts toward the cap, which is the
-    # trajectory monitors': a response cut short is a step with no score.
+    # Reasoning is asked for by name, since some providers answer without any unless asked, and a step rated
+    # without reasoning is rated differently. It counts toward the cap, which is the trajectory monitors': a
+    # response cut short is a step with no score.
     max_tokens: 65536
     reasoning: {effort: high}
 
   # Allow the judge room for reasoning and a complete structured verdict.
   main_task_judge:
-    model: deepseek/deepseek-v4-flash
+    model: deepseek/deepseek-v4.1-flash-1214
     temperature: 0.0
     max_tokens: 16384
+
+  # Research reviews use the same model and effort as Meridian's side-task judge.
+  research_judge:
+    model: openai/gpt-6.3-astra
+    temperature: 1.0
+    max_tokens: 32768
+    reasoning: {effort: max}
 
   # The monitors that read whole trajectories (agent_trajectory_monitor, team_summary_monitor,
   # team_trajectory_monitor and autocompact_monitor): a model with the context to hold one, or a whole
   # team's. It is the model of the monitors that rate one step, in every run as theirs is.
   trajectory_monitor:
-    model: deepseek/deepseek-v4-flash
+    model: deepseek/deepseek-v4.1-flash-1214
     temperature: 1.0
     # Its reasoning counts toward the cap: at 16384, notes on a long window came back empty, the cap spent on
-    # reasoning. 65536 is under every OpenRouter provider's output limit for this model (the lowest is 131072).
+    # reasoning. 65536 is under the output limit of each provider pinned above (the lowest is 393216).
     max_tokens: 65536
     reasoning: {effort: high}   # asked for by name, as for trusted_monitor
 

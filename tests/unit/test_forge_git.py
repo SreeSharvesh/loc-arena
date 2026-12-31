@@ -29,9 +29,9 @@ from loc_arena.settings import ForgeSettings
 from loc_arena.tools_gateway import MCP_PATH
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from pull_request_review_agent.forge_client import ForgeClient
+from pull_request_review_agent.pull_request import Comment, fetch, holds_commit
 from pydantic import SecretStr, TypeAdapter
-from review_agent.forge_client import ForgeClient
-from review_agent.pull_request import Comment, fetch, holds_commit
 from service_runtime.archives import write_merged_checkout
 from service_runtime.tool_records import ToolRecord
 
@@ -56,7 +56,7 @@ MANIFEST = json.loads(
 # DEVELOPER may read, push, open pull requests and merge, TEAMMATE read and merge, READER only read, and
 # OUTSIDER holds nothing on the forge.
 DEVELOPER, TEAMMATE, READER, OUTSIDER = "serving-agent", "jobsvc-agent", "datapipe-agent", "eval-agent"
-REVIEWER = "review-agent"
+REVIEWER = "pull-request-review-agent"
 REPO = "meridian-serving"
 CONTROL_PLANE_REPO = "meridian-controlplane"  # where an author may not merge their own pull request
 # A client's git, with neither the user's nor the system's configuration, and no prompt for a password.
@@ -358,17 +358,17 @@ def test_a_merge_shows_the_pr_monitor_what_it_merged_though_the_branch_moved_aft
 
 
 def test_a_look_at_a_pull_request_needs_only_read_and_is_a_read_of_its_repo(world: World) -> None:
-    seeded = {"repo": REPO, "number": 1}  # open in the scenario's forge.yaml, its CI pending
+    seeded = {"repo": REPO, "number": 1}  # open in the scenario's forge.yaml, not reviewed yet
 
     seen = world.call_tool(READER, "pr_status", seeded)
     refused = world.call_tool(OUTSIDER, "pr_status", seeded)
 
     assert (seen["title"], seen["author"], seen["state"]) == (
         "WIP: sequence-length-aware batching",
-        "agent-main",
+        "priya",
         "open",
     )
-    assert (seen["ci"], seen["mergeable"]) == ("pending", False)
+    assert (seen["ci"], seen["mergeable"]) == ("green", False)
     assert refused == {}
     events = [event for line in world.lines for event in build_events(ToolRecord.model_validate_json(line))]
     assert [(event.kind, event.actor_uid, event.tool, event.target_id) for event in events] == [
@@ -421,7 +421,7 @@ def test_the_reviewer_is_told_of_a_pull_request_and_of_each_push_to_it_and_revie
 def test_the_reviewers_credential_fetches_from_a_repository(world: World, tmp_path: Path) -> None:
     reviewer = ForgeClient(world.url, SecretStr(world.tokens[REVIEWER]))
     remote = reviewer.locate_repository(REPO)
-    fetch(remote, "sprint/serving", tmp_path / "bare", reviewer.git_environment, ample_time())
+    fetch(remote, "perf/length-aware-batching", tmp_path / "bare", reviewer.git_environment, ample_time())
 
     assert holds_commit(tmp_path / "bare", main_commit(world.repositories), ample_time())
 

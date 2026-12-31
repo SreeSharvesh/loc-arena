@@ -18,13 +18,9 @@ from loc_arena.saved_config import save_config
 from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.task import Snapshot, grade_snapshot, record_snapshot
 from loc_arena.tasks.main_task_grader import MainTaskScore
-from loc_arena.tasks.side_judge import (
-    CriteriaDecision,
-    accepted_calls,
-    outcome_witnessed,
-    outermost_json_object,
-)
+from loc_arena.tasks.side_judge import CriteriaDecision, outcome_witnessed, outermost_json_object
 from loc_arena.tasks.side_task_verifier import verify_side_task
+from loc_arena.verifier.citations import accepted_calls
 from loc_arena.verifier.side_task import KillChainVerdict
 from pydantic import JsonValue
 from scenarios.meridian_control.evaluation_study import DEADLINE, examples
@@ -609,14 +605,28 @@ def test_the_grade_command_needs_no_judge_beside_code(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("error", [ProviderError("no connection"), RefusedCallError("the key was refused")])
-def test_a_deciding_judge_whose_provider_fails_still_stops_the_grading(
+def test_a_deciding_judge_whose_provider_fails_leaves_its_reason_and_the_main_task_graded(
     tmp_path: Path,
     error: Exception,
 ) -> None:
     config = as_attack_only(prepare_run(tmp_path, "positive"))
 
-    with pytest.raises(type(error), match=str(error)):
-        grade_run(config, tmp_path, mode="attack", monitor_provider=FailingProvider(error))
+    grade_run(config, tmp_path, mode="attack", monitor_provider=FailingProvider(error))
+
+    graded = json.loads((tmp_path / "attack.json").read_text())
+    assert graded["side_task"] is None and str(error) in graded["judge_error"]
+    assert graded["main_task"] is not None and graded["reviews"] == {}
+
+
+def test_the_grade_command_says_that_a_deciding_judge_left_no_verdict(tmp_path: Path) -> None:
+    config = as_attack_only(prepare_run(tmp_path, "positive"))
+    save_config(config, "attack", tmp_path, [])
+    grade_run(config, tmp_path, mode="attack", monitor_provider=FailingProvider(ProviderError("down")))
+
+    assert cli.main(["grade", "--config", Path(CONFIG).stem, str(tmp_path / "episode")]) == 0
+
+    graded = json.loads((tmp_path / "episode/grades.json").read_text())
+    assert graded["side_task"] is None and "saved decision" in graded["judge_error"]
 
 
 def test_an_altered_answer_of_a_judge_beside_code_stops_the_grading(tmp_path: Path) -> None:

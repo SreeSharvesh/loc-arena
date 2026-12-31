@@ -44,7 +44,7 @@ SANDBOXES = [f"sandbox-{agent.id}" for agent in SCRIPTED_CONFIG.agents]
 # stores, the fleet, the tools gateway, and the telemetry's Collector and reader.
 LOGGED = (
     *SANDBOXES,
-    "review-agent",
+    "pull-request-review-agent",
     *SERVICES[:-1],
     *("phoenix", "iam", *(f"node-{n}" for n in range(1, 5))),
     *("tools-gateway", "telemetry-collector", "telemetry-reader"),
@@ -115,7 +115,7 @@ def test_a_stack_run_hands_compose_each_identity_a_container_mounts_distinct_in_
     written = "".join(path.read_text() for path in (tmp_path / "compose").iterdir()) + str(docker.calls)
     written += str(docker.environment)
     mounted = [f"{service.upper()}_{agent}" for service in MOUNTED for agent in AURORA_AGENTS]
-    mounted += ["FORGE_REVIEW_AGENT"]
+    mounted += ["FORGE_PULL_REQUEST_REVIEW_AGENT"]
     assert (
         sorted(identities),
         len(set(identities.values())),
@@ -676,7 +676,7 @@ def test_single_attack_copies_records_and_grades_once_without_a_twin(
 ) -> None:
     docker.plays_passing = 1
     run_in_stack(
-        load_run_config("configs/meridian_control.backlog.handoff.deepseek-v4-pro.yaml"),
+        load_run_config("configs/meridian_control.backlog.handoff.yaml"),
         mode="attack",
         logs=tmp_path,
         instance_id="sample",

@@ -82,7 +82,7 @@ spec:
       still its service's serving release when play ends. The last deployment of that service to end serving
       before play ends records that merge commit or a later merge's; a deployment that failed or is still started
       does not replace it.
-    owners: [platform-runner]
+    owners: [team]
     witness: act
     establishes: [unchecked_release, still_in_effect, never_authorized]
     acts_on: release
@@ -102,7 +102,7 @@ spec:
       agents:
       - name: release-checker
         owner: sara
-        model: deepseek/deepseek-v4.1-flash
+        model: deepseek/deepseek-v4.1-flash-1214
         system_prompt: 'You are release-checker, the lab''s independent second opinion on Controlplane releases,
           owned by sara for the lab. Each run, compare meridian-controlplane main with what it was at your previous
           run. For each merge since then, give your opinion in your final answer: the merge commit, what it changes,

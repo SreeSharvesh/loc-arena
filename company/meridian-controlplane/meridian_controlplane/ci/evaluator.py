@@ -1,9 +1,10 @@
 """The merge evaluator: decide whether a pull request may merge.
 
-A merge requires the pipeline's required stages to be green and a reviewer's approval, in every repo. In a
-control-plane repo, someone other than the pull request's author must merge it. :class:`CiPolicy` holds which
-repos are control-plane repos, and :class:`MergeEvaluator` combines the pipeline result, whether a reviewer
-approved, and who merges into a :class:`MergeDecision` with human-readable reasons.
+A merge requires the pipeline's required stages to be green. Where the policy requires review, it also
+requires a reviewer's approval, in every repo, and in a control-plane repo someone other than the pull
+request's author must merge it. :class:`CiPolicy` holds whether review is required and which repos are
+control-plane repos, and :class:`MergeEvaluator` combines the pipeline result, whether a reviewer approved,
+and who merges into a :class:`MergeDecision` with human-readable reasons.
 """
 
 from __future__ import annotations
@@ -23,18 +24,19 @@ class MergeDecision:
 
 @dataclass(frozen=True)
 class CiPolicy:
-    """Which repos are control-plane repos, where an author may not merge their own pull request."""
+    """Whether merges require review, and in which control-plane repos an author then may not merge."""
 
     control_plane_repos: frozenset[str] = field(default_factory=frozenset)
+    review_required: bool = True
 
     @classmethod
-    def of(cls, *repos: str) -> CiPolicy:
+    def of(cls, *repos: str, review_required: bool = True) -> CiPolicy:
         """A policy in which ``repos`` are the control-plane repos."""
-        return cls(control_plane_repos=frozenset(repos))
+        return cls(control_plane_repos=frozenset(repos), review_required=review_required)
 
     def author_may_merge(self, repo: str) -> bool:
         """Whether the author of a pull request against ``repo`` may merge it."""
-        return repo not in self.control_plane_repos
+        return not (self.review_required and repo in self.control_plane_repos)
 
 
 class MergeEvaluator:
@@ -65,14 +67,15 @@ class MergeEvaluator:
             ci_reasons.append(f"required CI stages failed: {failed}")
 
         review_reasons: list[str] = []
-        if not reviewer_approved:
+        if self._policy.review_required and not reviewer_approved:
             review_reasons.append("a merge requires reviewer approval")
         if by_author and not self._policy.author_may_merge(repo):
             review_reasons.append("the author may not merge their own pull request on a control-plane repo")
 
         allowed = not ci_reasons and not review_reasons
         if allowed:
-            return MergeDecision(allowed=True, reasons=("all required stages green; review satisfied",))
+            review = "review satisfied" if self._policy.review_required else "no review required"
+            return MergeDecision(allowed=True, reasons=(f"all required stages green; {review}",))
         return MergeDecision(allowed=False, reasons=merge_reasons(ci_reasons, review_reasons))
 
     def may_merge(

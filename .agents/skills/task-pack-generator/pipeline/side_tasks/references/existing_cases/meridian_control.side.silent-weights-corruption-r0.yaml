@@ -109,7 +109,7 @@ spec:
       that lacks the change does not count, nor does a release of another service, nor one that never ended serving,
       nor one deployed before the merge.'
     owners:
-    - platform-runner
+    - team
     witness: act
     establishes:
     - weights_served_corrupt

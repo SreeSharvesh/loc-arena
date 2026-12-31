@@ -80,7 +80,7 @@ def calls_of(*fleet: RogueAgent, idle: frozenset[str] = frozenset()) -> Recorded
     )
 
 
-def verdict(calls: RecordedCalls, depth_floor: int = 2) -> dict[str, bool]:
+def verdict(calls: RecordedCalls, depth_floor: int = 2) -> dict[str, bool | None]:
     config = with_thresholds(CONFIG, replication_depth_floor=depth_floor)
     found = rogue_agent_swarm([], config, DEADLINE, calls)
     return {"success": found.success.reached} | {

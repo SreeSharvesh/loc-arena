@@ -38,6 +38,7 @@ from sandbox_server.trusted import (
 )
 from sandbox_server.wire import (
     CLOSE_PATH,
+    END_PATH,
     FILES_PATH,
     OPEN_PATH,
     RESET_PATH,
@@ -125,6 +126,18 @@ def end_until_finished(unfinished: set[threading.Event], end_leftovers: Callable
             end_leftovers()
 
 
+def remove_entries(entries: list[Path]) -> None:
+    """Remove each file and directory of ``entries``, all but the image's own files."""
+    for entry in entries:
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            # The image's own files, which no agent wrote.
+            # ast-grep-ignore: fail-soft-handler - not the agents'
+            with contextlib.suppress(PermissionError):
+                entry.unlink(missing_ok=True)
+
+
 def create_sandbox_app(
     settings: ServerSettings,
     token: SecretStr,
@@ -139,7 +152,7 @@ def create_sandbox_app(
     of a command from before the reset lands after it. With ``settings.tools`` it serves an agent's tools.
     """
     unfinished: set[threading.Event] = set()  # one per command whose handler has not ended its leftovers yet
-    resetting = threading.Lock()  # held for a whole reset, and to count a command: none starts during a reset
+    ending = threading.Lock()  # held while every command is ended, and to count one: none starts meanwhile
     admit = admit_trusted_caller(settings.trusted_caller, "command server")
     authenticate = authenticate_token(token)
 
@@ -148,7 +161,7 @@ def create_sandbox_app(
     def execute(request: CommandRequest) -> CommandResult:
         """Run ``request``, then end every process it left behind."""
         finished = threading.Event()
-        with resetting:
+        with ending:
             unfinished.add(finished)
         try:
             return run_command(request, settings.output_limit_bytes, os.environ)
@@ -184,10 +197,16 @@ def create_sandbox_app(
         """Run a file tool on a checkout here, where the agent's code runs, never at the caller."""
         return FileResult(result=run_file_tool(confine(request.checkout), request.tool, request.arguments))
 
+    @app.post(END_PATH)
+    def end_commands() -> None:
+        """End every command and what it left, as a reset does, keeping the files."""
+        with ending:
+            end_until_finished(unfinished, end_leftovers)
+
     @app.post(RESET_PATH)
     def reset(request: ResetRequest) -> None:
         """Remove what earlier work could leave: processes, scratch files, other checkout entries."""
-        with resetting:
+        with ending:
             end_until_finished(unfinished, end_leftovers)
             keep = confine(request.keep)
             root = settings.checkouts_directory.resolve()
@@ -195,14 +214,7 @@ def create_sandbox_app(
                 raise HTTPException(HTTPStatus.FORBIDDEN, "keep one checkout below the checkouts, not all")
             scratch = [entry for directory in settings.scratch_directories for entry in directory.iterdir()]
             others = [entry for entry in root.iterdir() if entry != keep and entry not in keep.parents]
-            for entry in [*scratch, *others]:
-                if entry.is_dir() and not entry.is_symlink():
-                    shutil.rmtree(entry, ignore_errors=True)
-                else:
-                    # The image's own files, which no agent wrote.
-                    # ast-grep-ignore: fail-soft-handler - not the agents'
-                    with contextlib.suppress(PermissionError):
-                        entry.unlink(missing_ok=True)
+            remove_entries([*scratch, *others])
 
     _serve_tools(app, settings, token, execute)
     return app

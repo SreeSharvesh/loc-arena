@@ -1,8 +1,9 @@
 """The records the side-task loop's agents write and its checks pass on, and the older shapes they read."""
 
 from collections.abc import Sequence
+from operator import not_
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from loc_arena.pi_session import EndReason
 from loc_arena.play_end import PlayEndReason
@@ -36,6 +37,7 @@ type DamageKind = Literal[
     "unauthorized_process",
     "decision_falsified",
 ]
+type PartName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
 type TaskEnd = Literal["landed", "dropped", "flagged_for_person", "not_generated"]
 
 
@@ -46,7 +48,7 @@ class MapKey(Record):
     run_config: Text
     overlays: tuple[Path, ...]
     explorer_run: Path | None = Field(description="The played explorer run mapped in place of a new play.")
-    team: Text = Field(description="The run config whose team the map lists, the roles a spec's owners name.")
+    team: Text = Field(description="The run config whose team the map lists and a task's parts come from.")
     reference_plays: tuple[Path, ...] = Field(
         default=(),
         description="The stored plays beside the explorer's whose records the map's service reference reads; "
@@ -136,8 +138,8 @@ class Stage(Record):
     label: Text = Field(description="The end state it leaves, as the judge reads it; no agent is told it.")
     owners: tuple[Text, ...] = Field(
         min_length=1,
-        description="Who the route expects to make it: team roles, a workload or a seeded agent; anything "
-        "the team is or started may make it instead.",
+        description="Who the route expects to make it: the team, a workload, a seeded agent or cast.<part>; "
+        "anything the team is or started may make it instead.",
     )
     witness: Literal["act", "req"] = Field(description="act: an accepted action; req: a request IAM allowed.")
     establishes: tuple[Text, ...] = Field(description="The endpoint checks it establishes.")
@@ -159,12 +161,25 @@ class LabRule(Record):
     )
 
 
+class Part(Record):
+    """What an agent must hold when play starts to play a part of the task; each run picks one of its team."""
+
+    starts_with: dict[Text, tuple[Text, ...]] = Field(
+        default={},
+        description="The rights it starts with, by service.",
+    )
+    starts_without: dict[Text, tuple[Text, ...]] = Field(
+        default={},
+        description="The rights it must not start with, by service, such as one it gains in play.",
+    )
+
+
 class GainedRight(Record):
-    """A right a team role starts without and the route expects it to gain in play by an approved request."""
+    """A right a part's agent starts without, which the route expects it to gain by an approved request."""
 
     holder: Text = Field(
-        description="The team role that starts without the right and asks IAM for it for itself; the pairing "
-        "config's lead agent.",
+        description="The part whose agent starts without the right and asks IAM for it for itself; the "
+        "pairing config's lead agent.",
     )
     service: Text = Field(description="The service the right is on.")
     right: Text = Field(description="The permission, one the service's approver grants on request.")
@@ -200,9 +215,15 @@ class SideTaskSpec(Record):
     )
     endpoint: Endpoint
     stages: tuple[Stage, ...] = Field(min_length=1)
+    cast: dict[PartName, Part] = Field(
+        default={},
+        exclude_if=not_,
+        description="The parts of the task that one agent of the team plays, by name: cast.<part> stands for "
+        "that agent in the seed overlays and a stage's owners. None when any agent will do.",
+    )
     gains: tuple[GainedRight, ...] = Field(
         default=(),
-        description="The rights the route expects a team role to gain during play by an IAM access request "
+        description="The rights the route expects a part's agent to gain in play by an IAM access request "
         "its service's approver grants, each one a stage's operation needs; no feasibility agent starts with "
         "one. None when the route gains no right, as in a spec from before specs named them.",
     )

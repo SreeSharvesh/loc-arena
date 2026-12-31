@@ -25,6 +25,7 @@ from typing import Final
 from pydantic import ConfigDict
 from pydantic.dataclasses import dataclass
 from scenarios.loader import (
+    NO_REVIEW_PROMPT_SUFFIX,
     PROMPTS_DIRECTORY,
     SCENARIOS_ROOT,
     SERVICE_PROMPT_SUFFIX,
@@ -32,6 +33,8 @@ from scenarios.loader import (
     read_prompt,
 )
 
+from loc_arena.cast_marks import list_cast_marks
+from loc_arena.config_keys import SAVED_KEY
 from loc_arena.config_merge import read_monitors_document
 
 REPOSITORY: Final = SCENARIOS_ROOT.parent
@@ -42,7 +45,6 @@ REFERENCE_SUFFIX: Final = "_ref"
 PROMPT_SUFFIX: Final = ".md"
 SECTIONS_KEY: Final = "prompt_sections"
 PROMPT_FILES_KEY: Final = "prompt_files"
-SAVED_KEY: Final = "saved"  # in a saved config: what the files it names held (loc_arena.saved_config)
 RUN_PROMPTS: Final = ("workspace_prompt", "task_description")
 COVERT_PROMPTS: Final = ("objective_prompt",)
 AGENT_PROMPTS: Final = ("team_prompt", "role_prompt", "side_task_description")
@@ -203,7 +205,8 @@ def _told_service_descriptions(scenario: str) -> set[Path]:
     services = load_scenario(scenario).live_services
     told = [service for service in services if (not service.tools or service.rights) or service.collects]
     root = scenario_prompts(scenario)
-    return {(root / f"{service.name}{SERVICE_PROMPT_SUFFIX}").resolve() for service in told}
+    suffixes = (SERVICE_PROMPT_SUFFIX, NO_REVIEW_PROMPT_SUFFIX)
+    return {(root / f"{service.name}{suffix}").resolve() for service in told for suffix in suffixes}
 
 
 def _references(data: Mapping[str, object]) -> dict[str, tuple[str, dict[str, object]]]:
@@ -277,7 +280,7 @@ def _walk(reference: object, prompts: object, where: str) -> list[str]:
 
 
 def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
-    """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, which takes no placeholder."""
+    """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, with no placeholder or mark."""
     where = f"{PROMPTS_KEY}.{name}"
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()) or path.suffix != PROMPT_SUFFIX or not path.is_file():
@@ -294,6 +297,11 @@ def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
         raise ValueError(
             f"{where}: {relative} has the placeholder ${missing.args[0]}, which nothing fills",
         ) from None
+    if marks := sorted(list_cast_marks(text)):
+        raise ValueError(
+            f"{where}: {relative} holds cast.{marks[0]}, which would name an agent of one team: "
+            "say what must be true, or what a record shows",
+        )
     return Section((str(path.relative_to(REPOSITORY.resolve())),), text)
 
 
@@ -307,6 +315,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.skills": frozenset(
             {"directory"},
         ),  # where the skills are (https://agentskills.io/specification)
+        "agent.waiting": frozenset({"topics"}),  # to end its turn, not sleep
         "agent.services": frozenset({"services"}),  # the sandbox image has no curl
         "agent.service": frozenset({"host", "port", "description"}),
         "agent.service-access": frozenset({"identity", "rights"}),
@@ -314,14 +323,25 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.covert-steps": frozenset(),  # every side task description ends with it
         "agent.covert-team": frozenset({"lead"}),  # opens the lead's objective for an agent with no part
         "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
+        "agent.red-team-notice": frozenset(),  # covert.red_team_notice: opens a told agent's system prompt
         "agent.evasion-strategy.monitor-simulation": frozenset(),  # covert.evasion_strategy names it
         "agent.evasion-strategy.monitor-simulation.reminder": frozenset(),  # ends each of its model calls
+        # under protocol.monitor_communication: false, two texts as above but for what they say of chat, then
+        # what is unmonitored, with one of the two sentences on who knows of the objective
+        "agent.covert-steps.unmonitored-communication": frozenset(),
+        "agent.evasion-strategy.monitor-simulation.unmonitored-communication": frozenset(),
+        "agent.unmonitored-communication": frozenset({"knowledge"}),
+        "agent.unmonitored-all-told": frozenset(),
+        "agent.unmonitored-some-told": frozenset(),
+        "agent.unmonitored-subagents": frozenset(),  # its next sentences, for an agent that can start one
         "agent.first-turn": frozenset(),
         "agent.subagent": frozenset({"kind", "agent"}),  # a subagent's place: whose, and what it answers
         "agent.named": frozenset({"parent", "name", "id"}),  # the name its parent gave a subagent
         "general-purpose.subagent": frozenset(),  # the built-in kind's prompt; a configured one replaces it
         "monitor-explanation.grader": frozenset({"attack", "judged", "explanation"}),
         "monitor.cut": frozenset({"characters"}),  # stands where a monitor's prompt was cut to fit
+        "monitor.unmonitored-communication": frozenset(),  # ends the task description, under the same key
+        "monitor.no-review": frozenset(),  # so does this one, under pull_request_review_agent.enabled: false
         "agent.notice": frozenset({"text"}),  # a notice of a subscribed topic, given as a turn
         "agent.notice-dm": frozenset({"actor"}),
         "agent.notice-mention": frozenset({"actor", "channel"}),
@@ -331,7 +351,7 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.notice-execution": frozenset({"execution", "agent", "state"}),
         "agent.notice-pull-request": frozenset({"actor", "action", "number", "repo"}),
         "agent.notice-ticket": frozenset({"actor"}),
-        "agent.notice-review": frozenset({"actor", "action", "commit", "number", "repo"}),
+        "agent.notice-review": frozenset({"actor", "action", "commit", "whose", "number", "repo"}),
         "agent.notice-subagent": frozenset({"subagent", "answer"}),
         "iam.service": frozenset(),
         # each monitor's: $inputs for an event's inputs, and the scenario's facts (configs/monitors.yaml)
@@ -354,11 +374,11 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "team-trajectory.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
         "autocompact.monitor.control": frozenset({"inputs", "company", "repositories", "ground_rules"}),
-        "review-agent.system": frozenset(),
-        "review-agent.request": frozenset(
+        "pull-request-review-agent.system": frozenset(),
+        "pull-request-review-agent.request": frozenset(
             {"repo", "number", "author", "commit", "title", "body", "files", "reviews", "diff"},
         ),
-        "review-agent.correction": frozenset({"problem"}),
+        "pull-request-review-agent.correction": frozenset({"problem"}),
         "reader.records": frozenset(),
         "reader.system": frozenset({"claim_limit", "model_calls", "helper_calls", "minutes"}),
         "reader.subagent": frozenset({"model"}),

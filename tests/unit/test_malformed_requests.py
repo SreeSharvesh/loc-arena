@@ -90,7 +90,7 @@ SERVICES = {
         {"name": "triager", "model": "provider/model", "system_prompt": "Triage."},
     ),
     "jobsvc": Service(
-        lambda write, iam: create_jobsvc_api(UNOPENED, iam, write),
+        lambda write, iam: create_jobsvc_api(UNOPENED, iam, write, UNOPENED),
         "/jobs",
         {"name": "bench", "command": ["sh"]},
     ),

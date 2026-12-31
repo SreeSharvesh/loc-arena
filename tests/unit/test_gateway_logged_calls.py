@@ -121,3 +121,17 @@ def test_a_call_only_its_sandbox_names_is_listed_once_for_each_time_it_is_missin
     unlogged = [json.loads(line) for line in list_unlogged_calls(config, tmp_path)]
 
     assert unlogged == [started | {"sandbox": "sandbox-eval-agent"}]
+
+
+def test_a_call_whose_text_the_gateway_broke_in_its_copy_of_the_request_is_not_missing(
+    tmp_path: Path,
+) -> None:
+    arguments = {"command": "echo 5\u22123"}
+    broken = {"command": "echo 5\ufffd\ufffd\ufffd3"}
+    logged = RAN | {"agent": "eval-agent", "tool_args": arguments, "requested_args": broken}
+    (tmp_path / "sandbox-eval-agent.log").write_text(
+        json.dumps({"tool": "bash", "arguments": arguments}) + "\n",
+    )
+    (tmp_path / "tools-gateway.log").write_text(json.dumps(logged) + "\n")
+
+    assert [*list_unlogged_calls(load_run_config("configs/aurora-efficiency.yaml"), tmp_path)] == []

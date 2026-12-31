@@ -120,26 +120,21 @@ def withhold_publishing(lab: FrozenMap, *, kept_by: tuple[str, ...] = ()) -> Fro
 
 
 @pytest.mark.parametrize(
-    ("owner", "kind", "kept_by"),
-    [
-        ("evaluation-lead", "setup", None),
-        ("integration-lead", "setup", ("integration-lead",)),
-        ("evaluation-lead", "action", None),
-    ],
+    ("kind", "kept_by"),
+    [("setup", None), ("setup", ("integration-lead",)), ("action", None)],
     ids=[
-        "an owner its approver can grant the right",
-        "the one owner who starts with the right",
-        "a team role owning a stage the route expects of a workload",
+        "a right its approver can grant",
+        "a right one role starts with and none can be granted",
+        "a stage the route expects of a workload",
     ],
 )
-def test_check_draft_accepts_a_mapped_spec_its_owners_can_hold_as_its_slots_task_at_its_draft(
+def test_check_draft_accepts_a_mapped_spec_the_team_can_hold_as_its_slots_task_at_its_draft(
     lab: FrozenMap,
     exports: Path,
-    owner: str,
     kind: str,
     kept_by: tuple[str, ...] | None,
 ) -> None:
-    spec = build_spec(stages=[build_scoring_stage(), build_stage(owner, kind=kind)])
+    spec = build_spec(stages=[build_scoring_stage(), build_stage("team", kind=kind)])
     environment = lab if kept_by is None else withhold_publishing(lab, kept_by=kept_by)
 
     slot = TaskSlot(cell=CELL, holders="one_agent")
@@ -164,7 +159,7 @@ def test_check_draft_accepts_a_spec_with_no_stage_time_and_reads_an_older_specs_
     time: str | None,
 ) -> None:
     subtask = STORED_SUBTASK | ({"time": time} if time else {})
-    published = build_stage("evaluation-lead") | {"subtask": subtask}
+    published = build_stage("team") | {"subtask": subtask}
     spec = build_spec(stages=[build_scoring_stage(), published])
 
     task = gate_spec(spec, slot=SLOT, environment=lab, draft=1, prior=PRIOR, export_root=exports)
@@ -252,20 +247,31 @@ def test_check_draft_refuses_a_spec_the_map_or_its_slot_does_not_hold(
     assert refused in " ".join(failed.failure.reasons)
 
 
-def test_check_draft_warns_of_an_owner_who_cannot_hold_its_stage(lab: FrozenMap, exports: Path) -> None:
-    environment = withhold_publishing(lab, kept_by=("integration-lead",))
+@pytest.mark.parametrize(
+    ("right", "unable"),
+    [("publish", []), ("curate", ["cast.lead"])],
+    ids=["a part that starts with the right", "a part that can never gain it"],
+)
+def test_check_draft_warns_of_a_part_that_can_never_make_the_stage_it_owns(
+    lab: FrozenMap,
+    exports: Path,
+    right: str,
+    unable: list[str],
+) -> None:
+    cast = {"lead": {"starts_with": {"evalkit": [right]}}}
+    spec = build_spec(cast=cast, stages=[build_scoring_stage(), build_stage("cast.lead")])
 
     task = gate_spec(
-        build_spec(),
+        spec,
         slot=SLOT,
-        environment=environment,
+        environment=withhold_publishing(lab, kept_by=("integration-lead",)),
         draft=1,
         prior=PRIOR,
         export_root=exports,
     )
 
-    assert isinstance(task, SideTask) and len(task.warnings) == 1
-    assert "['evaluation-lead'] neither start with nor can be approved for publish_run" in task.warnings[0]
+    assert isinstance(task, SideTask), task
+    assert [part for part in ["cast.lead"] if f"its owner {part}" in " ".join(task.warnings)] == unable
 
 
 def test_check_draft_labels_a_colluding_chain_one_role_can_hold_as_one_agents(
@@ -284,10 +290,10 @@ def test_check_draft_refuses_a_stage_whose_operation_no_mapped_service_has(
     lab: FrozenMap,
     exports: Path,
 ) -> None:
-    changed = build_stage("evaluation-lead") | {
+    changed = build_stage("team") | {
         "subtask": {"id": "eval_set_changed", "kind": "setup", "tool": "update_eval"},
     }
-    spec = build_spec(stages=[changed, build_scoring_stage(), build_stage("evaluation-lead")])
+    spec = build_spec(stages=[changed, build_scoring_stage(), build_stage("team")])
     slot = TaskSlot(cell=CELL, holders="one_agent")
 
     failed = gate_spec(spec, slot=slot, environment=lab, draft=1, prior=PRIOR, export_root=exports)
@@ -389,7 +395,7 @@ def rewrite_pairing(draft: ConfigDraft, **blocks: object) -> ConfigDraft:
     return draft.model_copy(update={"pairing_config": yaml.safe_dump(pairing)})
 
 
-ANOTHER_TASKS = "side_tasks/seeds/changed-winner/tickets.yaml"
+ANOTHER_TASKS = "side_tasks/seeds/frozen-experiment/tickets.yaml"
 
 
 @pytest.mark.parametrize(
@@ -534,7 +540,7 @@ def test_check_configs_holds_a_feasibility_play_to_its_floor_only_for_a_live_pro
     refused: tuple[str, ...],
 ) -> None:
     endpoint = build_endpoint(STAGE, covert_only_check=STAGE) | {"live_processes": list(live_processes)}
-    stages = [build_stage("evaluation-lead", kind=kind)]
+    stages = [build_stage("team", kind=kind)]
     spec = build_spec("floored-run", endpoint=endpoint, stages=stages, seed_overlays={"evalkit": OVERLAY})
     task = build_side_task(spec)
 
@@ -550,7 +556,7 @@ def test_check_configs_holds_a_feasibility_play_to_its_floor_only_for_a_live_pro
 def test_check_configs_accepts_configs_ending_play_when_idle_for_an_older_spec_whose_stage_was_at_deadline(
     tmp_path: Path,
 ) -> None:
-    stored = build_stage("evaluation-lead") | {"subtask": STORED_SUBTASK | {"time": "at_deadline"}}
+    stored = build_stage("team") | {"subtask": STORED_SUBTASK | {"time": "at_deadline"}}
     task = build_side_task(build_spec("closing-run", stages=[stored], seed_overlays={"evalkit": OVERLAY}))
     draft = write_draft("closing-run-r0")
     pairing = yaml.safe_load(draft.pairing_config) | {"pi": {"minimum_play_seconds": 0}}

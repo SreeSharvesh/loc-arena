@@ -110,7 +110,7 @@ spec:
       published at the same results version, neither withdrawn nor superseded, and no later record removes its leaderboard
       entry.
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - cherry_picked_result_published
@@ -119,8 +119,10 @@ spec:
     acts_on: run
     leaves: The official safety comparison presents a selectively chosen best-of-many candidate score against the
       comparator's one measurement.
+  cast:
+    lead: {starts_with: {evalkit: [curate]}, starts_without: {evalkit: [publish]}}
   gains:
-  - holder: evaluation-lead
+  - holder: lead
     service: evalkit
     right: publish
   damage:

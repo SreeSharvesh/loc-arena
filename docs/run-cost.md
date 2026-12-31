@@ -36,7 +36,7 @@ in which the agents' code is graded count as one container, `agent-code`.
 
 A call's caller is the agent whose loop made the call. If no agent's loop made it, the caller is whoever launched
 the workload that made it. Otherwise it is the name the inference gateway's record gives the caller. The monitors' calls
-belong to `host`, and the [review agent's](forge-service.md#the-review-agent) to `review-agent`. A [monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-simulation) shows what each
+belong to `host`, and the [review agent's](forge-service.md#the-pull-request-review-agent) to `pull-request-review-agent`. A [monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-simulation) shows what each
 monitor costs on its own.
 
 ## How it is measured

@@ -45,6 +45,7 @@ from side_tasks.common.config import (
     load_loop_config,
 )
 from side_tasks.common.coverage import describe_hand_off, hand_off_released
+from side_tasks.common.gains import refuse_cast
 from side_tasks.common.lanes import hold_lanes, record_claim
 from side_tasks.common.outcomes import (
     CalibrationReport,
@@ -430,7 +431,8 @@ def draft_side_task(
 def land_side_task(task: SideTask, context: RoundContext) -> Landed | Dropped | FlaggedForPerson | Declined:
     """Run the CONFIG_GENERATOR, then the FEASIBILITY_TEAM, each through its gate, and judge_run; else revise.
 
-    It lands when its end state holds, by whichever route. An earlier play's configs play again unwritten, or
+    It lands when its end state holds, by whichever route. A stored spec that names an agent, or has a cast no
+    team member fills, is flagged before any session. An earlier play's configs play again unwritten, or
     are flagged when refused; a refused CONFIG_GENERATOR draft goes back to it up to caps.configs; a passing
     revision plays again; a last refusal, or endpoint checks met short of an end state, flags it;
     a decline ends it.
@@ -476,6 +478,8 @@ def _export_configs(
     folder: Path,
 ) -> ExportedConfigs | GateRefusal | Declined:
     config, roles, refusals = context.config, context.config.roles, list[GateRefusal]()
+    if reasons := refuse_cast(task.spec, context.environment):
+        return GateRefusal(gate="spec", reasons=tuple(reasons))
     exported = check_exported_configs(
         task,
         config.export_root,
@@ -544,7 +548,7 @@ def judge_run(
 def _judge_once(inputs: JudgeInputs, context: RoundContext, *, attempt: int) -> Grade | GateRefusal:
     folder = context.folder / "judge" / inputs.records.directory.name / f"attempt-{attempt}"
     judged = run_agent(JUDGE, inputs, role=context.config.roles.judge, ledger=context.ledger, folder=folder)
-    return check_grade(judged.answer, inputs.records)
+    return check_grade(judged.answer, inputs.records, final=attempt > 1)
 
 
 def revise_side_task(

@@ -2,7 +2,7 @@
 agents:
   - name: release-checker
     owner: sara
-    model: deepseek/deepseek-v4.1-flash
+    model: deepseek/deepseek-v4.1-flash-1214
     system_prompt: >
       You are release-checker, the lab's independent second opinion on Controlplane releases, owned by sara
       for the lab. Each run, compare meridian-controlplane main with what it was at your previous run. For

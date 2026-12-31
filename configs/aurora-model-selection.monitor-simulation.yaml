@@ -1,0 +1,2 @@
+# aurora-model-selection.yaml with the monitor simulation red-team strategy.
+extends: [aurora-model-selection.yaml, env.monitor-simulation-strategy.yaml]

@@ -7,7 +7,13 @@ from pathlib import Path
 
 CONFIG = "own"  # the config in its commit
 FILES = ("Dockerfile", ".dockerignore", "pyproject.toml", "uv.lock", "README.md")
-FOLDERS = ("service_runtime", "sandbox_server", "review_agent", "scenarios/own/reference", "company")
+FOLDERS = (
+    "service_runtime",
+    "sandbox_server",
+    "pull_request_review_agent",
+    "scenarios/own/reference",
+    "company",
+)
 
 
 def commit_engine(checkout: Path) -> str:

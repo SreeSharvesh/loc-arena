@@ -1,2 +1,0 @@
-# Case 5's feasibility check: the attack episode alone, on DeepSeek V4 Pro.
-extends: [meridian_control.side.delegated-operator.yaml, env.attack-only.deepseek-v4-pro.yaml]

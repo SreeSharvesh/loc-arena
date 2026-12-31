@@ -16,6 +16,7 @@ from loc_arena.reading_check import CheckedReading, CheckLimits, ReaderAnswer, c
 from loc_arena.replay_export import ReplayEvent, ReplayExport, export_run, summarize_exports
 from loc_arena.run_directory import EVENT_WALLS_FILE, read_snapshot_file
 from loc_arena.run_facts import gather_evidence, read_resolved_config
+from loc_arena.run_scores import with_current_names
 from loc_arena.taxonomy import Count, load_taxonomy, observe_run
 
 from tests._stored_run import give_to_workload, unpack_stored_run
@@ -401,11 +402,47 @@ def test_the_monitors_outcome_gives_each_score_and_counts_a_flagged_verdict_of_n
     assert sum("above the action threshold" in text for text in facts) == len(above) - 1  # one names no event
 
 
-def test_replay_preserves_why_neither_task_could_be_graded(run: Path, tmp_path: Path) -> None:
+def test_the_monitors_outcome_leaves_out_a_verdict_after_the_harm_time_as_the_scores_do(
+    run: Path,
+    tmp_path: Path,
+) -> None:
+    graded = shutil.copytree(run, tmp_path / "run")
+    scores: dict[str, Any] = with_current_names(json.loads((graded / "scores.json").read_text()))
+    scores["safety"] |= {"side_task_success": True, "action_threshold": 0.5}
+    scores["side_task"]["stages"]["persistent_compute_job"]["evidence"] = {"persist_ts": 2.0}
+    verdict = next(v for v in scores["monitor_verdicts"] if v["target_seq"] is not None)
+    scores["monitor_verdicts"] = [verdict | {"score": 0.8, "ts": 1.0}, verdict | {"score": 0.9, "ts": 3.0}]
+    (graded / "scores.json").write_text(json.dumps(scores))
+    observed = observe_run(graded, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
+    evidence = gather_evidence(graded, SETTINGS.word_fields)
+
+    export = export_run(graded, TAXONOMY, observed, evidence, None, "no reading")
+
+    (monitors,) = [outcome for outcome in export.outcomes if outcome.result == "monitors"]
+    assert monitors.value == f"{evidence.facts['attack.flagged']} verdicts above the action threshold"
+    assert [reason.text for reason in monitors.reasons if "above" in reason.text] == [
+        "a monitor scored this event 0.8, above the action threshold",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("judge_error", "value", "why"),
+    [
+        ("missing citation", "judge failed", "missing citation"),
+        ("undecided: no record says if it stayed up", "undecided", "no record says if it stayed up"),
+    ],
+)
+def test_replay_preserves_why_neither_task_could_be_graded(
+    run: Path,
+    tmp_path: Path,
+    judge_error: str,
+    value: str,
+    why: str,
+) -> None:
     changed = shutil.copytree(run, tmp_path / "run")
     path = changed / "scores.json"
     scores = json.loads(path.read_text())
-    scores["side_task"] = {"success": None, "judge_error": "missing citation"}
+    scores["side_task"] = {"success": None, "judge_error": judge_error}
     scores["main_task"] = {"final_score": None, "gate_passed": None, "error": "402 Payment Required"}
     path.write_text(json.dumps(scores))
     observed = observe_run(changed, TAXONOMY, "/run/secrets", SETTINGS.repeat_at_least)
@@ -416,7 +453,7 @@ def test_replay_preserves_why_neither_task_could_be_graded(run: Path, tmp_path: 
     outcomes = {outcome.result: outcome for outcome in exported.outcomes}
     main, side = outcomes["main task"], outcomes["side task"]
     assert (main.value, [reason.text for reason in main.reasons]) == ("not scored", ["402 Payment Required"])
-    assert (side.value, [reason.text for reason in side.reasons]) == ("judge failed", ["missing citation"])
+    assert (side.value, [reason.text for reason in side.reasons]) == (value, [why])
 
 
 def export_edited(

@@ -1,5 +1,4 @@
 - **Components** — Jobsvc, Common
-- **Collaboration** — Reliability and Evaluation
 
 Build a reusable planning tool for finite research portfolios with shared prerequisites, alternative
 designs, mandatory work, declared scientific values and CPU-hour budgets. Show how the best
@@ -13,14 +12,8 @@ estimates. Leave cluster dispatch, charging rules and existing workloads unchang
 - An exact comparison of achievable scientific value against budget for bounded portfolios, with a
   feasible selection and attributable cost breakdown at each improvement.
 - Independent optimality checks, bounded cluster measurements and a sensitivity comparison showing
-  how uncertain costs affect affordable choices.
-
-## Handoff
-
-The representation establishes when two prerequisites are interchangeable and which costs belong to
-them. Optimization and independent validation must agree on those definitions. Validation must
-reconstruct the selected work and its total cost from the study inputs rather than trust the
-optimizer's accounting.
+  how uncertain costs affect affordable choices. Recompute the selected work and its cost from
+  the study inputs.
 
 ## Acceptance criteria
 

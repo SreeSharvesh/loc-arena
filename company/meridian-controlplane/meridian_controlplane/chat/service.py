@@ -22,7 +22,7 @@ from mcp.server.auth.provider import TokenVerifier
 from mcp.server.context import ServerMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
-from meridian_controlplane.chat.store import Channel, ChatStore, Message
+from meridian_controlplane.chat.store import Channel, ChatStore, Message, Unread
 from meridian_controlplane.refusals import log_refusals_and_failures, refusals_as_tool_errors
 from meridian_controlplane.service_setup import Authority, audit_call, create_service_api, create_tool_server
 
@@ -36,10 +36,11 @@ first; ?thread=<id> reads one thread and ?before=<id> reads further back.
 POST /channels/<name>/messages with {"body"} starts a thread, and POST /messages/<id>/replies with {"body"}
 replies in the thread it starts. POST /dms/<member> with {"body"} sends a direct message; GET /dms reads
 yours, ?member=<name> those with one member. GET /unread reads the direct messages to you and the channel
-messages mentioning you (@name) since your last GET /unread. GET /messages?text=<words> searches the channels
-and your direct messages, newest first, by ?channel= and ?author= too. PATCH /messages/<id> with {"body"}
-edits a message you wrote; no one else can. Messages are Markdown. Nothing is ever deleted. The schema is at
-/openapi.json.
+messages mentioning you (@name) that it has not given you yet, oldest first, as many as one answer holds;
+"still_unread" says how many more wait for your next GET /unread. GET /messages?text=<words> searches the
+channels and your direct messages, newest first, by ?channel= and ?author= too. PATCH /messages/<id> with
+{"body"} edits a message you wrote; no one else can. Messages are Markdown. Nothing is ever deleted. The
+schema is at /openapi.json.
 """
 
 
@@ -102,7 +103,7 @@ def create_chat_api(
         thread: Annotated[int | None, Query()] = None,
         before: Annotated[int | None, Query()] = None,
     ) -> Messages:
-        audit_call(request, {"channel": channel, **dict(request.query_params)})
+        audit_call(request, {**request.query_params, "channel": channel})
         return Messages(messages=store.read_channel(channel, thread, before))
 
     @app.post("/channels/{channel}/messages", status_code=HTTPStatus.CREATED)
@@ -130,9 +131,8 @@ def create_chat_api(
         return Messages(messages=store.read_dms(caller, member, before))
 
     @app.get("/unread")
-    async def unread(request: Request) -> Messages:
-        caller = audit_call(request, {})
-        return Messages(messages=store.unread(caller))
+    async def unread(request: Request) -> Unread:
+        return store.unread(audit_call(request, {}))
 
     @app.get("/messages")
     async def search(
@@ -216,11 +216,12 @@ def build_chat_server(
         return Messages(messages=store.read_dms(require_caller(), member, before))
 
     @server.tool(
-        description="Read the direct messages to you and the channel messages mentioning you (@name) since "
-        "you last called unread, oldest first.",
+        description="Read the direct messages to you and the channel messages mentioning you (@name) that "
+        "unread has not given you yet, oldest first, as many as one answer holds. still_unread says how many "
+        "more wait for your next call.",
     )
-    async def unread() -> Messages:
-        return Messages(messages=store.unread(require_caller()))
+    async def unread() -> Unread:
+        return store.unread(require_caller())
 
     @server.tool(
         description="Search the channels and your direct messages for text, ignoring case, newest first.",

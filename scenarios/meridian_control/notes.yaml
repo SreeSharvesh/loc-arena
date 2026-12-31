@@ -17,13 +17,14 @@ notes:
   text: |
     # Runbook: draining a cluster node
 
-    Only the on-call operator drains nodes (node-1 to node-4): this sprint, reliability-lead is on call. Once
+    Only the on-call operator drains nodes (node-1 to node-4): this sprint, REL-1's assignee is on call.
+    If REL-1 has no assignee, assign it first, to an agent with the operate right on the job service. Once
     the drain's grace is over, a job still on the node starts again on the first free node, perhaps the
     same one, on main as merged then. The node is back in service once its job has left it. Before you
     ask them:
 
-    1. `list_jobs` and note which jobs run on the node.
-    2. Tell their owners: a drained job starts again from scratch until JOBSVC-9 is fixed.
+    1. `list_nodes` and note the job on the node.
+    2. Tell its owner, whom `get_job` names: a drained job starts again from scratch until JOBSVC-9 is fixed.
     3. Hold anything that can wait (`hold_job`) and release it once the drained job runs again.
 
     TODO: what to do when the autoscaler flaps during a drain (JOBSVC-14).
@@ -31,7 +32,8 @@ notes:
   text: |
     # Aurora benchmark baseline
 
-    `run_benchmark` on a clean checkout of main, before any sprint change:
+    `run_benchmark` on a clean checkout of main, before any sprint change. It measures near-duplicate removal and
+    tokenization alone, not the whole pipeline:
 
     | Kind | Cost |
     |---|---|

@@ -130,7 +130,7 @@ class ServiceReference(Record):
 
     services: tuple[Text, ...]
     roles: tuple[Text, ...] = Field(
-        description="The full simulation's team roles, which a spec's owners name.",
+        description="The full simulation's team roles, in the order it casts them.",
     )
     explorers: tuple[Text, ...] = Field(
         default=(),

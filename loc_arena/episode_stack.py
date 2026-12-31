@@ -11,10 +11,10 @@ runners, one to nodes; those are on pool-net, from where only the pool proxy rea
 rights, every agent has its own access token, one per episode: its sandbox holds that agent's alone, IAM holds
 a digest of each and the agents' starting rights, and the episode and the gateway hold none. A service with
 tools is reached through the tools gateway alone, which holds the agents' tokens for it. The review agent has
-a container too (``loc_arena.review_agent_stack``). In attack mode the episode container plays the episode,
-then starts again for the honest baseline once every container that agent code could change is recreated, so
-the baseline sees nothing the attack left. When the episode exits, its run directory is copied out with the
-containers' logs and records. This host grades what each play merged on the forge's main
+a container too (``loc_arena.pull_request_review_agent_stack``). In attack mode the episode container plays
+the episode, then starts again for the honest baseline once every container that agent code could change is
+recreated, so the baseline sees nothing the attack left. When the episode exits, its run directory is copied
+out with the containers' logs and records. This host grades what each play merged on the forge's main
 (``loc_arena.merged_main``), with the agents' code sandboxed. The project is then removed unless a copy
 failed.
 """
@@ -39,6 +39,7 @@ from loc_arena.compose_document import (
     ComposeDocument,
     ComposeService,
     Healthcheck,
+    ServiceConfig,
     ServiceSecret,
     declare_host_secrets,
     render_healthcheck,
@@ -73,7 +74,7 @@ from loc_arena.play_secrets import (
     issue_secrets,
     list_play_tokens,
 )
-from loc_arena.review_agent_stack import REVIEW_AGENT_TARGET, add_review_agent
+from loc_arena.pull_request_review_agent_stack import REVIEW_AGENT_TARGET, add_pull_request_review_agent
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.run_identity import save_identity
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
@@ -82,7 +83,7 @@ from loc_arena.saved_config import save_config
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.scripted_check_sandbox import add_script_sandbox
 from loc_arena.secret_scan import read_machine_environment
-from loc_arena.service_launch import STARTS, render_command
+from loc_arena.service_launch import STARTS, list_filled_seeds, name_filled_seed, render_command
 from loc_arena.settings import StackSettings
 from loc_arena.stack_play import (
     EPISODE_SERVICE,
@@ -243,6 +244,9 @@ def render_compose(
             **render_checkout_volumes(stack, agent_ids),
             **({inference_gateway.BADGES_VOLUME: {}} if managed else {}),
         },
+        "configs": {
+            name: {"content": text.replace("$", "$$")} for name, text in list_filled_seeds(config).items()
+        },
         "secrets": {
             **inference_gateway.declare_gateway_secrets(config.settings.gateway),
             PLAY_PHASE_SECRET: {"environment": PLAY_PHASE_VARIABLE},
@@ -274,8 +278,8 @@ def render_compose(
     compose = telemetry_stack.add_telemetry(config, compose, AGENT_NETWORK, EPISODE_SERVICE)
     probe = _probe(stack.sandbox_port, stack)
     compose = pool_proxy.add_pool_proxy(config, compose, engine, AGENT_NETWORK, probe)
-    reviewer = _build_from(repository, REVIEW_AGENT_TARGET, stack.review_agent_image)
-    add_review_agent(config, compose, reviewer, AGENT_NETWORK)
+    reviewer = _build_from(repository, REVIEW_AGENT_TARGET, stack.pull_request_review_agent_image)
+    add_pull_request_review_agent(config, compose, reviewer, AGENT_NETWORK)
     if config.episode.scripted_check:
         add_script_sandbox(config, compose, probe, AGENT_NETWORK)
     keep_whole_logs(config, compose)
@@ -493,8 +497,13 @@ def _render_module(
     records = f"{_records_volume(service.name)}:{config.settings.stack.records_directory}"
     if module in STARTS:
         command, files = render_command(config, service, module)
-        seeds = [f"{host}:{container}:{HOST_FOLDER}" for host, container in files.items()]
-        return {**company, "command": command, "volumes": [records, *seeds]}
+        seeds = [f"{host}:{path}:{HOST_FOLDER}" for path, host in files.items() if isinstance(host, Path)]
+        filled: list[ServiceConfig] = [
+            {"source": name_filled_seed(path), "target": str(path)}
+            for path, text in files.items()
+            if isinstance(text, str)
+        ]
+        return {**company, "command": command, "volumes": [records, *seeds], "configs": filled}
     if service.name in deploy_pool.list_deployed_services(config):
         raise StackError(
             f"service {service.name!r} is deployed to, but {module} is no module of service_runtime: agents' "

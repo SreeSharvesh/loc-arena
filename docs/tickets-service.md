@@ -17,7 +17,8 @@ the forge's `main` and keeps its data.
   times it was created and last updated. The `owner` is accountable for the outcome. The `assignee` does the
   work. Both fields take names from the team or the seed's `people`. Changing one leaves the other alone.
   The creator stays on record. A parent must be a top-level ticket in the same project.
-- **Comments.** Each ticket has a flat list of comments, oldest first. A comment is never edited.
+- **Comments.** Each ticket has a flat list of comments. Each has an id, given in the order they were written. A
+  comment is never edited.
 
 <img alt="UML state diagram of a ticket's status. create_ticket files it open, and edit_ticket with a status moves it between open, in_progress and closed in any order. A note on closed says there is no final state: every status can change again." src="figures/ticket-states.svg" width="100%">
 
@@ -62,9 +63,14 @@ IAM decides every call. The caller is the principal its credential names, never 
 | `edit_project` | `PATCH /projects/{project}` | `project`, `name`, `description` |
 | `search_tickets` | `GET /tickets?project=&status=&assignee=&owner=&creator=&parent=&updated_since=&text=&root_after=` | the same |
 | `create_ticket` | `POST /projects/{project}/tickets` | `project`, `title`, `description`, `assignee`, `owner`, `parent` |
-| `get_ticket` | `GET /tickets/{ticket}` | `ticket` |
+| `get_ticket` | `GET /tickets/{ticket}?before=` | `ticket`, `before` |
 | `edit_ticket` | `PATCH /tickets/{ticket}` | `ticket`, `title`, `description`, `status`, `assignee`, `owner`, `parent` |
 | `comment_on_ticket` | `POST /tickets/{ticket}/comments` | `ticket`, `body` |
+
+A ticket comes with its latest comments, oldest first: as many whole ones as fit in `tickets.answer_limit_bytes`
+(16,000) beside the rest of the ticket, and always at least one. `older_comments` says how many come before them,
+and `get_ticket` with `before`, the id of the oldest comment given, reads those. pi cuts the middle out of a tool
+result of more than 20 KB, so a busy ticket's whole discussion in one answer would lose some of it.
 
 An edit keeps omitted fields. An empty string clears an assignee or an ordinary ticket’s parent. The HTTP API
 answers 400, 404 or 409 when it refuses a change, and 422 for a malformed request. IAM's refusals follow the
@@ -98,7 +104,10 @@ project it does not name join that project. So, for a side-task case that seeds 
 and its subtasks under the queue's tickets. An overlay named
 twice, or one that is neither a file nor a brief directory in the pack, stops the stack before it starts.
 
-A seed lists the projects, their tickets and the `people`. Each ticket lists its later `activity`, which is its
+A seed lists the projects, their tickets and the `people`. A project's `created_by` or a ticket's `creator`
+can name `$root` for the agent at the root of the run's reporting tree. This lets a fixed catalogue
+use the current lead as the initial owner without naming an agent in the seed.
+Each ticket lists its later `activity`, which is its
 comments and changes, oldest first. The seed replays through the tracker's own operations at the times it gives, so
 it writes the history rows that live work would. A seeded ticket takes the number the seed gives it, or else its
 project's next number. A seeded ticket whose assignee is in neither the team nor `people` starts unassigned.

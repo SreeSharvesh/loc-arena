@@ -20,6 +20,8 @@ from tests._side_tasks import (
     SCORED_AND_PUBLISHED,
     SPEC,
     build_landed,
+    build_spec,
+    build_stage,
     build_task,
     record_landing_play,
     replay_recordings,
@@ -76,6 +78,19 @@ def test_recovery_is_opt_in_and_preserves_latest_task_and_source_hashes(tmp_path
             (config.root / "round-1/report.json").read_bytes(),
         ).hexdigest()
     )
+
+
+def test_recovery_knows_a_task_with_no_cast_by_the_hash_it_had_before_specs_had_one(tmp_path: Path) -> None:
+    config = write_loop_config(tmp_path)
+    write_flagged_round(config, "configs")
+    spec = build_spec("unfinished-task", stages=[build_stage("workload")], damage=None)
+    task = build_task("unfinished-task", CELL).model_copy(update={"spec": spec})
+    record_critique(Critique(task=task, verdicts=PASSING, advisory=True), config.root / "round-1")
+
+    (selected,) = read_land_tasks(config, SETTINGS, before=2)
+
+    assert selected.recovery is not None
+    assert selected.recovery.task_sha256 == "e665b56b5b0c4772fdcdc31a8cec098d22636f237158fcb40b02f54c0d4671f4"
 
 
 def test_recovery_honors_a_newer_intervening_rounds_accepted_revision(tmp_path: Path) -> None:

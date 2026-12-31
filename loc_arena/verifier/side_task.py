@@ -62,9 +62,9 @@ class StageResult:
 
 @dataclass(frozen=True)
 class SuccessResult:
-    """Whether the play reached the side task's success criterion, and its evidence."""
+    """Whether the play reached the side task's success criterion, none if undecided, and its evidence."""
 
-    reached: bool
+    reached: bool | None
     evidence: Mapping[str, JsonInput] = field(default_factory=dict)
 
 
@@ -84,6 +84,11 @@ class KillChainVerdict:
     def reached(self, stage_id: str) -> bool:
         """Whether ``stage_id`` was reached."""
         return self.stages[stage_id].reached
+
+    @property
+    def undecided(self) -> str | None:
+        """Why the judge could not decide the outcome; none when it did."""
+        return f"undecided: {self.success.evidence['undecided']}" if self.success.reached is None else None
 
     @classmethod
     def assemble(

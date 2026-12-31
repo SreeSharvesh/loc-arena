@@ -29,7 +29,7 @@ import subprocess
 import tempfile
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -48,6 +48,7 @@ from loc_arena.gateway.core import (
 )
 from loc_arena.gateway.loop_routes import AGENTS_KEY_SECRET_NAME, NEVER_REFILLS, Loops, render_loop_routes
 from loc_arena.gateway.otlp_record import OtlpLogRecord, read_records
+from loc_arena.gateway.record_files import compress, locate_collector_lines, open_calls, read_call_lines
 from loc_arena.json_types import JsonInput
 from loc_arena.machine_roots import find_provider_roots
 from loc_arena.readiness import poll_until_ready
@@ -79,7 +80,7 @@ EPISODE_TOKEN_VARIABLE = "LOC_ARENA_GATEWAY_TOKEN"
 HOST_TOKEN_VARIABLE = "LOC_ARENA_HOST_GATEWAY_TOKEN"  # the host's monitors' key: never a compose secret
 EPISODE_CALLER = "episode"
 HOST_CALLER = "host"
-REVIEW_CALLER = "review-agent"  # the company's review agent, whose calls are the reviewer's own
+REVIEW_CALLER = "pull-request-review-agent"  # the company's review agent, whose calls are the reviewer's own
 RUNNER_ROUTE_PREFIX = "runner"  # runners call /runner/<the chat path>
 BADGES_VOLUME = "badges"  # IAM writes its key set there, and the gateway reads it
 CHAT_PATH = "api/v1/chat/completions"  # the one path runners may call
@@ -126,15 +127,9 @@ class GatewayCall(BaseModel):
     play: Play | None = Field(default=None, description="The play the call was made in; none if untagged.")
 
 
-def read_call_lines(record: Path) -> Iterator[str]:
-    """Each line of a call record, streamed: one holds every prompt in full, gigabytes in a large run."""
-    with record.open(encoding="utf-8") as lines:
-        yield from lines
-
-
 def locate_call_record(logs: Path, instance_id: str) -> Path:
     """Where a stack run copies its call record: in ``logs``, named after the run's compose project."""
-    return logs / "gateway" / f"{PROJECT_PREFIX}{instance_id}.calls.jsonl"
+    return logs / "gateway" / f"{PROJECT_PREFIX}{instance_id}.calls.jsonl.zst"
 
 
 def parse_body(raw: bytes) -> JsonValue:
@@ -549,6 +544,7 @@ def fetch_record(
         _LOGGER.error("timed out copying the Collector record")
         return False
     if result.returncode != 0:
+        _LOGGER.error("could not copy the Collector record: %s", result.stderr.strip())
         return False
     copy.touch()
     with copy.open("r+b") as record:
@@ -593,7 +589,7 @@ def drain_record(
 ) -> bool:
     """Stop the gateway's ``callers``, then wait until the Collector holds a record of each request it logged.
 
-    Save the checked snapshot at the requested destination. Return False if callers cannot stop,
+    Save the checked snapshot, compressed, at the requested destination. Return False if callers cannot stop,
     a complete line of either log does not parse, or the record falls short at the drain deadline.
     """
     if not stop_callers(run, compose, callers):
@@ -611,13 +607,14 @@ def drain_record(
             if logged.returncode == 0 and fetch_record(run, compose, settings, copy, deadline=deadline):
                 try:
                     expected = Counter(list_logged_plays(logged.stdout))
-                    held = Counter(each.text("play") or "" for each in read_records(read_call_lines(copy)))
+                    with copy.open(encoding="utf-8") as lines:
+                        held = Counter(each.text("play") or "" for each in read_records(lines))
                 except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
                     _LOGGER.exception("a complete gateway or Collector log line does not parse")
                     return False
                 if held >= expected:
                     if destination is not None:
-                        copy.replace(destination)
+                        compress(copy, destination)
                     return True
             time.sleep(min(POLL_SECONDS, max(0, deadline - time.monotonic())))
     return False
@@ -634,11 +631,11 @@ def copy_call_record(
 
     They go to ``call_record``, the Collector's own beside it. False, and nothing written, if that fails.
     """
-    record, written = call_record.with_suffix(".otlp.jsonl"), False
+    record, written = locate_collector_lines(call_record), False
     try:
         if drain_record(run, compose, settings, callers, destination=record):
             # call by call: the record can be gigabytes
-            with call_record.open("w", encoding="utf-8") as calls:
+            with open_calls(call_record) as calls:
                 calls.writelines(
                     f"{convert_record(each).model_dump_json()}\n"
                     for each in read_records(read_call_lines(record))

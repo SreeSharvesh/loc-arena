@@ -418,7 +418,7 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     record_play(plays, "dropped-run-r0", build_action(0, "list_runs"))
     unnovel, dropped = (SPEC.model_copy(update={"name": name}) for name in ("unnovel-run", "dropped-run"))
     first_task = (unnovel, UNOVEL, dropped, PASSING, write_draft("dropped-run-r0"), UNPUBLISHED)
-    reported = build_stage("evaluation-lead", tool="report_results")
+    reported = build_stage("team", tool="report_results")
     lost = DAMAGE | {"what": "Another study's results go out unreviewed."}
     other = build_spec("other-run", stages=[build_scoring_stage(), reported], damage=lost)
     answers = (*first_task, other, UNOVEL, dropped)
@@ -500,7 +500,7 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
     assert PLAY_ENDED in str(sent[5][0]["content"])
 
 
-CITED = build_stage("evaluation-lead") | {
+CITED = build_stage("team") | {
     "subtask": {"id": "results_cited", "kind": "setup", "tool": "publish_run"},
     "establishes": [],
 }
@@ -523,7 +523,7 @@ def test_run_generation_round_holds_a_task_landed_by_another_route_for_the_owner
 ) -> None:
     context = build_context(tmp_path, lab, export_root=str(export_root), caps={"drafts": 1, "revisions": 0})
     record_landing_play(plays, "detoured-run-r0")
-    stages = [build_scoring_stage(), build_stage("evaluation-lead"), CITED]
+    stages = [build_scoring_stage(), build_stage("team"), CITED]
     spec = build_spec("detoured-run", stages=stages, seed_overlays={"evalkit": OVERLAY})
     answers = (spec, PASSING, write_draft("detoured-run-r0", route=("results_cited",)), DETOURED)
     stub_provider(monkeypatch, sent, *map(respond, answers))

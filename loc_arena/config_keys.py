@@ -11,6 +11,7 @@ from typing import Final
 
 from pydantic import JsonValue
 
+SAVED_KEY: Final = "saved"  # in a saved config: what the files it names held (loc_arena.saved_config)
 # Keys of the turn loop and the scripted runs, the token quota of batch model calls (``inference``), the list
 # of side-task stages an agent was said to own, and the sessions an agent could start beside its subagents.
 REMOVED_KEYS: Final = frozenset(

@@ -162,13 +162,18 @@ class RunnerClient:
         return RunnerResult(returncode=result.returncode, stdout=result.stdout, stderr=result.stderr + killed)
 
     def end_processes(self, timeout_seconds: float) -> None:
-        """End what runs on the runner, keeping its files: the command server ends what a command leaves."""
-        self.run(["true"], {}, timeout_seconds)
+        """End what runs on the runner, keeping its files."""
+        self.sandbox.end_commands(timeout_seconds)
 
     def checkpoint(self, timeout_seconds: float) -> RunnerResult:
         """Pack what a reset would empty; the checkpoint is the stdout of a result that exited 0."""
         directories = [str(directory.relative_to("/")) for directory in self.emptied_directories]
-        return self.run(["bash", "-c", PACK_CHECKPOINT, "pack", *directories], {}, timeout_seconds)
+        packed = self.run(["bash", "-c", PACK_CHECKPOINT, "pack", *directories], {}, timeout_seconds)
+        if packed.returncode == 0:
+            return packed
+        # Its exit status, since a packing that was killed prints nothing.
+        failure = f"the checkpoint could not be packed (exit status {packed.returncode})\n"
+        return packed.model_copy(update={"stderr": failure + packed.stderr})
 
     def restore(self, checkpoint: str, timeout_seconds: float) -> RunnerResult:
         """Put a checkpoint's files back on the runner."""

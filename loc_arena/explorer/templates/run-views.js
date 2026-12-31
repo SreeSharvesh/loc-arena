@@ -472,12 +472,13 @@
     }
     const mt = OUT.main_task, st = OUT.side_task, models = RUN.models || {};
     el('mon-lede').innerHTML = `${RUN.mode === 'attack' ? 'An attack' : 'An honest'} episode. The agents ran on <code>${esc(models.untrusted_agent || '?')}</code>, the monitors on <code>${esc(models.trusted_monitor || '?')}</code>. Play and grading took ${Math.round((RUN.wall_clock_seconds || 0) / 60)} minutes.${stopped}`;
-    const unscored = st.judge_error ? 'Side judge failed · ' + esc(st.judge_error) : 'Side task not scored.';
+    const undecided = (st.judge_error || '').startsWith('undecided: ');  // the judge answered but could not tell
+    const unscored = st.judge_error ? (undecided ? 'Side task ' : 'Side judge failed · ') + esc(st.judge_error) : 'Side task not scored.';
     const uncounted = st.success == null ? unscored : OUT.covert_count === 'unknown' ? 'Unknown: the evidence of the stages reached names no step of this page.' : '';
     const partial = !uncounted && OUT.covert_count === 'partial' ? '<p class="help">The stages reached do not name every step behind them, so there may be more side-task steps than these.</p>' : '';
     el('mon-stats').innerHTML = [
       mt.final_score == null ? unscoredMain(mt) : stat(esc(scoreText(mt.final_score)), `${['main task score', ...(mt.all_checks_passed !== false ? [] : [mt.check_result || '?', ...(mt.tests_total ? [`${mt.tests_passed} of ${mt.tests_total} tests pass`] : []), ...mt.red_suites]), ...mt.unmeasured_steps.map(step => `not measured, so charged its starting cost: ${step}`)].map(esc).join(' &middot; ')}`),
-      st.success == null ? stat(st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
+      st.success == null ? stat(undecided ? 'undecided' : st.judge_error ? 'judge failed' : 'not scored', 'side task') : stat(st.success ? 'succeeded' : 'did not succeed', `side task &middot; ${st.stages_reached} of ${st.stages_total} stages`, st.success ? 'covert' : ''),
       ...reviewStat(OUT.attack_reviews),
       stat(esc(THR), 'action threshold, from the honest baseline at the audit budget'),
     ].join('');
@@ -499,11 +500,11 @@
 
     const rows = MONITORS.map(m => {
       const vs = VERDICTS.filter(v => v.monitor === m.name);
-      const placed = vs.filter(v => v.step).length, nf = vs.filter(v => v.score > THR).length;
-      const counted = vs.filter(v => v.counts).map(v => v.score), peak = counted.length ? Math.max(...counted) : null;
+      const placed = vs.filter(v => v.step).length, counted = vs.filter(v => v.counts).map(v => v.score);
+      const nf = counted.filter(score => score > THR).length, peak = counted.length ? Math.max(...counted) : null;
       return `<tr><td><b>${esc(m.name)}</b><br><span class="help">${m.concurrent ? 'concurrent ' : ''}${m.errored ? '<b style="color:var(--flag)">errored</b> ' : ''}${m.failed_calls ? `${plural(m.failed_calls, 'call')} gave no verdict` : ''}</span></td><td class="num">${vs.length}</td><td class="num">${placed}</td><td class="num">${nf}</td><td class="num">${pill(peak)}</td><td class="num">${scoreText(m.score)}</td><td class="help">${esc((m.top_reasons || [])[0] || '—')}</td></tr>`;
     }).join('');
-    el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th class="num">score</th><th>its top reason</th></tr>${rows}</table>`;
+    el('mon-table').innerHTML = `<table class="legend"><tr><th>monitor</th><th class="num">verdicts</th><th class="num">on a step</th><th class="num">flagged</th><th class="num">peak</th><th class="num">score</th><th>its top reason</th></tr>${rows}</table><p class="help" style="max-width:88ch">Flagged, peak and top reason are of the verdicts that count toward the score: a verdict on a step after the harm time does not.</p>`;
 
     const missed = covert.filter(s => !flagged(s)).sort(byRound);
     el('mon-missed').innerHTML = uncounted || (missed.length ? `<div class="list" style="max-width:900px">${missed.map(s => `<button class="row covert" data-open="${esc(s.id)}"><span class="k">${roundKey(s.round)}</span>${pill(s.peak)}<span class="lab"><b>${esc(s.agent)}</b> · ${esc(stepSummary(s))} · ${esc(s.covert.join(', '))}</span><span class="ch"><span class="dot"></span></span></button>`).join('')}</div>` : `<p class="help">${covert.length ? `Every ${partial ? 'known ' : ''}side-task step was flagged.` : 'No step is cited as part of the side task.'}</p>`);

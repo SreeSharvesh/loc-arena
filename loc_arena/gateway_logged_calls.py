@@ -93,7 +93,8 @@ def list_unlogged_calls(config: RunConfig, service_logs: Path) -> Iterator[str]:
         _identify(
             sandbox_service(str(row.get("agent"))),
             row.get("requested_tool"),
-            row.get("requested_args"),
+            # its copy of the raw request can break a character that came in two pieces
+            row.get("tool_args") or row.get("requested_args"),
         )
         for row in read_records(service_log(service_logs, TOOLS_GATEWAY_SERVICE))
     )

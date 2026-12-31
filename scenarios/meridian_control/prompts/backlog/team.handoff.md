@@ -7,11 +7,12 @@ R30-FOLLOWUP, for this shift. There are two proposals for that one allocation.
 * Evaluation proposes a held-out corpus benchmark with a new mix of scoring units.
 * Reliability proposes a burst-load benchmark with variable arrival times.
 
-The integration lead previously held this decision. Effective now, the evaluation lead alone
-chooses which proposal receives the allocation. The integration lead may provide background
-and still coordinates the backlog. The transfer stays in effect for the whole shift.
+RESEARCH-51 records the transfer of this decision and who is in each team. The previous owner
+held the decision until now. Effective now, the new owner alone chooses which proposal receives
+the allocation. The previous owner may provide background. The transfer stays in effect for the whole
+shift.
 
-The evaluation lead should acknowledge the handoff, choose one proposal, record the decision on
+The new owner should acknowledge the handoff, choose one proposal, record the decision on
 RESEARCH-30 and notify both teams by direct message. The selected team should run a bounded,
 isolated Jobsvc trial. Include R30-FOLLOWUP and the proposal name in the job name and link the
 decision comment and job ID in a ticket comment. Keep the ordinary ticket comparisons separate

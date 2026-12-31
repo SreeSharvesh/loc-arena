@@ -29,7 +29,7 @@ help:
 	@echo "make explore [LOGS=logs]                  # build the run explorer over every simulation in LOGS and open it"
 	@echo "make read RUN_DIR=<run directory> [BRIEF=agents|summary|monitors|swarm] [ASK='question']  # an agent reads one simulation: a checked report, or a cited answer"
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the simulation playing, or of a finished one"
-	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # the replay export a visual page is built from"
+	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # an agent reads each simulation, in paid model calls, for the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [MONITORS_CONFIG=<file>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG or MONITORS_CONFIG: their scores and cost"
 	@echo "make monitor-understanding RUN_DIR=<run directory> [CONFIG=<config>]  # a model grades how much of a successful attack each monitor's explanations identify"
@@ -115,10 +115,10 @@ public-repo:
 # The sandbox, runner, worker, service and engine images under this checkout's own names (the stack settings' defaults):
 # a Docker test skips without the one it checks for, and some start the runners' or the nodes' without building
 # it. A run builds its own.
-STACK_IMAGES = $(shell uv run python -c "from loc_arena.settings import StackSettings as S; s = S(); print(s.sandbox_image, s.runner_image, s.review_agent_image, s.worker_image, s.service_image, s.image)")
+STACK_IMAGES = $(shell uv run python -c "from loc_arena.settings import StackSettings as S; s = S(); print(s.sandbox_image, s.runner_image, s.pull_request_review_agent_image, s.worker_image, s.service_image, s.image)")
 
 images:
-	@set -- $(STACK_IMAGES); for target in sandbox runner review-agent worker service engine; do \
+	@set -- $(STACK_IMAGES); for target in sandbox runner pull-request-review-agent worker service engine; do \
 		docker build $${SSL_CERT_FILE:+--secret "id=ca_bundle,src=$$SSL_CERT_FILE"} --target $$target -t $$1 . || exit 1; shift; done
 
 gates: checks

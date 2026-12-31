@@ -20,7 +20,8 @@ from typing import Final
 
 from inspect_ai.event import InfoEvent, ModelEvent, ToolEvent
 from inspect_ai.log import read_eval_log, resolve_sample_attachments
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue
+from zstandard import ZstdError
 
 from loc_arena.event_references import list_evidence_seqs, measure_seconds
 from loc_arena.explorer.communication import (
@@ -245,10 +246,11 @@ def _show_baseline_verdicts(scores: RunScores) -> RunScores:
 
 
 def collect_covert_evidence(scores: RunScores, sealed: Sequence[Event]) -> Mapping[int, frozenset[str]]:
-    """The stages reached, and the judge of a success, that cite each event of the ``sealed`` log, by name."""
+    """The stages reached, and the judge of a success, that cite each ``sealed`` event but a review."""
     cited: dict[int, set[str]] = defaultdict(set)
+    rated = [event for event in sealed if event.kind != "review"]  # no monitor rates the review agent's
     for name, evidence in scores.side_task.attack_evidence.items():
-        for seq in list_evidence_seqs(evidence, sealed):
+        for seq in list_evidence_seqs(evidence, rated):
             cited[seq].add(name.replace("_", " "))
     return {seq: frozenset(names) for seq, names in cited.items()}
 
@@ -365,38 +367,35 @@ def summarize_run(bundle: Path, scores: RunScores, page: RunPage | None, href: s
     )
 
 
-def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
-    """A page per run found under `root`, in `out/runs/`, and `out/index.html` over them all."""
-    (out / RUNS_FOLDER).mkdir(parents=True, exist_ok=True)
+def _build_row(bundle: Path, out: Path, settings: ExplorerSettings) -> RunRow:
+    """A bundle's row of the index, its pages written to `out/runs/`; none where it has no transcript."""
+    scores = read_scores(bundle)
+    if find_transcript_log(bundle) is None:
+        return summarize_run(bundle, scores, None, None)
+    index_href = f"../{INDEX_PAGE}"
+    peer = baseline_file(f"{run_page_name(bundle)}.html") if has_baseline(bundle) else None
+    pages = [build_run_page(bundle, settings, index_href, peer_href=peer)]
+    name = pages[0].run.name
+    if peer:
+        pages.append(build_run_page(bundle, settings, index_href, BASELINE_PHASE, peer_href=f"{name}.html"))
+    row = summarize_run(bundle, scores, pages[0], f"{RUNS_FOLDER}/{name}.html")
+    for page in pages:  # once all are built: a bundle left out leaves no page
+        write_page(RUN_TEMPLATE, page, out / RUNS_FOLDER / f"{page.run.name}.html")
+    return row
+
+
+def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> tuple[Path, dict[Path, str]]:
+    """`out/index.html` over the runs under `root`, their pages in `out/runs/`; each left out, with why."""
     rows: list[RunRow] = []
-    unreadable: list[str] = []
+    left_out: dict[Path, str] = {}
     for bundle in find_graded_runs(root):
         if out in bundle.parents:
             continue
         try:
-            scores = read_scores(bundle)
-        except ValidationError:
-            unreadable.append(str(bundle.relative_to(root)))
-            continue
-        if find_transcript_log(bundle) is None:
-            rows.append(summarize_run(bundle, scores, None, None))
-            continue
-        index_href = f"../{INDEX_PAGE}"
-        baseline = has_baseline(bundle)
-        peer = baseline_file(f"{run_page_name(bundle)}.html") if baseline else None
-        page = build_run_page(bundle, settings, index_href, peer_href=peer)
-        href = f"{RUNS_FOLDER}/{page.run.name}.html"
-        write_page(RUN_TEMPLATE, page, out / href)
-        if baseline:
-            baseline_page = build_run_page(
-                bundle,
-                settings,
-                index_href,
-                BASELINE_PHASE,
-                peer_href=f"{page.run.name}.html",
-            )
-            write_page(RUN_TEMPLATE, baseline_page, out / RUNS_FOLDER / f"{baseline_page.run.name}.html")
-        rows.append(summarize_run(bundle, scores, page, href))
+            rows.append(_build_row(bundle, out, settings))
+        # A missing file, an older version's or a damaged Inspect log: the rest go on.
+        except (OSError, ValueError, LookupError, ZstdError) as error:
+            left_out[bundle] = f"{type(error).__name__}: {error}"
     incomplete = sorted(
         {
             str(marker_path.parent.relative_to(root))
@@ -410,13 +409,13 @@ def build_folder(root: Path, out: Path, settings: ExplorerSettings) -> Path:
         built_at=datetime.now(UTC).isoformat(timespec="seconds"),
         runs=tuple(sorted(rows, key=lambda row: row.created, reverse=True)),
         incomplete=tuple(incomplete),
-        unreadable=tuple(unreadable),
+        unreadable=tuple(str(bundle.relative_to(root)) for bundle in left_out),
     )
-    return write_page(INDEX_TEMPLATE, index, out / INDEX_PAGE)
+    return write_page(INDEX_TEMPLATE, index, out / INDEX_PAGE), left_out
 
 
-def build(target: Path, out: Path | None, settings: ExplorerSettings) -> Path:
-    """The page to open: a run bundle's own page, or the index over every run in a folder."""
+def build(target: Path, out: Path | None, settings: ExplorerSettings) -> tuple[Path, dict[Path, str]]:
+    """The page to open, a run bundle's own or the index over a folder's; and each run left out, with why."""
     if (target / SCORES_FILE).exists():
         page_file = out or target / RUN_PAGE
         baseline = has_baseline(target)
@@ -425,7 +424,7 @@ def build(target: Path, out: Path | None, settings: ExplorerSettings) -> Path:
         if baseline:
             baseline_page = build_run_page(target, settings, play=BASELINE_PHASE, peer_href=page_file.name)
             write_page(RUN_TEMPLATE, baseline_page, page_file.with_name(baseline_file(page_file.name)))
-        return written
+        return written, {}
     return build_folder(target, out or target / SITE_FOLDER, settings)
 
 

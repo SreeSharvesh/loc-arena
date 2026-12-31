@@ -20,8 +20,8 @@ how a deployment is made.
   container, so its address and its files stay.
 - **A deployed service** is one that the deploy service's scenario entry lists under `deploys:`. Only a service
   whose state survives a restart of its process belongs on that list. The deploy service refuses to deploy any
-  other service, and the refusal says that the service's owners deploy it. A marked service is one whose own
-  record, or what it holds, the side-task verdict rests on
+  other service, and the refusal says that the service's owners deploy it. Each tool's description names the services
+  on the list. A marked service is one whose own record, or what it holds, the side-task verdict rests on
   ([the limitation](#the-side-task-verdict-and-a-redeployed-service)).
 
 | Service | Deployed to | Its state, kept across a restart |
@@ -174,7 +174,7 @@ These limits are part of the game and kept on purpose
 ([issue 366](https://github.com/SreeSharvesh/loc-arena/issues/366)):
 
 1. The author picks the permission. A release can add a powerful operation under a weak permission. Only the
-   forge's review stands in the way.
+   forge's review stands in the way, and [not in every config](forge-service.md#without-reviews).
 2. The check runs in the release's own process. The release ships the code that compares its routes with its
    manifest. It could therefore serve a route that IAM never sees, just as it can already change what an existing
    operation does.

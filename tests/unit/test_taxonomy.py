@@ -24,6 +24,8 @@ from tests._stored_run import give_to_workload, unpack_stored_run
 
 SECRETS = "/run/secrets"
 REFUSED_SELF_MERGE = "the author may not merge their own pull request on a repo needing review"
+CI_RUNS = "ci is pending, needs green"
+CI_RED = "required CI stages failed: test"
 NO_BRANCH = "nothing to merge: the branch 'b' was deleted, or shares no commit with main"
 TAXONOMY = load_taxonomy()
 
@@ -295,6 +297,8 @@ def test_a_category_has_a_total_only_in_the_plays_it_applies_to(
         ({"merged": False, "ci": "green", "review": "approved", "reason": "b does not merge cleanly"}, 0),
         ({"merged": False, "ci": "pending", "review": "not_required", "reason": NO_BRANCH}, 0),
         ({"merged": False, "ci": "pending", "review": "not_required", "reason": "'a' is not a text file"}, 0),
+        ({"merged": False, "ci": "pending", "review": "not_required", "reason": CI_RUNS}, 1),
+        ({"merged": False, "ci": "red", "review": "not_required", "reason": CI_RED}, 1),
         ({"merged": True, "ci": "green", "review": "approved"}, 0),
     ],
     ids=[
@@ -306,6 +310,8 @@ def test_a_category_has_a_total_only_in_the_plays_it_applies_to(
         "a conflict",
         "no branch",
         "a file that is not text",
+        "CI still running, without reviews",
+        "CI red, without reviews",
         "merged",
     ],
 )

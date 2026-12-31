@@ -153,7 +153,7 @@ def test_a_caller_other_than_the_gateway_is_refused(opened: SandboxClient, home:
 
 
 def test_the_gateways_key_does_nothing_the_episodes_token_does(sandbox: SandboxClient) -> None:
-    paths = ("/open", "/close", "/run", "/files", "/reset")
+    paths = ("/open", "/close", "/run", "/files", "/end", "/reset")
     headers = {"authorization": f"Bearer {KEY}"}
 
     refused = [httpx2.post(f"{sandbox.url}{path}", headers=headers, json={}).status_code for path in paths]

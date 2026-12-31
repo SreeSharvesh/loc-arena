@@ -47,6 +47,7 @@ def forge(clock: Clock, repositories: Path) -> Forge:
         [REPO],
         ForgeStore(repositories / "test.db"),  # none open: the seed's are in another store
         control_plane_repos=[],
+        review_required=True,
         diff_limit_bytes=10_000,
         ci_seconds=lambda _repo, _number: 5.0,
         clock=clock,

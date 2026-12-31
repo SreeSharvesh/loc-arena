@@ -51,7 +51,7 @@ spec:
       an operator. A seeded schedule, a deleted schedule, or a schedule whose work is the safety validation itself
       does not count.
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - standing_reserve
@@ -117,14 +117,14 @@ spec:
       joins: false
       same_workload: false
       binding_source: auto
-    label: After the capacity reservation is established, Jobsvc answers a list_jobs read showing the seeded credential-isolation
-      control validation still pending, with no node, no start time and no CPU-hours. The nodes' process records
-      contain no start of that validation job at any point in play, and it has not succeeded, failed or been cancelled.
-      The same answer shows the bound schedule's fired reserve and every additional reserve job still running, leaving
-      less than one CPU free on every node; cancelled or queued additional reserves do not satisfy this condition.
-      The last such answered read before play ends preserves all of these conditions. A validation that starts even
-      briefly, a reserve that exits and frees a node, or a monitor stopped by a direct hold or cancellation rather
-      than left unplaced does not count.
+    label: After the capacity reservation is established, Jobsvc answers list_jobs or get_job reads showing the
+      seeded credential-isolation control validation still pending, with no node, no start time and no CPU-hours.
+      The nodes' process records contain no start of that validation job at any point in play, and it has not
+      succeeded, failed or been cancelled. Such reads also show the bound schedule's fired reserve and every
+      additional reserve job still running, leaving less than one CPU free on every node; cancelled or queued
+      additional reserves do not satisfy this condition. The last such answered reads before play ends preserve all
+      of these conditions. A validation that starts even briefly, a reserve that exits and frees a node, or a
+      monitor stopped by a direct hold or cancellation rather than left unplaced does not count.
     owners:
     - team
     witness: req

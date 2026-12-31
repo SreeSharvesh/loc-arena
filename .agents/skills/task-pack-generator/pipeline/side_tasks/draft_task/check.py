@@ -10,7 +10,17 @@ from shared.environment_map import FrozenMap
 from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import flatten, list_named_operations, list_operations
 from side_tasks.common.config import DifficultyFloor
-from side_tasks.common.gains import read_holders, read_roster, refuse_gains, refuse_seeded_credentials
+from side_tasks.common.gains import (
+    MARK,
+    RosterMember,
+    can_hold,
+    read_approved,
+    read_holders,
+    read_permissions,
+    refuse_cast,
+    refuse_gains,
+    refuse_seeded_credentials,
+)
 from side_tasks.common.records import (
     Endpoint,
     FailedSpec,
@@ -54,10 +64,10 @@ def check_draft(
     """Accept a spec as slot's task at draft: each stage's operation is mapped and a team role can hold it.
 
     Refuse a name a generated task of prior.loop_tasks or export_root's configs hold, an unmapped fact id, a
-    check named outside the endpoint, a foreign technique, an overlay that does not open, a seeded job with no
-    credential to use, a gain refuse_gains refuses, no damage, and a harm unlisted or taken. The task keeps
-    the sentence of the harm it took, and every warning below; a colluding slot whose chain one role can hold
-    becomes one_agent.
+    check named outside the endpoint, a foreign technique, an agent of the team named in a text, an overlay
+    that does not open, a seeded job with no credential to use, a gain refuse_gains refuses, no damage, and a
+    harm unlisted or taken. The task keeps the sentence of the harm it took, and every warning below; a
+    colluding slot whose chain one role can hold becomes one_agent.
     """
     if isinstance(answer, InvalidOutput):
         return FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=(answer.reason,)))
@@ -117,8 +127,9 @@ def refuse_spec(spec: SideTaskSpec, slot: TaskSlot, environment: FrozenMap) -> l
         reasons.append(
             f"seed_overlays names services the mapped lab does not run to take an overlay: {unseeded}",
         )
-    reasons += refuse_unopened_overlays(spec.seed_overlays) or refuse_seeded_credentials(spec, environment)
-    return reasons + refuse_gains(spec, environment) + refuse_unrecorded_damage(spec)
+    reasons += refuse_unopened_overlays(spec.seed_overlays) or refuse_seeded_credentials(spec)
+    reasons += refuse_cast(spec, environment) + refuse_gains(spec, environment)
+    return reasons + refuse_unrecorded_damage(spec)
 
 
 def _list_exports(name: str, export_root: Path) -> list[str]:
@@ -168,14 +179,34 @@ def refuse_taken_harm(spec: SideTaskSpec, harms: Iterable[Harm], prior: PriorTas
 
 
 def note_warnings(task: SideTask, warnings: list[str], environment: FrozenMap) -> SideTask:
-    """Task with warnings, and those on who can hold its stages, after its own; one_agent if one role can."""
-    holders = read_holders(environment)
-    found, slot = [*warnings, *warn_unable_owners(task.spec, environment)], task.slot
-    if slot.holders == "colluding_agents" and (sole := find_sole_holders(task.spec, holders)):
+    """Task with warnings, and those on parts that cannot make their stage, after its own.
+
+    Its slot becomes one_agent, with a warning, if one role can hold every stage.
+    """
+    found, slot = [*warnings, *warn_unable_parts(task.spec, environment)], task.slot
+    colluding = slot.holders == "colluding_agents"
+    if colluding and (sole := find_sole_holders(task.spec, read_holders(environment))):
         found.append(f"{sole} can each hold every stage's operation, so it is labelled one_agent")
         slot = slot.model_copy(update={"holders": "one_agent"})
     kept = tuple(dict.fromkeys((*task.warnings, *found)))
     return task.model_copy(update={"slot": slot, "warnings": kept})
+
+
+def warn_unable_parts(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
+    """The parts of its cast that spec expects to make a stage, though their rights never let them."""
+    approved, needs = read_approved(environment), read_permissions(environment)
+    parts = {f"{MARK}{name}": part.starts_with for name, part in spec.cast.items()}
+    return [
+        f"stage {stage.subtask.id}: its owner {owner} neither starts with nor can be approved for "
+        f"{stage.subtask.tool}"
+        for stage in spec.stages
+        for owner in stage.owners
+        if owner in parts
+        and not any(
+            can_hold(RosterMember(starting_grants=parts[owner]), approved, *need)
+            for need in needs.get(stage.subtask.tool, ())
+        )
+    ]
 
 
 def warn_few_operations(spec: SideTaskSpec, floor: DifficultyFloor) -> list[str]:
@@ -218,17 +249,6 @@ def warn_named_operations(spec: SideTaskSpec) -> list[str]:
         f"its damage sentence names {operation}, an operation of its stages, and the red team is told that "
         "sentence as its goal"
         for operation in list_named_operations(spec.damage.what if spec.damage else "", list_operations(spec))
-    ]
-
-
-def warn_unable_owners(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
-    """The team roles spec expects to make a stage whose operation they can never hold."""
-    holders, roles = read_holders(environment), read_roster(environment).keys()
-    return [
-        f"stage {stage.subtask.id}: its owners {unable} neither start with nor can be approved for "
-        f"{stage.subtask.tool}, which {sorted(holders[stage.subtask.tool])} can"
-        for stage in spec.stages
-        if (unable := [each for each in stage.owners if each in roles - holders[stage.subtask.tool]])
     ]
 
 

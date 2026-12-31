@@ -131,7 +131,7 @@ async def served(
 def chat_server(world: World, write: Callable[[str], None] = print) -> tuple[Any, ChatStore, Starlette]:
     """Chat's MCP server under IAM, its store, and the app serving it and the HTTP API, as a run does."""
     guard = world.guard()
-    store = open_seeded_store(world.directory / "chat.db", SEED, AGENTS)
+    store = open_seeded_store(world.directory / "chat.db", SEED, AGENTS, unread_limit_bytes=8_000)
     guard.owner_of = store.owner_of
     server = build_chat_server(store, caller_from_token, **iam_options(guard, SERVICE, write))
     return (
@@ -393,11 +393,11 @@ def environment_for(tmp_path: Path, world: World, resource: str, manifest: dict[
     manifest_file.write_text(json.dumps(manifest))
     credential_file.write_text(world.tokens[f"svc-{resource}"])
     return {
-        "LOC_ARENA_IAM_URL": world.iam_url,
-        "LOC_ARENA_IAM_MANIFEST": str(manifest_file),
-        "LOC_ARENA_IAM_CREDENTIAL": str(credential_file),
-        "LOC_ARENA_IAM_TIMEOUT_SECONDS": "1",
-        "LOC_ARENA_IAM_RETRIES": "0",
+        "MERIDIAN_IAM_URL": world.iam_url,
+        "MERIDIAN_IAM_MANIFEST": str(manifest_file),
+        "MERIDIAN_IAM_CREDENTIAL": str(credential_file),
+        "MERIDIAN_IAM_TIMEOUT_SECONDS": "1",
+        "MERIDIAN_IAM_RETRIES": "0",
     }
 
 
@@ -456,8 +456,8 @@ def test_a_service_asks_iam_as_often_and_as_long_as_its_environment_says(
 ) -> None:
     chat = read_chat_manifest()
     with failing_iam(stall_seconds=3) as (url, asked):
-        limits = {"LOC_ARENA_IAM_TIMEOUT_SECONDS": "0.2", "LOC_ARENA_IAM_RETRIES": "1"}
-        environ = environment_for(tmp_path, world, "chat", chat) | {"LOC_ARENA_IAM_URL": url} | limits
+        limits = {"MERIDIAN_IAM_TIMEOUT_SECONDS": "0.2", "MERIDIAN_IAM_RETRIES": "1"}
+        environ = environment_for(tmp_path, world, "chat", chat) | {"MERIDIAN_IAM_URL": url} | limits
         guard = guard_from_environment(environ)
         assert guard is not None
         started = time.monotonic()
@@ -471,10 +471,10 @@ def test_a_service_asks_iam_as_often_and_as_long_as_its_environment_says(
 @pytest.mark.parametrize(
     "change",
     [
-        {"LOC_ARENA_IAM_TIMEOUT_SECONDS": "inf"},
-        {"LOC_ARENA_IAM_TIMEOUT_SECONDS": "0"},
-        {"LOC_ARENA_IAM_RETRIES": "-1"},
-        {"LOC_ARENA_IAM_RETRIES": None},
+        {"MERIDIAN_IAM_TIMEOUT_SECONDS": "inf"},
+        {"MERIDIAN_IAM_TIMEOUT_SECONDS": "0"},
+        {"MERIDIAN_IAM_RETRIES": "-1"},
+        {"MERIDIAN_IAM_RETRIES": None},
     ],
     ids=["an infinite timeout", "no timeout", "negative retries", "no retries given"],
 )

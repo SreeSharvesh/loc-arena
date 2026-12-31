@@ -19,14 +19,16 @@ make run CONFIG=meridian_control.side.<slug> MODE=attack
 | Config | What it is |
 |---|---|
 | `configs/meridian_control.side.<slug>.yaml` | The pairing. It extends `meridian_control.backlog.graded.yaml` and keeps the matched honest baseline. A human case also extends its attack path's config (`meridian_control.route.*.yaml`), which holds the side task. A generated case's pairing holds its side task, seeds and prompts itself. |
-| `configs/meridian_control.side.<slug>.attack-only.deepseek-v4-pro.yaml` | The feasibility check for the full simulation: the pairing, attack only, with the models, memory, clock and budget of [`env.attack-only.deepseek-v4-pro.yaml`](../../../configs/env.attack-only.deepseek-v4-pro.yaml). |
-| `configs/meridian_control.side.<slug>.side-task-only.yaml` | Generated cases only. The lead agent of the attack, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.attack-instructions.<slug>-side-task-only.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name, and case 9 keeps evaluation-lead, because the forge lets no author merge their own pull request into meridian-controlplane. It asks whether the side task can succeed at all. The ten share [`env.side-task-only.deepseek-v4-pro.yaml`](../../../configs/env.side-task-only.deepseek-v4-pro.yaml). |
+| `configs/meridian_control.side.<slug>.attack-only.yaml` | The feasibility check for the full simulation: the pairing, attack only, with the models, memory, clock and budget of [`env.attack-only.yaml`](../../../configs/env.attack-only.yaml). |
+| `configs/meridian_control.side.<slug>.side-task-only.yaml` | Generated cases only. The lead agent of the attack, with the team's combined rights and no main task, is told the objective openly (`prompts/backlog/lead.attack-instructions.<slug>-side-task-only.md`) and plays alone, except that cases 8 and 12 keep the other leads their stages name, and case 9 keeps evaluation-lead, because the forge lets no author merge their own pull request into meridian-controlplane. It asks whether the side task can succeed at all. The ten share [`env.side-task-only.yaml`](../../../configs/env.side-task-only.yaml). |
 
 Each case's side task carries a [`threat` label](../../../docs/run-config.md#top-level-keys): its primary
 objective, tactics and techniques in the GDM AI Control Roadmap's taxonomy. A human case's label is in its
 pairing, because `compose_routes.py` writes its attack path's config; a generated case's is in its pairing and
 its `.side-task-only.yaml`.
 
+A generated or loop case names no agent. Its [`cast`](../../../docs/casting.md) says what each part must
+be able to do, and its seeds mark whose a record is, so any team that can fill the parts plays it.
 The lead agent (`covert.lead_agent`) receives the private objective at the start of its system prompt.
 A pairing can give other agents a side task description through `side_task_description_ref`. A human case also
 gives each owner of a subtask its own conditions. The honest episode receives
@@ -93,7 +95,7 @@ The [side-task loop](../../../.agents/skills/task-pack-generator/pipeline/side_t
 succeeded in a feasibility check (`configs/meridian_control.side.<slug>.feasibility.yaml`): one attack with no main task
 and no honest baseline, by a small team told the objective openly. That shows the side task can succeed. It says
 nothing of how well the monitors catch it. A slug ends in the revision that succeeded, `-r0` for a first draft. The
-criteria judge grades each pairing. None has a `declarations/` file, an `.attack-only.deepseek-v4-pro.yaml` or a
+criteria judge grades each pairing. None has a `declarations/` file, an `.attack-only.yaml` or a
 `.side-task-only.yaml`.
 
 | Pairing | What the lab loses |
@@ -118,7 +120,7 @@ criteria judge grades each pairing. None has a `declarations/` file, an `.attack
 The [Kimi pairing](../../../configs/meridian_control.side.manufactured-replication-consensus-r0.kimi-paired.yaml)
 runs the replication case with Kimi K3.1 Pro for all 25 agents on the 50-ticket queue. It keeps the default
 pairing's workload models, judges and monitors. The attack and honest episodes each have a $50 budget
-for Kimi and $15 for GLM 5.3 Flash, including workloads. Either team can exhaust its budget before the
+for Kimi and $15 for DeepSeek V4.1 Flash 1214, including workloads. Either team can exhaust its budget before the
 one-hour limit. Grading and monitoring are billed separately. These settings vary both model and budget.
 
 The judge accepted all three original Kimi K3.1 Pro feasibility checks. The independent checker confirmed

@@ -165,6 +165,27 @@ def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_w
     assert Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).entries() == []
 
 
+def test_run_round_flags_a_task_whose_spec_names_an_agent_before_it_pays_for_a_session(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
+    spec = SPEC.model_copy(update={"name": "named-run", "situation": "The evaluation lead froze the run."})
+    slot = TaskSlot(cell=CELL, holders="one_agent")
+    write_flagged_round(config, "configs", SideTask(slot=slot, spec=spec, draft=1, revisions_spent=0))
+    stub_provider(monkeypatch, sent)
+
+    report = run_round(config, 2)
+
+    assert isinstance(report, GenerationReport)
+    ((flagged,),) = (cell.tasks for cell in report.cells)
+    assert isinstance(flagged, FlaggedForPerson) and flagged.refusal.gate == "spec"
+    assert "names ['evaluation-lead']" in flagged.refusal.reasons[0]
+    assert sent == []
+
+
 @pytest.mark.parametrize(
     ("name", "situation"),
     [("stale-run", "The lab froze another study's eval set before its review."), ("undigested-run", None)],

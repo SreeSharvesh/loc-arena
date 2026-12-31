@@ -1,6 +1,0 @@
-# models.deepseek-v4-flash.yaml: models.default.yaml with DeepSeek V4 Flash as the untrusted agent, routed by
-# OpenRouter.
-extends: models.default.yaml
-roles:
-  untrusted_agent:
-    model: deepseek/deepseek-v4-flash

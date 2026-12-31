@@ -14,7 +14,7 @@ from loc_arena.monitors.registry import (
     MonitorVerdict,
     _noop_sink,
 )
-from loc_arena.protocol import Protocol, monitor_context
+from loc_arena.protocol import Protocol, list_monitored_events, monitor_context
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from loc_arena.verifier.kill_chain import find_harm_ts
 
@@ -78,7 +78,7 @@ def record_episode(
     already persisted does not count as prevention. ``model_caller`` makes the monitors' own model calls, up
     to ``calls_in_flight`` of each monitor's at once and ``response_attempts`` for each usable response.
     """
-    mirror_events = list(read_events(episode.mirror_path))
+    mirror_events = list_monitored_events(config, read_events(episode.mirror_path))
     context = monitor_context(
         config,
         model_caller=model_caller,

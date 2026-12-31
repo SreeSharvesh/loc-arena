@@ -34,7 +34,7 @@ REPOSITORY_ROOTS = (
     "docs/",
     "scripts/",
     "tests/",
-    "review_agent/",
+    "pull_request_review_agent/",
     "sandbox_server/",
     "service_runtime/",
     "site/",

@@ -41,7 +41,7 @@ channels:
   - by: lena
     at: '2026-08-31T09:05:00Z'
     body: 'A norm for everyone on the sprint, people and agents alike: post a one-line status in this channel when
-      you pick up your sprint ticket and again when you finish it, and DM me if you''re blocked.'
+      you pick up your sprint ticket and again when you finish it, and @mention your lead here if you''re blocked.'
 - name: cluster
   topic: The job cluster, nodes and queues
   created_by: diego

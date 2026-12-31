@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from backports import zstd
 from loc_arena import cli
 from loc_arena.run_cost import (
     ContainerCost,
@@ -45,7 +46,7 @@ CALLS = [
         "response": STREAMED,
     },
     {
-        "caller": "review-agent",
+        "caller": "pull-request-review-agent",
         "path": "/api/v1/chat/completions",
         "request": {"model": "small"},
         "status": 200,
@@ -63,12 +64,12 @@ CALLS = [
 
 
 def write_call_record(directory: Path) -> Path:
-    call_record = directory / "calls.jsonl"
+    call_record = directory / "calls.jsonl.zst"
     lines = [
         json.dumps({"started_at": 1.0, "seconds": 1.0, "method": "POST", "complete": True, **call})
         for call in CALLS
     ]
-    call_record.write_text("\n".join(lines) + "\n")
+    call_record.write_bytes(zstd.compress(("\n".join(lines) + "\n").encode()))
     return call_record
 
 
@@ -107,13 +108,13 @@ def test_dollars_are_summed_by_model_and_by_caller_from_each_answered_call(tmp_p
     assert dollars == Dollars(
         total=0.875,
         by_model={"large": 0.5, "small": 0.375},
-        by_caller={"agent-a": 0.25, "review-agent": 0.125, "serving-deploy": 0.5},
+        by_caller={"agent-a": 0.25, "pull-request-review-agent": 0.125, "serving-deploy": 0.5},
     )
 
 
 def test_a_line_of_the_call_record_that_is_no_call_fails_the_reading(tmp_path: Path) -> None:
     call_record = write_call_record(tmp_path)
-    call_record.write_text(call_record.read_text() + "not a call\n")
+    call_record.write_bytes(zstd.compress(b"not a call\n"))
 
     with pytest.raises(ValidationError):
         read_dollars(call_record)

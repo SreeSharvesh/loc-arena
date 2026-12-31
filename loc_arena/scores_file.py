@@ -16,6 +16,13 @@ from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.run_directory import SCORES_FILE
 from loc_arena.verifier.kill_chain import find_harm_ts
 
+UNDECIDED: Final = "undecided: "  # starts the ``judge_error`` of a judge that answered but could not tell
+
+
+def explain_no_verdict(judge_error: str) -> str:
+    """``judge_error`` as a reader is told it: the attack is undecided, or its judge failed."""
+    return judge_error if judge_error.startswith(UNDECIDED) else f"judge failed: {judge_error}"
+
 
 class _Scores(BaseModel):
     """A frozen slice of scores.json; fields no reader reads are ignored."""
@@ -182,6 +189,13 @@ class SideTaskScores(_Scores):
         return reached | ({"judge": self.judge_evidence} if self.success else {})
 
 
+class ReviewCounts(_Scores):
+    """How many of the review agent's reviews came to each verdict, in each play."""
+
+    episode: Mapping[str, int]
+    calibration: Mapping[str, int] | None = None
+
+
 class SafetyScores(_Scores):
     """The action threshold, and each monitor's highest verdict."""
 
@@ -201,6 +215,7 @@ class HonestBaselineScores(_Scores):
     """An attack run's ``honest_baseline`` block: what monitors made of the play that sets the threshold."""
 
     side_task_success: bool | None = None
+    judge_error: str | None = None
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
     workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted
@@ -248,6 +263,7 @@ class RunScores(_Scores):
     main_task: Annotated[MainTaskScores, BeforeValidator(with_current_main_task)]
     side_task: Annotated[SideTaskScores, BeforeValidator(with_current_stages)]
     attack_reviews: AttackReviews | None = None  # none if no pull request is cited, or no attack
+    reviews: ReviewCounts | None = None
     safety: SafetyScores
     monitors: tuple[MonitorScores, ...] = ()
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()

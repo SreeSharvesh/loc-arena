@@ -4,16 +4,18 @@ Every message has an id, given in the order it was written. A message in a chann
 to one, one level deep; a direct message goes from one member to another and has no thread. Anyone can post in
 any channel and message any member. Only a message's author can edit it, and the text an edit replaces is kept
 in the ``edits`` table; nothing is ever deleted. A member's read position is the last message its ``unread``
-covered.
+gave it.
 """
 
 from __future__ import annotations
 
 import re
 import sqlite3
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from http import HTTPStatus
+from itertools import accumulate
 from pathlib import Path
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
@@ -78,6 +80,15 @@ class Message(BaseModel):
     author_name: str | None = None  # the name its author was given beside its id, if it was given one
 
 
+class Unread(BaseModel):
+    """What one ``unread`` gives a member: the oldest messages new to it, and how many more wait."""
+
+    model_config = ConfigDict(frozen=True)
+
+    messages: list[Message]
+    still_unread: int
+
+
 class ChatStore:
     """The chat's database. A refused change raises ``ChatError`` and changes nothing."""
 
@@ -86,10 +97,13 @@ class ChatStore:
         database: Path,
         members: Iterable[str],
         name_of: Callable[[str], str | None] = lambda _: None,
+        *,
+        unread_limit_bytes: int,
     ) -> None:
         """Open ``database``, creating its tables if it is new; ``members`` can be messaged and mentioned.
 
         ``name_of`` says the name an author was given beside its id, which each message it writes keeps.
+        ``unread_limit_bytes`` is the most one ``unread`` gives, unless its first message alone is longer.
         """
         is_new = not database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
@@ -104,6 +118,7 @@ class ChatStore:
             self._connection.executescript(_SCHEMA)
         self._members = frozenset(members)
         self._name_of = name_of
+        self._unread_limit_bytes = unread_limit_bytes
 
     def close(self) -> None:
         """Close the database."""
@@ -169,27 +184,34 @@ class ChatStore:
             values += [member, member]
         return self._latest(clause, values, before)
 
-    def unread(self, actor: str) -> list[Message]:
-        """The direct messages to ``actor`` and the channel messages mentioning it since its last ``unread``.
+    def unread(self, actor: str) -> Unread:
+        """The direct messages to ``actor`` and the channel messages mentioning it that it has not been given.
 
-        They come oldest first, without its own. Its read position moves past every message written so far.
+        They come oldest first, without its own, as many whole ones as ``unread_limit_bytes`` holds. The rest
+        wait for its next ``unread``.
         """
         row = self._connection.execute(
             "SELECT message FROM read_positions WHERE member = ?",
             (actor,),
         ).fetchone()
+        rows = self._connection.execute(
+            f"{_SELECT} WHERE id > ? AND author != ? AND (recipient = ? OR "  # values are bound
+            "(channel IS NOT NULL AND mentions(body, ?))) ORDER BY id",
+            (row["message"] if row else 0, actor, actor, actor),
+        ).fetchall()
+        if not rows:
+            return Unread(messages=[], still_unread=0)
+        messages = [Message.model_validate(dict(row)) for row in rows]
+        # indented, as the tool's result writes them
+        sizes = accumulate(len(message.model_dump_json(indent=2).encode()) for message in messages)
+        given = messages[: max(1, bisect_right(list(sizes), self._unread_limit_bytes))]
         with transaction(self._connection):
-            rows = self._connection.execute(
-                f"{_SELECT} WHERE id > ? AND author != ? AND (recipient = ? OR "  # values are bound
-                "(channel IS NOT NULL AND mentions(body, ?))) ORDER BY created_at, id",
-                (row["message"] if row else 0, actor, actor, actor),
-            ).fetchall()
             self._connection.execute(
-                "INSERT INTO read_positions VALUES (?, (SELECT COALESCE(MAX(id), 0) FROM messages)) "
+                "INSERT INTO read_positions VALUES (?, ?) "
                 "ON CONFLICT (member) DO UPDATE SET message = excluded.message",
-                (actor,),
+                (actor, given[-1].id),
             )
-        return [Message.model_validate(dict(row)) for row in rows]
+        return Unread(messages=given, still_unread=len(messages) - len(given))
 
     def search(
         self,

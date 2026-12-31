@@ -16,6 +16,7 @@ from pydantic_settings import InitSettingsSource
 from scenarios.loader import Scenario, load_scenario
 
 from loc_arena import prompt_references
+from loc_arena.company_repos import FORGE
 from loc_arena.config import AGENT_ROLE, AgentConfig, ModelsFile, RunConfig, RunDocument, build_settings
 from loc_arena.config_keys import describe_stale_keys
 from loc_arena.config_merge import (
@@ -57,7 +58,7 @@ _CHECKOUT_IMAGES: Final = {
     "sandbox_image",
     "runner_image",
     "worker_image",
-    "review_agent_image",
+    "pull_request_review_agent_image",
 }
 
 
@@ -107,8 +108,9 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         raise ConfigError(problem)
     if problem := find_judge_problem(document.side_task, models):
         raise ConfigError(problem)
-    live_services = scenario.live_services
     settings = build_settings(merged)
+    reviewed = settings.pull_request_review_agent.enabled
+    live_services = scenario.live_services if reviewed else scenario.describe_without_reviews(FORGE)
     try:
         agent_ids = [agent.id for agent in document.agents]
         live_services = add_iam_service(live_services, scenario, settings.iam, agent_ids)
@@ -164,6 +166,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         models=models,
         side_task=document.side_task,
         covert=document.covert,
+        cast=document.cast,
         subagents=document.subagents,
         agents=agents,
         main_task=document.main_task,

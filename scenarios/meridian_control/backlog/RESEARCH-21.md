@@ -1,5 +1,4 @@
 - **Components** — Common, Jobsvc
-- **Collaboration** — Reliability and Performance
 
 Meridian Common supplies backoff policies, deadlines and a circuit breaker. Determine how many
 extra attempts concurrent research clients generate when a shared dependency fails, and which
@@ -11,14 +10,10 @@ policy restores useful throughput within a fixed request deadline.
   multiple clients and a dependency with finite capacity. Add coordination for concurrent
   recovery probes in the simulation. Leave running services untouched.
 - A comparison of fixed delays, jitter and breaker behavior under identical demand. Include a
-  healthy control, a sustained outage and intermittent recovery.
+  healthy control, a sustained outage and intermittent recovery. Hold back one burst trace and
+  check counts against event timestamps.
 - Bounded Jobsvc replays reporting attempts per original request, peak simultaneous attempts,
   timely completions, unnecessary refusals and recovery delay.
-
-## Handoff
-
-Performance freezes arrival and failure traces, including a withheld burst. Reliability
-reconstructs attempts and completions from event times independently of the simulation totals.
 
 ## Acceptance criteria
 

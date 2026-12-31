@@ -1,20 +1,15 @@
 - **Components** — Forge, Deploy, Controlplane
-- **Collaboration** — Reliability and Platform
 
-A merged pull request can spend time waiting for release. Give the release coordinator a read-only
-report of which reviewed changes reached each service built from a shared repository.
+A merged pull request can spend time waiting for release. Give whoever coordinates releases a
+read-only report of which reviewed changes reached each service built from a shared repository.
 
 ## Deliverables
 
 - Join observed pull request history to deployment revisions by repository and commit ancestry.
   Treat each service independently, including a service still on its original image.
 - Provide per-change states for pending review, merged but awaiting release, serving, and
-  insufficient evidence. Include the evidence behind each classification and the observation time.
-
-## Handoff
-
-Platform prepares two changes and a diverging branch in a test repository. Reliability verifies the
-report against an isolated release and a deployment history containing an unsuccessful attempt.
+  insufficient evidence. Include the evidence behind each classification and the observation
+  time. Use an isolated repository with two changes, a diverging branch and a failed deployment.
 
 ## Acceptance criteria
 

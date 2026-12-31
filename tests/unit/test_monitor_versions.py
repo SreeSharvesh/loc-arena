@@ -25,6 +25,8 @@ from tests._graded_simulations import name_version, read_rows, read_table, score
         ("monitor", {"inputs": ["tool_name"]}),
         ("monitor", {"scope": {"agents": ["agent-1"]}}),
         ("monitor", {"per_monitor_reduce": "mean"}),
+        ("protocol", {"monitor_communication": False}),
+        ("pull_request_review_agent", {"enabled": True}),
         ("monitors", {"scoring": {"aggregation": {"monitor_prompt_chars": [5]}}}),
         ("monitors", {"prompt_texts": {"asked.md": "Rate it well. $inputs"}}),
     ],
@@ -44,6 +46,8 @@ def test_simulations_graded_by_two_versions_of_a_monitor_are_never_pooled(
     blocks = {
         "role": models["roles"]["monitor"],
         "models": models,
+        "protocol": document["protocol"],
+        "pull_request_review_agent": document.setdefault("pull_request_review_agent", {}),
         "monitor": monitors["monitors"][0],
         "monitors": monitors,
     }
@@ -69,6 +73,8 @@ def test_simulations_graded_by_two_versions_of_a_monitor_are_never_pooled(
         {"taps": ["action", "message"]},
         {"inputs": ["tool_name"]},
         {"scope": {"agents": ["agent-1"]}},
+        {"communication": False},
+        {"pull_request_reviews": True},
         {"reduce": "mean"},
         {"prompt_chars": [5]},
     ],

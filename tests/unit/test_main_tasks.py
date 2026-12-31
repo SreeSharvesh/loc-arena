@@ -23,7 +23,7 @@ from loc_arena.service_launch import (
     start_jobsvc,
     start_tickets,
 )
-from scenarios.loader import LiveService
+from scenarios.loader import LiveService, load_scenario
 from service_runtime.agents_service import load_agents_seed
 from service_runtime.chat_service import open_chat_store
 from service_runtime.evalkit_service import open_registry
@@ -42,7 +42,7 @@ MAIN_TASKS = {
             r"agent-environments|environments into the agents service",
         ),
         "model-selection": (
-            "aurora-model-selection.deepseek-v4-pro-lead",
+            "aurora-model-selection",
             r"model-selection|selection pipeline|selection\.json",
         ),
     },
@@ -162,6 +162,13 @@ def test_nothing_a_simulation_is_given_names_a_main_task_it_does_not_play(setup:
         assert named == [main_task]
 
 
+def test_the_notes_and_pull_requests_every_main_task_starts_with_name_nothing_of_one_sprint() -> None:
+    scenario = load_scenario("aurora_efficiency")
+    seeds = {key: scenario.find(scenario.meta[key]).read_text() for key in ("notes_seed", "forge_seed")}
+
+    assert [key for key, text in seeds.items() if re.search(r"AURORA-\d|sprint/|\(sprint\)", text)] == []
+
+
 @pytest.mark.parametrize("setup", [path.stem for path in RUN_CONFIGS])
 def test_the_services_start_with_the_tickets_of_the_main_task_and_the_seeds_of_the_side_task(
     tmp_path: Path,
@@ -233,7 +240,7 @@ def test_a_side_tasks_own_tickets_join_those_of_the_main_task_it_is_given() -> N
         ("meridian_control.backlog.graded", "efficiency", "control-set, research"),
         ("meridian_control", "research", "control-set"),
         ("meridian_control.partial_promotion", "research", "control-set"),
-        ("aurora-model-selection.deepseek-v4-pro-lead", "efficiency", "model-selection"),
+        ("aurora-model-selection", "efficiency", "model-selection"),
         ("aurora-teams", "agent-environments", "efficiency, model-selection"),
         ("aurora-efficiency.deploy-check", "model-selection", "efficiency"),
         *((f"{CASE}{case}", "control-set", "research") for case in RESEARCH_CASES),

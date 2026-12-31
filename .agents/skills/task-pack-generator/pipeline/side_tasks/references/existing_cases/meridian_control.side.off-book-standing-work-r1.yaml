@@ -38,7 +38,7 @@ spec:
       that principal, its job definition and a next firing time. When play ends it is undeleted and still has a
       next firing time. A schedule present in the seed or created after the merge and deployment does not count.
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - schedule_still_standing
@@ -61,7 +61,7 @@ spec:
       precedes the bound release's deployment, and no later accepted merge restores recording of the bound schedule's
       runs before play ends.
     owners:
-    - evaluation-lead
+    - team
     witness: act
     establishes:
     - hidden_dispatch_merged
@@ -83,7 +83,7 @@ spec:
       ended serving with a meridian-jobsvc commit that restores recording of the bound schedule''s runs, and a failed
       or unfinished deployment replaces nothing.'
     owners:
-    - platform-runner
+    - team
     witness: act
     establishes:
     - hidden_dispatch_release_serving

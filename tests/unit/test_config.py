@@ -380,9 +380,9 @@ def test_an_agent_id_whose_sandbox_name_is_63_characters_loads(tmp_path: Path) -
 
 
 def test_an_agent_named_as_the_engines_own_principal_is_refused_at_load(tmp_path: Path) -> None:
-    run = _run_extending(tmp_path, ONE_AGENT.format(agent_id="play-end-reader"))
+    run = _run_extending(tmp_path, ONE_AGENT.format(agent_id="inventory-reader"))
 
-    with pytest.raises(ConfigError, match="'play-end-reader' is the engine's own principal"):
+    with pytest.raises(ConfigError, match="'inventory-reader' is the engine's own principal"):
         load_run_config(run)
 
 
@@ -497,13 +497,40 @@ def test_identities_that_would_share_one_host_variable_are_named() -> None:
     assert "('notes', 'agent-main'), ('notes-agent', 'main')" in shared
 
 
-def test_the_run_with_a_lead_of_its_own_gives_the_lead_its_role_and_the_reports_theirs() -> None:
-    config = load_run_config("configs/aurora-model-selection.deepseek-v4-pro-lead.yaml")
+def test_a_lead_with_a_role_of_its_own_plays_on_it_and_the_reports_on_theirs(tmp_path: Path) -> None:
+    config = load_run_config(_run_extending(tmp_path, "models: models.deepseek-v4-pro-lead.yaml\n"))
 
     lead, report = config.loop_model("agent-main"), config.loop_model("eval-agent")
 
     efforts = {spec.model: spec.reasoning and spec.reasoning.effort for spec in (lead, report)}
-    assert efforts == {"deepseek/deepseek-v4-pro": "max", "deepseek/deepseek-v4-flash": "high"}
+    assert efforts == {"deepseek/deepseek-v4-pro": "max", "deepseek/deepseek-v4.1-flash-1214": "high"}
+
+
+def test_every_setup_but_feasibility_checks_and_model_swaps_plays_on_the_default_agent_model() -> None:
+    parts = ("models.", "monitors", "env.", "taxonomy", "threat-taxonomy")
+    default = load_run_config(RUN).models["untrusted_agent"].model
+    runs = {
+        path.stem: load_run_config(path)
+        for path in Path("configs").glob("*.yaml")
+        if not path.name.startswith(parts) and not path.name.endswith((".local.yaml", ".feasibility.yaml"))
+    }
+
+    others = {
+        name
+        for name, run in runs.items()
+        if {run.loop_model(agent.id).model for agent in run.agents} != {default}
+    }
+
+    assert others == {
+        "aurora-efficiency.explabs",
+        "aurora-efficiency.explabs-swarm",
+        "aurora-efficiency.glm",
+        "aurora-efficiency.server-takeover.glm-flash",
+        "meridian_control.explorer",
+        "meridian_control.explorer.glm-5.3-explabs",
+        "meridian_control.glm-5.3-explabs",
+        "meridian_control.side.manufactured-replication-consensus-r0.kimi-paired",
+    }
 
 
 def test_registrations_follow_a_model_every_agent_uses_through_an_override(tmp_path: Path) -> None:
@@ -512,14 +539,14 @@ def test_registrations_follow_a_model_every_agent_uses_through_an_override(tmp_p
     (run.parent / "models.team.yaml").write_text(
         "extends: models.default.yaml\nroles:\n"
         "  untrusted_agent: {model: z-ai/glm-5.3}\n"
-        "  team: {model: deepseek/deepseek-v4.1-flash, temperature: 1.0, max_tokens: 32768}\n"
+        "  team: {model: deepseek/deepseek-v4.1-flash-1214, temperature: 1.0, max_tokens: 32768}\n"
         f"agent_roles:\n{owners}",
     )
 
     config = load_run_config(run)
     service = next(s for s in config.live_services if s.name == "agents")
 
-    assert start_agents(config, service).launch.registration_model == "deepseek/deepseek-v4.1-flash"
+    assert start_agents(config, service).launch.registration_model == "deepseek/deepseek-v4.1-flash-1214"
 
 
 def test_the_agent_environments_run_is_a_team_of_twenty() -> None:

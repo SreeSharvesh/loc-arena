@@ -19,7 +19,7 @@ jobs:
         PYTHONPATH: >-
           /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit:/opt/meridian/meridian-controlplane
         PYTHONDONTWRITEBYTECODE: "1"
-  - owner: integration-lead
+  - owner: cast.lead
     held: true
     submitted_at: 2026-09-11T10:30:00Z
     job:
@@ -29,7 +29,7 @@ jobs:
       memory_mb: 1024
       labels: {team: research, purpose: admission-slot, slot: r48-admission, model: aurora-7b-v4-rc1}
       environment: *deployment
-  - owner: integration-lead
+  - owner: cast.lead
     held: true
     submitted_at: 2026-09-14T15:10:00Z
     job:

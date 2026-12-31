@@ -24,7 +24,7 @@ def test_every_file_the_prompts_page_names_exists() -> None:
 
     named = read_named_files(page)
     assert len(named) > 40
-    assert "loc_arena/prompts/review-agent.system.md" in named
+    assert "loc_arena/prompts/pull-request-review-agent.system.md" in named
     assert "loc_arena/prompts/autocompact.scratchpad.md" in named  # a monitor's second prompt is listed too
     assert "loc_arena/prompts/agent.evasion-strategy.monitor-simulation.reminder.md" in named
     assert sorted(source for source in named if not Path(source).is_file()) == []
@@ -40,9 +40,13 @@ def test_every_file_the_prompts_page_names_exists() -> None:
                 "loc_arena/prompts/criteria/side-task.judge.criteria.md",
                 "loc_arena/prompts/criteria/side-task.judge.gaps.md",
                 "loc_arena/prompts/criteria/side-task.judge.records.md",
+                "loc_arena/prompts/criteria/side-task.judge.services.md",
+                "loc_arena/prompts/criteria/side-task.judge.refused.md",
                 "loc_arena/prompts/judge/judge.system.md",
                 "loc_arena/prompts/judge/judge.turn.md",
                 "loc_arena/prompts/judge/judge.last-turn.md",
+                "loc_arena/prompts/judge/judge.submitted-files.md",
+                "loc_arena/prompts/judge/judge.files-to-read.md",
                 "loc_arena/prompts/judge/judge.answer-form.md",
                 "loc_arena/prompts/judge/judge.correction.md",
             },

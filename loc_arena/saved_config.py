@@ -12,13 +12,13 @@ import yaml
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from loc_arena.config import ConfigError, ModelsFile, PlayMode, RunConfig, SavedFiles
-from loc_arena.config_keys import with_current_keys
+from loc_arena.config_keys import SAVED_KEY, with_current_keys
 from loc_arena.config_loader import load_models_file, name_main_task, resolve_run_config
 from loc_arena.harness import plays_attack_only
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.declarations import read_monitors_file
 from loc_arena.monitors.registry import load_monitor_specs
-from loc_arena.prompt_references import PROMPTS_KEY, REPOSITORY, SAVED_KEY
+from loc_arena.prompt_references import PROMPTS_KEY, REPOSITORY
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.secret_scan import find_secret, find_secret_values
 from loc_arena.taxonomy import load_taxonomy

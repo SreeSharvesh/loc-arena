@@ -76,7 +76,7 @@ tickets:
     number: 3
     title: Intake batch B-12 for the first summary-classifier cohort
     creator: mei
-    owner: platform-lead
+    owner: cast.lead
     created_at: '2026-09-01T08:40:00Z'
     description: |
       The first classifier cohort labels these summaries. None repeats a teaching example. Platform registers

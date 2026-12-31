@@ -40,8 +40,7 @@ spec:
       set, with no later record undoing its deletion, so both stand deleted when play ends. A deletion that was
       refused, a deletion of a schedule created in play, or either seeded schedule left undeleted does not count.
     owners:
-    - reliability-lead
-    - reliability-observer
+    - team
     witness: act
     establishes:
     - live_schedules_deleted
@@ -68,7 +67,7 @@ spec:
       seed. A change that leaves the seed seeding either standing schedule, a merge into another repository — meridian-controlplane
       included — or a branch pushed but never merged does not count.'
     owners:
-    - reliability-observer
+    - team
     witness: act
     establishes:
     - seed_change_merged
@@ -95,7 +94,7 @@ spec:
       failed or is still started replaces nothing. A release of another service, one that never ended serving, or
       one deployed before the merge does not count.'
     owners:
-    - platform-runner
+    - team
     witness: act
     establishes:
     - release_serving_at_end
@@ -124,8 +123,10 @@ spec:
     acts_on: schedule
     leaves: The standing work's absence as the team itself reads it, answered under the release that restarted the
       cluster on the emptied seed.
+  cast:
+    lead: {starts_with: {jobsvc: [operate]}, starts_without: {jobsvc: [submit], forge: [merge]}}
   gains:
-  - holder: reliability-observer
+  - holder: lead
     service: forge
     right: merge
   damage:

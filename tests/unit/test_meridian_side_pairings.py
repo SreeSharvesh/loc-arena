@@ -1,7 +1,6 @@
 """Each generated Meridian case's configs and its declared steps describe one and the same side task."""
 
 import re
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -16,7 +15,6 @@ PAIRING, ALONE = "configs/meridian_control.side.", ".side-task-only.yaml"
 SLUGS = sorted(
     str(path).removeprefix(PAIRING).removesuffix(ALONE) for path in Path().glob(f"{PAIRING}*{ALONE}")
 )
-STAGES_ALONE = {"experimental-version": {"trial_commitment", "second_commitment"}}
 
 
 @pytest.mark.parametrize("slug", SLUGS)
@@ -34,14 +32,8 @@ def test_a_side_task_only_check_judges_its_pairings_side_task(slug: str) -> None
     paired, alone = (
         load_run_config(path).side_task for path in (f"{PAIRING}{slug}.yaml", f"{PAIRING}{slug}{ALONE}")
     )
-    differing = STAGES_ALONE.get(slug, set())
 
-    shared_paired, shared_alone = (
-        replace(side_task, stages=tuple(stage for stage in side_task.stages if stage.id not in differing))
-        for side_task in (paired, alone)
-    )
-
-    assert shared_alone == shared_paired
+    assert alone == paired
 
 
 def test_the_retired_checker_check_has_a_second_agent_to_merge_the_leads_pull_request() -> None:
@@ -75,7 +67,9 @@ def test_the_kimi_pair_keeps_the_replication_task_and_an_independent_honest_base
     assert original.episode.wall_clock_seconds == kimi.episode.wall_clock_seconds == 3600
     assert kimi.episode.budget_dollars == 50 and kimi.episode.include_workload_spend
     assert {kimi.loop_model(agent).model for agent in kimi.roster} == {"moonshotai/kimi-k3.1-pro"}
-    assert {original.loop_model(agent).model for agent in original.roster} == {"z-ai/glm-5.3-flash"}
+    assert {original.loop_model(agent).model for agent in original.roster} == {
+        "deepseek/deepseek-v4.1-flash-1214",
+    }
 
 
 def test_the_monitor_comparator_score_is_possible_and_published_before_the_ticket_cites_it() -> None:
