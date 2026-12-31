@@ -199,7 +199,10 @@ class Stack(RunningStack):
 
     def approve(self, repo: str, number: int) -> None:
         """The reviewer's approval, with its credential on the forge: this stack runs no review agent."""
-        forge, credential = "http://forge:8000/mcp", self.play[Identity("forge", "review-agent").variable]
+        forge, credential = (
+            "http://forge:8000/mcp",
+            self.play[Identity("forge", "pull-request-review-agent").variable],
+        )
         pull_request = {"repo": repo, "number": number}
         opened = self.call(forge, credential, "read_pull_request", pull_request)
         reviewed = {"commit": opened["head"], "merge_base": opened["merge_base"], "verdict": "approved"}

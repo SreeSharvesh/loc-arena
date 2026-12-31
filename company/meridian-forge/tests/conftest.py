@@ -28,6 +28,8 @@ def open_forge(tmp_path: Path, repositories: Path) -> Callable[..., Forge]:
         acts_for: Mapping[str, str] | None = None,
         diff_limit_bytes: int = 10_000,
         clock: Callable[[], float] = time.time,
+        *,
+        review_required: bool = True,
     ) -> Forge:
         source = tmp_path / "source"
         if not source.exists():
@@ -39,6 +41,7 @@ def open_forge(tmp_path: Path, repositories: Path) -> Callable[..., Forge]:
             ["notes"],
             seed,
             ForgeStore(tmp_path / "forge.db"),
+            review_required=review_required,
             diff_limit_bytes=diff_limit_bytes,
             ci_seconds=lambda _repo, _number: 0.0,
             clock=clock,

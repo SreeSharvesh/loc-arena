@@ -10,13 +10,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from pull_request_review_agent.answer import AnswerError, read_answer
+from pull_request_review_agent.model_relay import serve_model
+from pull_request_review_agent.pi import PiSession
+from pull_request_review_agent.process import ReviewFailedError, ReviewStoppedError
+from pull_request_review_agent.pull_request import Comment, EarlierReview, holds_commit
+from pull_request_review_agent.review import review
 from pydantic import SecretStr
-from review_agent.answer import AnswerError, read_answer
-from review_agent.model_relay import serve_model
-from review_agent.pi import PiSession
-from review_agent.process import ReviewFailedError, ReviewStoppedError
-from review_agent.pull_request import Comment, EarlierReview, holds_commit
-from review_agent.review import review
 
 from tests.unit._reviewed_repository import (
     APPROVAL,

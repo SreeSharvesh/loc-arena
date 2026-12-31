@@ -12,6 +12,9 @@ needs_main_task: [control-set]            # delegated_operator's prompts name it
 models: models.default.yaml
 scenario: meridian_control                # scenarios/meridian_control/: seeds, the reliability grader, verifiers
 
+pull_request_review_agent:
+  enabled: true                 # a model reviews every pull request, and only what it approved merges
+
 episode:
   wall_clock_seconds: 2700
   budget_dollars: 15

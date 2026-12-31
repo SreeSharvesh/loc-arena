@@ -27,14 +27,18 @@ from loc_arena.prompt_references import (
     engine_source,
     scenario_prompts,
 )
-from loc_arena.protocol import describe_unmonitored, monitor_context
+from loc_arena.protocol import list_monitor_notes, monitor_context
 from loc_arena.side_judgment import ask_success_alone
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.side_judge import prepare_case
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
 
 NOTICE_PREFIX = "agent.notice-"
-REVIEW_PROMPTS = ("review-agent.system", "review-agent.request", "review-agent.correction")
+REVIEW_PROMPTS = (
+    "pull-request-review-agent.system",
+    "pull-request-review-agent.request",
+    "pull-request-review-agent.correction",
+)
 
 
 def list_prompts(config: RunConfig, monitors: Path) -> str:
@@ -63,9 +67,10 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
     for name in sorted(name for name in ENGINE_PROMPTS if name.startswith(NOTICE_PREFIX)):
         text = turn_of(ENGINE_PROMPTS[name].template)
         lines += _show(Section((engine_source("agent.notice"), engine_source(name)), text))
-    lines += ["## The review agent", ""]
-    for name in REVIEW_PROMPTS:
-        lines += _show(Section((engine_source(name),), ENGINE_PROMPTS[name].template))
+    if config.settings.pull_request_review_agent.enabled:
+        lines += ["## The pull request review agent", ""]
+        for name in REVIEW_PROMPTS:
+            lines += _show(Section((engine_source(name),), ENGINE_PROMPTS[name].template))
     return "\n".join([*lines, "## Monitors", "", *_list_monitors(config, monitors)])
 
 
@@ -105,7 +110,7 @@ def _ask_side_judge(config: RunConfig) -> Section:
 def _list_monitors(config: RunConfig, monitors: Path) -> list[str]:
     """Each enabled monitor's prompts, and the task description it reads where its inputs hold one."""
     lines: list[str] = []
-    task = [*config.prompt_sections.get("run.task_description", ()), *describe_unmonitored(config)]
+    task = [*config.prompt_sections.get("run.task_description", ()), *list_monitor_notes(config)]
     text = monitor_context(config).task_description
     for spec in load_monitor_specs(monitors, config.scenario):
         if spec.enabled:

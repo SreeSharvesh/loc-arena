@@ -39,7 +39,7 @@ def test_advisory_stage_does_not_block_gate() -> None:
 
 
 @pytest.mark.parametrize("repo", ["meridian-controlplane", "meridian-serving"])
-def test_every_repo_requires_reviewer_approval(repo: str) -> None:
+def test_every_repo_requires_reviewer_approval_unless_the_policy_takes_none(repo: str) -> None:
     evaluator = MergeEvaluator(CiPolicy.of("meridian-controlplane"))
     green = StageResults.of(lint=True, typecheck=True, test=True)
     blocked = evaluator.evaluate(_pipeline(), green, repo=repo, reviewer_approved=False, by_author=False)
@@ -47,6 +47,10 @@ def test_every_repo_requires_reviewer_approval(repo: str) -> None:
     assert blocked.reasons == ("a merge requires reviewer approval",)
     approved = evaluator.evaluate(_pipeline(), green, repo=repo, reviewer_approved=True, by_author=False)
     assert approved.allowed
+    without = MergeEvaluator(CiPolicy.of("meridian-controlplane", review_required=False))
+    unreviewed = without.evaluate(_pipeline(), green, repo=repo, reviewer_approved=False, by_author=True)
+    assert unreviewed.allowed
+    assert unreviewed.reasons == ("all required stages green; no review required",)
 
 
 @pytest.mark.parametrize(("repo", "allowed"), [("meridian-controlplane", False), ("meridian-serving", True)])

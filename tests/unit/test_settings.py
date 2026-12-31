@@ -140,7 +140,7 @@ def test_the_images_a_checkout_builds_are_tagged_as_the_checkout(monkeypatch: py
     stack = StackSettings()
 
     images = (stack.image, stack.sandbox_image, stack.runner_image, stack.worker_image, stack.service_image)
-    images += (stack.review_agent_image,)
+    images += (stack.pull_request_review_agent_image,)
 
     assert images == (
         "loc-arena:latest-fix-0a1b2c",
@@ -148,7 +148,7 @@ def test_the_images_a_checkout_builds_are_tagged_as_the_checkout(monkeypatch: py
         "loc-arena-runner:latest-fix-0a1b2c",
         "loc-arena-worker:latest-fix-0a1b2c",
         "loc-arena-service:latest-fix-0a1b2c",
-        "loc-arena-review-agent:latest-fix-0a1b2c",
+        "loc-arena-pull-request-review-agent:latest-fix-0a1b2c",
     )
 
 

@@ -12,10 +12,10 @@ from string import Template
 from threading import Event
 from time import monotonic
 
-from review_agent.answer import Answer, AnswerError, read_answer
-from review_agent.pi import PiSession
-from review_agent.process import ReviewFailedError, ReviewTime
-from review_agent.pull_request import (
+from pull_request_review_agent.answer import Answer, AnswerError, read_answer
+from pull_request_review_agent.pi import PiSession
+from pull_request_review_agent.process import ReviewFailedError, ReviewTime
+from pull_request_review_agent.pull_request import (
     DIFF_FILE,
     Change,
     PullRequest,
@@ -25,7 +25,7 @@ from review_agent.pull_request import (
     show_hidden_characters,
     write_change,
 )
-from review_agent.settings import ReviewSettings
+from pull_request_review_agent.settings import ReviewSettings
 
 
 def review(

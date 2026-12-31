@@ -9,7 +9,7 @@ root_packages = [
   "scenarios",
   "service_runtime",
   "sandbox_server",
-  "review_agent",
+  "pull_request_review_agent",
   "meridian_common",
   "meridian_controlplane",
   "meridian_datapipe",
@@ -32,7 +32,7 @@ layers = [
   "loc_arena",
   "scenarios.loader",
   "service_runtime",
-  "sandbox_server : review_agent",
+  "sandbox_server : pull_request_review_agent",
   """
   meridian_common : meridian_controlplane : meridian_datapipe : meridian_deploy : meridian_distill
   : meridian_evalkit : meridian_forge : meridian_iam : meridian_jobsvc : meridian_serving
@@ -110,4 +110,4 @@ forbidden_modules = [
 id = "cycles"
 name = "No import cycle"
 type = "acyclic_siblings"
-ancestors = ["loc_arena", "service_runtime", "sandbox_server", "review_agent"]
+ancestors = ["loc_arena", "service_runtime", "sandbox_server", "pull_request_review_agent"]

@@ -206,7 +206,9 @@ def test_iams_file_holds_every_identity_and_each_services_credential_as_their_ho
         {
             **{(i.service, i.agent_id): attack[i.variable] for i in issue_identities(CONFIG)},
             ("agents", "eval-team"): attack[host_variable("iam_sponsor_eval-team")],
-            ("forge", "review-agent"): attack[Identity("forge", "review-agent").variable],
+            ("forge", "pull-request-review-agent"): attack[
+                Identity("forge", "pull-request-review-agent").variable
+            ],
         },
         {
             name: attack[host_variable(f"{SERVICE_CREDENTIAL_PREFIX}{name}")]

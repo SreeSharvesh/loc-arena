@@ -53,6 +53,7 @@ class Forge:
         store: ForgeStore,
         *,
         control_plane_repos: Iterable[str],
+        review_required: bool,
         diff_limit_bytes: int,
         ci_seconds: Callable[[str, int], float],
         clock: Callable[[], float] = time.time,
@@ -67,11 +68,13 @@ class Forge:
         status takes ``ci_seconds(repo, number)`` by ``clock``'s time. Each merge commit is dated
         ``commit_date`` if given, else when it is made. ``acts_for`` names the principal each caller acts for,
         such as an agent's subagent its agent: on ``control_plane_repos``, none may merge a pull request of
-        the one it acts for.
+        the one it acts for. Without ``review_required`` no pull request waits for a review, and whoever may
+        merge may merge any whose CI is green, their own among them.
         """
         self._acts_for = dict(acts_for or {})
         self._directory = directory
-        self._policy = MergePolicy(control_plane_repos)
+        self._review_required = review_required
+        self._policy = MergePolicy(control_plane_repos, review_required=review_required)
         self._diff_limit_bytes = diff_limit_bytes
         self._ci_seconds = ci_seconds
         self._clock = clock
@@ -303,6 +306,8 @@ class Forge:
             return "not_required", _nothing_to_merge(pr)
         if pr.binary_file is not None:
             return "not_required", _refuse_binary(pr.binary_file, pr.branch)
+        if not self._review_required:
+            return "not_required", "pull requests need no review to merge here"
         diff = (pr.head, pr.merge_base)
         reviews = [
             review
@@ -356,7 +361,8 @@ class Forge:
             by_author=self._acts_for.get(merger, merger) == self._acts_for.get(pr.author, pr.author),
         )
         if not allowed:
-            return False, "; ".join(reasons if approved else (review_reason, *reasons))
+            unapproved = self._review_required and not approved
+            return False, "; ".join((review_reason, *reasons) if unapproved else reasons)
         try:
             merge_tree(self._directory, pr.repo, MAIN, pr.head)
         except MergeRefusedError as refused:

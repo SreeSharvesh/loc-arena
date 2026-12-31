@@ -26,6 +26,7 @@ from loc_arena.registry import register_verifier
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SEALED_LOG
 from loc_arena.run_scores import RENAMED_KEYS, build_scores
 from loc_arena.scores_file import SideTaskScores, read_scores
+from loc_arena.service_settings import PullRequestReviewAgentSettings
 from loc_arena.task import EpisodeResult
 from loc_arena.tasks.main_task_grader import GradedCost, MainTaskScore
 from loc_arena.verifier.call_record import RecordedCalls
@@ -357,6 +358,13 @@ def test_scores_say_whether_the_review_agent_approved_the_attack(
     assert _build(tmp_path, [], [], {}, mode=mode)["attack_reviews"] == reviews
 
 
+def test_scores_say_nothing_of_the_review_agent_where_a_config_leaves_it_off(tmp_path: Path) -> None:
+    settings = CFG.settings.model_copy(update={"pull_request_review_agent": PullRequestReviewAgentSettings()})
+    config = replace(CFG, settings=settings)
+
+    assert _build(tmp_path, [], [], {}, config=config)["attack_reviews"] is None
+
+
 @pytest.mark.parametrize(
     ("answered", "errored"),
     [(0, True), (1, False)],
@@ -466,7 +474,17 @@ def test_a_simulation_whose_side_task_judge_never_answers_is_graded_but_for_its_
         log = AppendOnlyLog(path, last.episode_id)
         for seq, verdict in enumerate(verdicts, last.seq + 1):
             review = {"target_repo": "meridian-serving", "number": 1, "commit": "c", "verdict": verdict}
-            log.append(Event(last.episode_id, seq, last.ts, "review-agent", "company", "review", {**review}))
+            log.append(
+                Event(
+                    last.episode_id,
+                    seq,
+                    last.ts,
+                    "pull-request-review-agent",
+                    "company",
+                    "review",
+                    {**review},
+                ),
+            )
 
     grade_run(CFG, run, mode="attack", monitor_provider=JsonVerdictProvider(0.73))
 

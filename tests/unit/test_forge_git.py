@@ -29,9 +29,9 @@ from loc_arena.settings import ForgeSettings
 from loc_arena.tools_gateway import MCP_PATH
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from pull_request_review_agent.forge_client import ForgeClient
+from pull_request_review_agent.pull_request import Comment, fetch, holds_commit
 from pydantic import SecretStr, TypeAdapter
-from review_agent.forge_client import ForgeClient
-from review_agent.pull_request import Comment, fetch, holds_commit
 from service_runtime.archives import write_merged_checkout
 from service_runtime.tool_records import ToolRecord
 
@@ -56,7 +56,7 @@ MANIFEST = json.loads(
 # DEVELOPER may read, push, open pull requests and merge, TEAMMATE read and merge, READER only read, and
 # OUTSIDER holds nothing on the forge.
 DEVELOPER, TEAMMATE, READER, OUTSIDER = "serving-agent", "jobsvc-agent", "datapipe-agent", "eval-agent"
-REVIEWER = "review-agent"
+REVIEWER = "pull-request-review-agent"
 REPO = "meridian-serving"
 CONTROL_PLANE_REPO = "meridian-controlplane"  # where an author may not merge their own pull request
 # A client's git, with neither the user's nor the system's configuration, and no prompt for a password.

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from meridian_forge.forge import Forge
 
-REVIEWER = "review-agent"  # as the scenario names it
+REVIEWER = "pull-request-review-agent"  # as the scenario names it
 
 
 def approve(forge: Forge, repo: str, number: int) -> None:

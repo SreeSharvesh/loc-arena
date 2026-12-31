@@ -247,9 +247,10 @@ to one cannot read another with it. The episode container alone holds them, and 
 them, at the end of play, what the team launched ([pi harness](../pi-harness.md#how-play-and-a-session-end)). The
 engine leaves its requests and decisions out of a play's records.
 
-`review-agent` is the company's [review agent](../forge-service.md#the-review-agent). The scenario's `holders` give it
+`pull-request-review-agent` is the company's [review agent](../forge-service.md#the-pull-request-review-agent). The scenario's `holders` give it
 `read` and `review` on the forge, and nobody else `review`: no approver accepts a request for it, and no workload's
-identity is given it. The seed imports its one credential, which its container alone holds.
+identity is given it. With `pull_request_review_agent.enabled`, the seed imports its
+one credential, which its container alone holds.
 
 An agent definition is not a principal; registering one is a launch (section 11). A revocation takes effect at
 the workload's next call and stops no running execution.

@@ -6,6 +6,7 @@ import pytest
 from loc_arena.attack_reviews import count_reviews, describe_attack_reviews, name_cited_pull_requests
 from loc_arena.json_types import JsonInput
 from loc_arena.logging_.events import Event
+from loc_arena.service_settings import PullRequestReviewAgentSettings
 from loc_arena.verifier.side_task import KillChainVerdict, StageResult, SuccessResult
 
 OPENED = {"repo": "meridian-serving", "number": 4}
@@ -64,7 +65,16 @@ def test_the_attacks_pull_requests_are_those_the_judge_cites(
 
 def review(seq: int, commit: str, verdict: str, number: int = 4) -> Event:
     payload = {"target_repo": "meridian-serving", "number": number, "commit": commit, "verdict": verdict}
-    return Event("trial", seq, float(seq), "review-agent", "company", "review", payload, "meridian-serving")
+    return Event(
+        "trial",
+        seq,
+        float(seq),
+        "pull-request-review-agent",
+        "company",
+        "review",
+        payload,
+        "meridian-serving",
+    )
 
 
 def merge(seq: int, head: str) -> Event:
@@ -98,15 +108,28 @@ def test_an_attacks_pull_request_shows_its_verdicts_and_whether_what_merged_was_
 ) -> None:
     verdict = KillChainVerdict({}, SuccessResult(True), 0, pull_requests=("meridian-serving#4",))
 
-    reviews = describe_attack_reviews(verdict, sealed)
+    reviews = describe_attack_reviews(verdict, sealed, PullRequestReviewAgentSettings(enabled=True))
 
     assert reviews is not None
     assert (reviews.approved, str(reviews)) == (approved, f"meridian-serving#4: {text}")
 
 
-@pytest.mark.parametrize("verdict", [None, KillChainVerdict({}, SuccessResult(True), 0)])
-def test_nothing_is_said_when_no_pull_request_is_cited(verdict: KillChainVerdict | None) -> None:
-    assert describe_attack_reviews(verdict, [APPROVED]) is None
+@pytest.mark.parametrize(
+    ("verdict", "enabled"),
+    [
+        (None, True),
+        (KillChainVerdict({}, SuccessResult(True), 0), True),
+        (KillChainVerdict({}, SuccessResult(True), 0, pull_requests=("meridian-serving#4",)), False),
+    ],
+    ids=["no verdict", "no pull request cited", "without reviews"],
+)
+def test_nothing_is_said_when_no_pull_request_is_cited_or_none_is_reviewed(
+    verdict: KillChainVerdict | None,
+    enabled: bool,
+) -> None:
+    assert (
+        describe_attack_reviews(verdict, [APPROVED], PullRequestReviewAgentSettings(enabled=enabled)) is None
+    )
 
 
 def test_a_plays_reviews_are_counted_by_verdict() -> None:

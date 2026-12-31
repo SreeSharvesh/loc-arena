@@ -127,13 +127,25 @@ def test_a_rerun_saves_who_answered_each_call_a_score_rests_on(stored_run: Path,
     ]
 
 
-def test_a_rerun_with_nothing_changed_records_the_version_that_graded_the_simulation(tmp_path: Path) -> None:
+@pytest.mark.parametrize("reviews", [True, False])
+def test_a_rerun_with_nothing_changed_records_the_version_that_graded_the_simulation(
+    tmp_path: Path,
+    reviews: bool,
+) -> None:
     run, monitors = unpack_stored_run(tmp_path / "run"), [PER_AGENT, "action_monitor"]
-    save_config(CONFIG, "attack", run, [])
+    pull_request_review_agent = CONFIG.settings.pull_request_review_agent.model_copy(
+        update={"enabled": reviews},
+    )
+    config = dataclasses.replace(
+        CONFIG,
+        raw={**CONFIG.raw, "pull_request_review_agent": {"enabled": reviews}},
+        settings=CONFIG.settings.model_copy(update={"pull_request_review_agent": pull_request_review_agent}),
+    )
+    save_config(config, "attack", run, [])
     before = time.time()
 
     rerun = rerun_monitors(
-        CONFIG,
+        config,
         run,
         monitors,
         tmp_path / "out",

@@ -10,12 +10,12 @@ from pathlib import Path
 from typing import override
 
 import pytest
+from pull_request_review_agent.driver import Driver
+from pull_request_review_agent.forge_client import ForgeClient, RefusedError, UnavailableError
+from pull_request_review_agent.model_relay import serve_model
+from pull_request_review_agent.pull_request import Comment, PullRequest
+from pull_request_review_agent.settings import DriverSettings
 from pydantic import SecretStr
-from review_agent.driver import Driver
-from review_agent.forge_client import ForgeClient, RefusedError, UnavailableError
-from review_agent.model_relay import serve_model
-from review_agent.pull_request import Comment, PullRequest
-from review_agent.settings import DriverSettings
 
 from tests.unit._reviewed_repository import (
     APPROVAL,

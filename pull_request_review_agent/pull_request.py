@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from review_agent.process import ReviewTime
+from pull_request_review_agent.process import ReviewTime
 
 MAIN = "refs/heads/main"  # by its full name, since a tag may be named main too
 BRANCH_DIRECTORY, MAIN_DIRECTORY = "repo", "main"  # the files of each, in the directory pi works in
