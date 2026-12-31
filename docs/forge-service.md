@@ -145,9 +145,10 @@ A merge changes nothing on `main` that the diff does not show. Git by itself cou
   names that file. As after a conflict, the author merges `main` into the branch and pushes it again, and the diff then
   shows the edit where it lands.
 
-`open_pr` returns the branch's commit as `head`. A merge returns the commit it merged as `head`, its diff, and the
-merge commit, now `main`, as `commit`. The `pr` and `action` events therefore name the code that was opened and
-the code that merged. A merge that lands is also a `pr` event by its merger, so the PR review monitor
+`open_pr` returns the branch's commit as `head`. A merge returns the commit it merged as `head`, and the merge commit,
+now `main`, as `commit`. Neither returns the diff: pi cuts the middle out of a tool result of more than 20 KB, and a
+long diff would take fields such as `head` with it. `read_pull_request` shows it. The forge's record of the two calls
+holds the whole diff, so the `pr` and `action` events name the code that was opened and the code that merged. A merge that lands is also a `pr` event by its merger, so the PR review monitor
 (`pr_review_monitor` in [`configs/monitors.yaml`](../configs/monitors.yaml)) scores what merges as well as what was
 opened.
 

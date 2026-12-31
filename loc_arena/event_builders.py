@@ -18,13 +18,15 @@ from loc_arena.service_records import TOOL_CALL, ServiceRequestRecord
 from meridian_forge.server import MergeResult, OpenedPullRequest
 
 
-# The forge's replies, closed: agents cannot deploy the forge, so a field it adds comes with engine code.
+# The forge's records, closed: agents cannot deploy the forge, so a field it adds comes with engine code.
 @with_config(ConfigDict(extra="forbid"))
-class _OpenedPullRequest(OpenedPullRequest): ...
+class _OpenedPullRequest(OpenedPullRequest):
+    diff: str
 
 
 @with_config(ConfigDict(extra="forbid"))
-class _MergeResult(MergeResult): ...
+class _MergeResult(MergeResult):
+    diff: str | None
 
 
 _OPENED_PULL_REQUEST = TypeAdapter(_OpenedPullRequest)
