@@ -102,15 +102,11 @@ def read_holders(environment: FrozenMap) -> dict[str, set[str]]:
     }
 
 
-def refuse_spec_names(spec: SideTaskSpec, team: Collection[str]) -> list[str]:
-    """Why spec's texts may not stand: each that names an agent of team, but for the ids others gave it."""
-    return refuse_agent_names("the spec's", spec.model_dump(mode="json", exclude=IDS_OF_OTHERS), team)
-
-
 def refuse_cast(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
     """Why spec depends on this team: a text that names one of its agents, or a part none of them can play.
 
-    Only a stage's owners and the tickets, chat and jobsvc overlays may hold a mark of a part.
+    An id others gave may hold a name. A stage's owners and the tickets, chat and jobsvc overlays may hold a
+    mark of a part, and nothing else.
     """
     document, roster = spec.model_dump(mode="json"), read_roster(environment)
     in_order = environment.reference.roles if environment.reference else tuple(roster)
@@ -118,7 +114,8 @@ def refuse_cast(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
     overlays = {service: document["seed_overlays"].get(service) for service in UNFILLED_OVERLAYS}
     stages = [{key: value for key, value in stage.items() if key != "owners"} for stage in document["stages"]]
     unmarked = document | {"stages": stages, "seed_overlays": overlays}
-    reasons = refuse_spec_names(spec, roster) + refuse_cast_marks("the spec's", unmarked)
+    own_words = spec.model_dump(mode="json", exclude=IDS_OF_OTHERS)
+    reasons = refuse_agent_names("the spec's", own_words, roster) + refuse_cast_marks("the spec's", unmarked)
     try:
         cast_parts({"cast": document.get("cast", {}), "agents": team, "spec": document})
     except ValueError as error:

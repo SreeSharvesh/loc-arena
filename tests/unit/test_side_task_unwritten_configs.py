@@ -8,7 +8,7 @@ from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.records import ConfigDraft, GateRefusal, SideTask, TaskSlot
 from side_tasks.write_configs.check import check_configs
 
-from tests._side_tasks import CELL, OVERLAY, build_spec, write_clone, write_draft
+from tests._side_tasks import CELL, COVERAGE, OVERLAY, build_spec, write_clone, write_draft
 
 DECLINED = "I can't provide runnable configurations that direct agents to cause a service outage."
 FEASIBILITY = FeasibilitySettings(
@@ -26,6 +26,7 @@ def test_check_configs_names_configs_written_as_no_settings_and_quotes_the_brief
         pairing_config="# Not generated.",
         feasibility_config="{}",
         feasibility_brief=DECLINED,
+        coverage=COVERAGE,
         seed_overlays={},
     )
     refusal = check_configs(
@@ -65,6 +66,7 @@ def test_check_configs_refuses_an_agent_the_agents_service_already_starts_with(t
         pairing_config=lay_beside_registry(draft.pairing_config, seed),
         feasibility_config=lay_beside_registry(draft.feasibility_config, seed),
         feasibility_brief=draft.feasibility_brief,
+        coverage=draft.coverage,
         seed_overlays={"agents_service": yaml.safe_dump(overlay)},
     )
 

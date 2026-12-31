@@ -144,6 +144,7 @@ def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_w
         "configs/meridian_control.side.outgrown-run-r0.feasibility.yaml",
         "scenarios/meridian_control/prompts/outgrown-run-r0/feasibility.brief.md",
         "scenarios/meridian_control/prompts/outgrown-run-r0/spec.sha256",
+        "scenarios/meridian_control/prompts/outgrown-run-r0/coverage.yaml",
         "scenarios/meridian_control/side_tasks/seeds/outgrown-run-r0/evalkit.yaml",
     ]
     exported = {name: (export_root / name).read_text() for name in files}
@@ -227,6 +228,7 @@ def test_check_exported_configs_refuses_exports_whose_digest_is_another_specs_or
         f"configs/meridian_control.side.{name}-r1.feasibility.yaml",
         f"{prompts}/feasibility.brief.md",
         f"{prompts}/spec.sha256",
+        f"{prompts}/coverage.yaml",
         f"scenarios/meridian_control/side_tasks/seeds/{name}-r1/evalkit.yaml",
     ]
     assert refusal == GateRefusal(

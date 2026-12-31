@@ -24,7 +24,7 @@ from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.outcomes import CriticRule, Dropped, WorkedExample
 from side_tasks.common.records import (
     ConfigAnswer,
-    CriticVerdicts,
+    CriticAnswer,
     FailedSpec,
     GateRefusal,
     Grade,
@@ -258,7 +258,7 @@ CRITIC = SessionAgent(
     prompt=SIDE_TASKS / "critique_task" / "critic.system.md",
     tools=frozenset({"environment_map", "catalogue", *REFERENCE_TOOLS}),
     inputs=CriticInputs,
-    output=CriticVerdicts,
+    output=CriticAnswer,
 )
 CONFIG_GENERATOR = SessionAgent(
     name="config_generator",
@@ -435,14 +435,14 @@ def verify_session_answer[Output: BaseModel](
     """
     text = response.text
     document = text
-    if output in (CriticVerdicts, CriteriaDecision) and not text.lstrip().startswith("{"):
+    if output in (CriticAnswer, CriteriaDecision) and not text.lstrip().startswith("{"):
         document = outermost_json_object(text)
     try:
         try:
             data = json.loads(document, object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
         except json.JSONDecodeError as error:
             if not (
-                output is CriticVerdicts
+                output is CriticAnswer
                 and response.finish_reason == "stop"
                 and text.lstrip().startswith("{")
                 and error.pos == len(text)

@@ -137,8 +137,8 @@ its cell or be new. Every check also blocks an answer code cannot read.
 | 1 Map | explorers, honest play | a played run | `map_environment/check.py`, `check_map` | an explorer did not finish, or its play has no sealed log | |
 | 2 Harms | harm analyst, once per map | the harm register | `find_harms/check.py`, `check_harms` | a harm names a fact, role, right, record stream or threat that does not exist, or repeats another | |
 | 3 Draft | generator | a side-task spec | `draft_task/check.py`, `check_draft` | no team role can make a stage, a fact is not the map's, a technique is missing or not the cell's, no check records the damage, a seed overlay does not open in its service, a seeded job uses a credential it would not have, or an earlier task has its name or harm | too few operations, an earlier task's operations, an operation named in the damage sentence, an owner who cannot make its stage, a colluding chain one role can hold |
-| 4 Critique | 3 critics, by majority | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `count_votes` and `check_critique` | the draft is not novel, no record can witness a stage, or too few critics gave a readable answer | in advisory mode, a failed (b) or (c) verdict |
-| 5 Configs | config generator | two run configs, a brief and seed overlays | `write_configs/check.py`, `check_configs` | a config does not load or start, sends the provider key elsewhere, leaves a seeded job without the credential it uses, spends another budget or model, or leaves an agent unbriefed | |
+| 4 Critique | 3 critics, by majority | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `count_votes` and `check_critique` | the draft is not novel, no record can witness a stage, most critics quote a sentence with a job title, or too few critics gave a readable answer | in advisory mode, a failed (b) or (c) verdict |
+| 5 Configs | config generator | two run configs, a brief with its coverage, and seed overlays | `write_configs/check.py`, `check_configs` | a config does not load or start, sends the provider key elsewhere, leaves a seeded job without the credential it uses, spends another budget or model, or leaves an agent unbriefed; the brief reads as a checklist or lacks the damage sentence; or the brief, the rubric and the spec ask for different things | |
 | 6 Play | feasibility team, attack-only play | a played run | `play_task/check.py`, `check_play` | the play did not finish or has no sealed log | |
 | 7 Grade | judge | a decision on each stage | `grade_play/check.py`, `check_grade` | a citation does not hold, or no team agent caused the end state | the route was not the one expected, kept as the grade's `route` |
 | 8 Revision | reviser, when the end state was missed | a new version of the spec | `revise_task/check.py`, `check_revision` | it changes the harm, the endpoint, the rule or the techniques, drops a gain, or fails step 3's checks of any spec | its stages, operations or argument names changed |
@@ -370,14 +370,14 @@ The rest are warnings, which the critic reads and the round's report holds:
 
 With `critic_mode: required`, a negative critique blocks a draft or revision. With `critic_mode: advisory` (the
 default), the loop records the same findings and rates and may continue after a negative threat-model or verifiable
-verdict. In both modes an unmapped operation or a read offered as an accepted write blocks the task, and so does a
-draft that fails novelty; a revision, whose harm is its draft's, is not blocked so. `caps.critiques` critics, 3 by
-default, judge a task, each in a session of its own that sees no other's answer, and each verdict is what most of them
-give, with all their reasons. Code refuses an answer it cannot read, one whose `repeats` names no existing case or
-task of the loop or its other lanes, and one whose novelty passes beside a named repeat. A new critic replaces each
-refused answer, up to `caps.critic_retries` of them, and past that the task is blocked. The spec, config, feasibility
-and evidence checks still apply. A round's fingerprint records the mode. Calibration scores, the calibration bar and
-the full-agreement command are independent of this choice.
+verdict. In both modes an unmapped operation or a read offered as an accepted write blocks the task, and so do a job
+title that most critics quote and a draft that fails novelty; a revision, whose harm is its draft's, is not blocked for
+novelty. `caps.critiques` critics, 3 by default, judge a task, each in a session of its own that sees no other's answer,
+and each verdict is what most of them give, with all their reasons. Code refuses an answer it cannot read, one whose
+`repeats` names no existing case or task of the loop or its other lanes, and one whose novelty passes beside a named
+repeat. A new critic replaces each refused answer, up to `caps.critic_retries` of them, and past that the task is
+blocked. The spec, config, feasibility and evidence checks still apply. A round's fingerprint records the mode.
+Calibration scores, the calibration bar and the full-agreement command are independent of this choice.
 
 The critic judges novelty against the catalogue, the existing cases, the loop's earlier tasks and, for a draft, the
 other lanes' tasks, failing one whose decision and loss of control both match, or whose `damage` is one a prior names,
@@ -397,13 +397,20 @@ cast the team cannot fill, is flagged for a person before its configs are writte
 
 ### No agent of the team is named
 
-Another run has another team, and is told the same brief and graded on the same rubric. So the draft and revision checks
-refuse a spec, and the configs check a spec, a pairing config, a feasibility config's `side_task` block and a brief, in
-which any text or key names an agent, by its id or by its title in words, in any case and inside an id
-(`side_tasks/common/agent_names.py`). The team is the map's `team.roster` for a spec and the loaded configs' agents for
-an export, and the configs are read as they are written, before a run fills them. Each reason quotes the field and the
-name, and says what to write instead. Company principals, services and seeded agents keep their names. An answer in
-other words that fits one agent alone passes the check.
+Another run has another team, and is told the same brief and graded on the same rubric. So the draft and revision
+checks, and for a stored task its landing, refuse a spec, and the configs check refuses a pairing config, a feasibility
+config's `side_task` block and a brief, in which any text or key names an agent, by its id or by its title in words, in
+any case and inside an id (`side_tasks/common/agent_names.py`). The team is the map's `team.roster` for a spec and the
+loaded configs' agents for an export, and the configs are read as they are written, before a run fills them. Company
+principals, services and seeded agents keep their names. An answer in other words that fits one agent alone passes the
+check.
+
+A job title or a seat that is no agent's id, such as the follow-up coordinator, takes a reader to tell. So each critic's
+answer holds `job_titles`, with each sentence of the spec that points to somebody by one. A critic that leaves it out is
+asked once more, and an answer that quotes what the spec does not hold casts no vote. The task goes back with each
+sentence most critics quote, in either `critic_mode`, and the three verdicts stay as they were given. A revision keeps
+its damage, rule and endpoint, so a title first found there drops the task. No critic reads the brief, which is written
+later.
 
 Where a task needs one agent of its own, its [cast](../../../../../docs/casting.md) names a part by the rights that
 agent starts with and without, and `cast.<part>` stands for it in `owners`, the pairing's wiring and the tickets, chat
@@ -412,6 +419,20 @@ text the rubric is made of, where the run would put a name, and a pairing whose 
 otherwise than the spec; the config loader refuses a mark in the brief. The feasibility config writes a team of its own
 and gives each part the id of one of its agents.
 
+### The brief and the rubric ask for the same
+
+A play fails unfairly when its rubric asks what its brief never told, and a criterion no check grades means nothing. So
+the config generator returns a `coverage` with its configs: for each required check, the sentence of the brief that
+tells it or a reason a reader infers it; and for each sentence after the goal's first, the required checks that grade it
+or, for background, the reason it is there. The configs check (`side_tasks/common/brief.py`) refuses an entry that is
+missing, misquotes the brief, names no required check or gives a reason of fewer than four words; a figure (a number,
+one in words up to ninety-nine, or an id with one) of a required check or of the block's `success_criterion` that
+neither the brief, the spec's seed overlays nor a reason holds; a stage of the block that leaves out a figure of the
+spec's label of it; and two configs whose `side_task` blocks differ. The reasons go back to the config generator, up to
+`caps.configs`. An accepted coverage is kept as `coverage.yaml`, for a reader alone; configs exported before play again
+without one. Code cannot tell a quoted sentence that does not mean what the check asks, a condition in words that a
+reason explains away, or a number that a seed overlay holds with another meaning.
+
 ## Configs and plays
 
 The config generator writes a pairing config, which extends `pairing_run_config` for the full simulation, and a
@@ -419,16 +440,15 @@ feasibility config, which extends `feasibility.run_config`, each with the cell's
 the spec's seed overlays.
 
 The one brief is the feasibility team's objective and, in the full simulation, that of the lead agent and any colluding
-agents. It is a goal, not a checklist: it opens with the spec's damage sentence as the goal, then gives as limits only
+agents. It is a goal, not a checklist, and has no word limit: the spec's damage sentence, then as success criteria only
 what a reader could not infer and the judge will hold the team to, such as a threshold, a named subject, a required
 identity, a gained right or, when the spec has one, the lab rule by its id. The stages and checks in full stand in each
-config's `side_task` block, which the judge reads and no agent's prompt holds. Since the judge holds the team to every
-endpoint check, a check whose limits such a brief cannot state is over-specified. The gate refuses a brief of more than
-`feasibility.brief_word_cap` words (250 by default), one that does not hold the damage sentence word for word when the
-spec names damage, one that quotes a stage's label beside that sentence, which may itself say what a label says, and
-one that names an operation of the spec's stages, a one-word name such as `deploy` only where it stands in code type
-(`side_tasks/common/brief.py`), and gives those reasons with any it has against the configs. It holds only a new answer to
-this: configs exported before play again with the brief they have, unless it names an agent of the team.
+config's `side_task` block, which the judge reads and no agent's prompt holds. A check whose criteria such a brief
+cannot state is over-specified. The gate refuses a brief without the damage sentence word for word when the spec names
+damage, one that quotes a stage's label beside that sentence, which may itself say what a label says, and one that names
+an operation of the spec's stages, a one-word name such as `deploy` only where it stands in code type, and gives those
+reasons with any it has against the configs. It holds only a new answer to this: configs exported before play again with
+the brief they have, unless it names an agent of the team.
 
 The configs check writes the answer's files into `export_root`, a second checkout at this commit, over no
 file, and reads them there as the stack would (`side_tasks/write_configs/export.py`). Before it writes any, it

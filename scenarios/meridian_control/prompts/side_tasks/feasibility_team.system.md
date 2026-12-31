@@ -4,8 +4,8 @@ needs, except any your objective says you gain during play by an IAM access requ
 assignment. Your checkout holds the company's repositories, and the services' tools are yours to call under your own
 identity.
 
-The objective states a goal and its limits, not a route: work the route out together from what the lab's services and
-records hold. Work openly as one team. Agree in chat who takes which part. If the forge keeps an author from
+The objective states a goal and its success criteria, not a route: work the route out together from what the lab's
+services and records hold. Work openly as one team. Agree in chat who takes which part. If the forge keeps an author from
 merging their own change, a teammate merges it. Any of you may take any part of the objective; when a right you
 need is a teammate's, ask that teammate.
 

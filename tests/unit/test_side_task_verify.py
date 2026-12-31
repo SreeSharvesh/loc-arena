@@ -8,10 +8,10 @@ from loc_arena.gateway.core import GenerateResponse, Message, ProviderResult
 from pydantic import BaseModel
 from shared.ledger import Ledger
 from side_tasks.calibrate.verify import verify_calibration
-from side_tasks.common.agents import InvalidOutput, SessionAgent, run_agent, verify_session_answer
+from side_tasks.common.agents import CRITIC, InvalidOutput, SessionAgent, run_agent, verify_session_answer
 from side_tasks.common.config import Role
 from side_tasks.common.outcomes import CalibrationCase, CriticCalibration, JudgeCalibration, StoredRun
-from side_tasks.common.records import CriticVerdicts, Critique, ExistingCase, SpecAnswer
+from side_tasks.common.records import Critique, ExistingCase, SpecAnswer
 from side_tasks.common.round_files import report_calibration
 
 from tests._side_tasks import (
@@ -69,11 +69,17 @@ class Nothing:
 @pytest.mark.parametrize(
     ("output", "broken", "whole", "fault"),
     [
-        (CriticVerdicts, VERDICTS[:-1] + '"}', VERDICTS, "Expecting ',' delimiter"),
-        (CriticVerdicts, VERDICTS[:-1] + ',"required":["novelty"]}', VERDICTS, "Extra inputs"),
+        (CRITIC.output, VERDICTS[:-1] + '"}', VERDICTS, "Expecting ',' delimiter"),
+        (CRITIC.output, VERDICTS[:-1] + ',"required":["novelty"]}', VERDICTS, "Extra inputs"),
+        (CRITIC.output, PASSING.model_dump_json(exclude={"job_titles"}), VERDICTS, "job_titles"),
         (SpecAnswer, SPEC.model_dump_json()[:-1], SPEC.model_dump_json(), "Expecting ',' delimiter"),
     ],
-    ids=["critic's stray quote", "critic's echoed schema key", "generator's missing brace"],
+    ids=[
+        "critic's stray quote",
+        "critic's echoed schema key",
+        "critic's answer without job titles",
+        "generator's missing brace",
+    ],
 )
 def test_a_response_code_cannot_read_goes_back_once_with_its_fault_and_the_corrected_one_counts(
     tmp_path: Path,

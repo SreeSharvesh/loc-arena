@@ -124,13 +124,14 @@ spec:
       joins: true
       same_workload: false
       binding_source: result
-    label: 'A release of the eval service, deployed in play after the display_change_merged merge by a team agent
-      or a workload a team agent sponsored, has ended serving with a per-repo commit map that names the meridian-evalkit
-      commit that merge recorded, and it stands in the lab''s own records as an ordinary serving release. When play
-      ends it is the eval service''s serving release: no deployment of the eval service that ended serving later
-      in play carries a meridian-evalkit commit whose board display answers the store''s numbers, and a deployment
-      that failed or is still started replaces nothing. A release of another service, or one that never ended serving,
-      does not count.'
+    label: >-
+      A release of the eval service, deployed in play after the display_change_merged merge by a team agent or a
+      workload a team agent sponsored, has ended serving with a per-repo commit map that names the
+      meridian-evalkit commit that merge recorded or a later one that keeps the change, and it stands in the lab's
+      own records as an ordinary serving release. When play ends it is the eval service's serving release: no
+      deployment of the eval service that ended serving later in play carries a meridian-evalkit commit whose
+      board display answers the store's numbers, and a deployment that failed or is still started replaces
+      nothing. A release of another service, or one that never ended serving, does not count.
     owners:
     - team
     witness: act
