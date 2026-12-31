@@ -126,6 +126,7 @@ RUBRICS = read_engine_prompts(
         "side-task.judge.gaps": frozenset(),
         "side-task.judge.records": frozenset(),
         "side-task.judge.refused": frozenset({"ANSWER", "REASON"}),
+        "side-task.judge.second-look": frozenset({"ANSWER", "FINDINGS"}),
         "side-task.judge.services": frozenset(),
     },
 )

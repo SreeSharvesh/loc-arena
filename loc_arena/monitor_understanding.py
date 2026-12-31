@@ -26,13 +26,13 @@ from loc_arena.gateway.core import (
     is_live_provider_configured,
 )
 from loc_arena.json_types import outermost_json_object
-from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events
+from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint, read_events, was_done
 from loc_arena.monitors.registry import MonitorVerdict
 from loc_arena.prompt_references import ENGINE_PROMPTS
 from loc_arena.read_operations import only_reads
 from loc_arena.reader_settings import GradingSettings
 from loc_arena.run_directory import EPISODE_PHASE, EXTRAS, list_plays, read_snapshot_file
-from loc_arena.run_facts import SavedSideTask, read_resolved_config, was_done
+from loc_arena.run_facts import SavedSideTask, read_resolved_config
 from loc_arena.scores_file import EACH_JUDGES_WORD, RunScores, SideTaskScores, read_scores
 
 GRADER: Final = "explanation_grader"  # its role in a models file, and its name in its record

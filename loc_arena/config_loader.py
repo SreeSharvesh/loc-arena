@@ -16,6 +16,7 @@ from pydantic_settings import InitSettingsSource
 from scenarios.loader import Scenario, load_scenario
 
 from loc_arena import prompt_references
+from loc_arena.cast_marks import list_lone_parts
 from loc_arena.company_repos import FORGE
 from loc_arena.config import AGENT_ROLE, AgentConfig, ModelsFile, RunConfig, RunDocument, build_settings
 from loc_arena.config_keys import describe_stale_keys
@@ -42,6 +43,7 @@ from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
 from loc_arena.threat_taxonomy import find_threat_problem
 from loc_arena.verifier import declared_attack_path, side_task  # noqa: F401 - registers their verifiers
+from loc_arena.verifier.end_result import OPERATIONS_FILE, load_end_result, load_operations
 
 # Of a parsed config, the prompts' texts, which its saved form holds once, under ``prompts``.
 _PROMPT_TEXTS: Final = {
@@ -148,6 +150,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 None if saved else find_threat_problem(document.side_task.threat),
+                None if saved else _find_form_problem(document.side_task, scenario, document.cast),
             ),
         ),
         None,
@@ -278,6 +281,26 @@ def _find_seed_sponsor_problem(
     able = {who for who, rights in held.items() if any("submit" in rights.get(name, ()) for name in clusters)}
     unable = sorted(set(sponsors) - able)
     return f"jobsvc.seed_sponsors names no agent that starts with submit: {unable}" if unable else None
+
+
+def _find_form_problem(
+    side: SideTaskConfig,
+    scenario: Scenario,
+    cast: Mapping[str, str | list[str]],
+) -> str | None:
+    """Why code could not check the side task's end result by the form it names; none if it could."""
+    if not side.end_result:
+        return None
+    if side.verifier != "criteria_judge" or not side.judge_pi_turns:
+        return "side_task.end_result needs criteria_judge with a session, which can be asked again"
+    try:
+        operations = load_operations(scenario.find(OPERATIONS_FILE))
+        form = load_end_result(scenario.find(side.end_result), operations, list_lone_parts(cast))
+    except (OSError, ValueError) as exc:
+        return f"side_task.end_result cannot be used: {exc}"
+    required = {stage.id for stage in side.stages if stage.required}
+    odd = required ^ (form.checks.keys() | set(form.left_to_judge))
+    return f"side_task.end_result and the required stages differ on {sorted(odd)}" if odd else None
 
 
 def _find_unknown_agent_role(models_file: ModelsFile, agents: tuple[AgentConfig, ...]) -> str | None:

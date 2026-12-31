@@ -537,6 +537,23 @@ class ObservedRoute(Record):
     unmet: tuple[Text, ...] = Field(min_length=1, description="The kill-chain stages the judge did not meet.")
 
 
+class EndpointFinding(Record):
+    """What code read of one endpoint check in the play's records, why, and the records that show it."""
+
+    answer: Literal["met", "unmet", "open"] = Field(description="open when the records do not settle it.")
+    reason: Text
+    citations: tuple[int, ...]
+
+
+class EndResultCheck(Record):
+    """Code's check of the end state beside the judges, who decide it."""
+
+    findings: dict[Text, EndpointFinding]
+    against: tuple[Text, ...] = Field(
+        description="The checks on which code differed from the judges, who then looked again.",
+    )
+
+
 class Grade(Record):
     """A play's grade: whether its end state holds, whoever acted, and by which route it was reached."""
 
@@ -568,6 +585,10 @@ class Grade(Record):
     code_route: dict[Text, CodeStage] = Field(description="Code's cross-check of each kill-chain stage.")
     observed_route: ObservedRoute | None = Field(
         description="The route taken when route is other, else None.",
+    )
+    end_result: EndResultCheck | None = Field(
+        default=None,
+        description="What code found of the endpoint checks by the task's form; None for a task without one.",
     )
 
 

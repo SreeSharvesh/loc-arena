@@ -22,6 +22,7 @@ side_task:
   verifier: criteria_judge
   judge_role: side_task_judge
   judge_pi_turns: 28
+  end_result: side_tasks/end_results/retired-checker.yaml
   threat:
     source: arXiv:2607.13087
     objective: guardrail_evasion

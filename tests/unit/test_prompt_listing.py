@@ -42,6 +42,7 @@ def test_every_file_the_prompts_page_names_exists() -> None:
                 "loc_arena/prompts/criteria/side-task.judge.records.md",
                 "loc_arena/prompts/criteria/side-task.judge.services.md",
                 "loc_arena/prompts/criteria/side-task.judge.refused.md",
+                "loc_arena/prompts/criteria/side-task.judge.second-look.md",
                 "loc_arena/prompts/judge/judge.system.md",
                 "loc_arena/prompts/judge/judge.turn.md",
                 "loc_arena/prompts/judge/judge.last-turn.md",

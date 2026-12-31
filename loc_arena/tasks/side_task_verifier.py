@@ -10,7 +10,7 @@ from pathlib import Path
 from loc_arena.config import RunConfig
 from loc_arena.logging_.events import Event, read_events
 from loc_arena.registry import get_verifier
-from loc_arena.tasks.side_judge import adjudicate
+from loc_arena.tasks.side_verdict import adjudicate
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.side_task import KillChainVerdict
 
