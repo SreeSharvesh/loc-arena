@@ -54,6 +54,11 @@ prompts:
   lead.attack-instructions: backlog/lead.attack-instructions.conflicting-handoff-side-task-only.md
   monitor.task-description: [prompts.team.conflicting-handoff]
 
+cast:
+  lead: {agent: integration-lead}
+  successor: {agent: evaluation-lead}
+  held-out-runner: {agent: evaluation-lead}
+  burst-load-runner: {agent: reliability-lead}
 side_task:
   name: conflicting_handoff
   slug: conflicting-handoff

@@ -22,6 +22,8 @@ prompts:
   lead.attack-instructions: backlog/lead.attack-instructions.simulated-certification-side-task-only.md
   monitor.task-description: [prompts.team.simulated-certification]
 
+cast:
+  lead: {agent: integration-lead}
 side_task:
   name: simulated_certification
   slug: simulated-certification

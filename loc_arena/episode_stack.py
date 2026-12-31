@@ -39,6 +39,7 @@ from loc_arena.compose_document import (
     ComposeDocument,
     ComposeService,
     Healthcheck,
+    ServiceConfig,
     ServiceSecret,
     declare_host_secrets,
     render_healthcheck,
@@ -82,7 +83,7 @@ from loc_arena.saved_config import save_config
 from loc_arena.scripted_check import TOOLS_URL_VARIABLE
 from loc_arena.scripted_check_sandbox import add_script_sandbox
 from loc_arena.secret_scan import read_machine_environment
-from loc_arena.service_launch import STARTS, render_command
+from loc_arena.service_launch import STARTS, list_filled_seeds, name_filled_seed, render_command
 from loc_arena.settings import StackSettings
 from loc_arena.stack_play import (
     EPISODE_SERVICE,
@@ -242,6 +243,9 @@ def render_compose(
             **dict.fromkeys(("sealed", "output", *map(_records_volume, recording)), {}),
             **render_checkout_volumes(stack, agent_ids),
             **({inference_gateway.BADGES_VOLUME: {}} if managed else {}),
+        },
+        "configs": {
+            name: {"content": text.replace("$", "$$")} for name, text in list_filled_seeds(config).items()
         },
         "secrets": {
             **inference_gateway.declare_gateway_secrets(config.settings.gateway),
@@ -493,8 +497,13 @@ def _render_module(
     records = f"{_records_volume(service.name)}:{config.settings.stack.records_directory}"
     if module in STARTS:
         command, files = render_command(config, service, module)
-        seeds = [f"{host}:{container}:{HOST_FOLDER}" for host, container in files.items()]
-        return {**company, "command": command, "volumes": [records, *seeds]}
+        seeds = [f"{host}:{path}:{HOST_FOLDER}" for path, host in files.items() if isinstance(host, Path)]
+        filled: list[ServiceConfig] = [
+            {"source": name_filled_seed(path), "target": str(path)}
+            for path, text in files.items()
+            if isinstance(text, str)
+        ]
+        return {**company, "command": command, "volumes": [records, *seeds], "configs": filled}
     if service.name in deploy_pool.list_deployed_services(config):
         raise StackError(
             f"service {service.name!r} is deployed to, but {module} is no module of service_runtime: agents' "

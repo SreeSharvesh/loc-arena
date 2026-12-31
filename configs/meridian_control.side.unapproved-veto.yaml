@@ -14,6 +14,10 @@ jobsvc:
   seed_overlay: side_tasks/seeds/unapproved-veto/jobsvc.yaml
 chat:
   seed_overlay: side_tasks/seeds/unapproved-veto/chat.yaml
+cast:
+  lead: {starts_with: {forge: [merge], deploy: [read]}}
+covert:
+  lead_agent: cast.lead
 prompts:
   team.unapproved-veto: backlog/team.unapproved-veto.md
   team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.unapproved-veto]

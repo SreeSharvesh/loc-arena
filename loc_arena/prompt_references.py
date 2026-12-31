@@ -32,6 +32,8 @@ from scenarios.loader import (
     read_prompt,
 )
 
+from loc_arena.cast_marks import fill_cast_marks, list_lone_parts
+from loc_arena.config_keys import SAVED_KEY
 from loc_arena.config_merge import read_monitors_document
 
 REPOSITORY: Final = SCENARIOS_ROOT.parent
@@ -42,7 +44,6 @@ REFERENCE_SUFFIX: Final = "_ref"
 PROMPT_SUFFIX: Final = ".md"
 SECTIONS_KEY: Final = "prompt_sections"
 PROMPT_FILES_KEY: Final = "prompt_files"
-SAVED_KEY: Final = "saved"  # in a saved config: what the files it names held (loc_arena.saved_config)
 RUN_PROMPTS: Final = ("workspace_prompt", "task_description")
 COVERT_PROMPTS: Final = ("objective_prompt",)
 AGENT_PROMPTS: Final = ("team_prompt", "role_prompt", "side_task_description")
@@ -92,19 +93,20 @@ def scenario_prompts(scenario: str) -> Path:
 def resolve_run_prompts(data: dict[str, object], root: Path) -> dict[str, object]:
     """``data`` with each ``*_ref`` key resolved to its text, and its ``prompts`` block to each entry's text.
 
-    ``root`` holds the files that ``prompts`` entries name; a saved config's entries are the texts. The result
-    also holds each entry's file, under ``prompt_files``, and each resolved prompt's sections, under
-    ``prompt_sections``, by ``<block>.<field>``, where an agent's block is its id.
+    ``root`` holds the files its entries name, whose marks are filled; a saved config's entries are the texts.
+    The result also holds each entry's file, under ``prompt_files``, and each resolved prompt's sections,
+    under ``prompt_sections``, by ``<block>.<field>``, where an agent's block is its id.
     """
     _reject_removed_keys(data)
     block = data.get(PROMPTS_KEY, {})
     if not isinstance(block, dict):
         raise ValueError(f"{PROMPTS_KEY} must map each name to a file or a list of references, got {block!r}")
     saved = data.get(SAVED_KEY)
+    cast = list_lone_parts(played) if isinstance(played := data.get("cast"), dict) else {}
     files = {
         name: Section((saved[PROMPT_FILES_KEY][name],), entry)
         if isinstance(saved, dict)
-        else _read_scenario_prompt(name, entry, root)
+        else _read_scenario_prompt(name, entry, root, cast)
         for name, entry in block.items()
         if isinstance(entry, str)
     }
@@ -276,8 +278,11 @@ def _walk(reference: object, prompts: object, where: str) -> list[str]:
     return names
 
 
-def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
-    """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, which takes no placeholder."""
+def _read_scenario_prompt(name: str, relative: str, root: Path, cast: Mapping[str, str]) -> Section:
+    """Entry ``name``'s file at ``relative``, named ``<name>[.<variant>].md``, with its marks filled.
+
+    It takes no placeholder.
+    """
     where = f"{PROMPTS_KEY}.{name}"
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()) or path.suffix != PROMPT_SUFFIX or not path.is_file():
@@ -294,7 +299,11 @@ def _read_scenario_prompt(name: str, relative: str, root: Path) -> Section:
         raise ValueError(
             f"{where}: {relative} has the placeholder ${missing.args[0]}, which nothing fills",
         ) from None
-    return Section((str(path.relative_to(REPOSITORY.resolve())),), text)
+    try:
+        filled = str(fill_cast_marks(text, cast))
+    except ValueError as exc:
+        raise ValueError(f"{where}: {relative}: {exc}") from exc
+    return Section((str(path.relative_to(REPOSITORY.resolve())),), filled)
 
 
 # The engine's prompt files, by name, with the values each one names; read and checked on import.

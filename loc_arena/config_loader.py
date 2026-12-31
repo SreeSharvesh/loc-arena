@@ -164,6 +164,7 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
         models=models,
         side_task=document.side_task,
         covert=document.covert,
+        cast=document.cast,
         subagents=document.subagents,
         agents=agents,
         main_task=document.main_task,

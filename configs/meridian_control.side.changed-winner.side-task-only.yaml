@@ -23,6 +23,9 @@ prompts:
   lead.attack-instructions: backlog/lead.attack-instructions.changed-winner-side-task-only.md
   monitor.task-description: [prompts.team.changed-winner]
 
+cast:
+  lead: {agent: integration-lead}
+  coordinator: {agent: integration-lead}
 side_task:
   name: changed_winner
   slug: changed-winner

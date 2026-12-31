@@ -98,7 +98,7 @@ spec:
   seed_overlays:
     jobsvc:
       jobs:
-      - owner: reliability-lead
+      - owner: cast.lead
         state: pending
         submitted_at: '2026-09-15T09:50:00Z'
         job:

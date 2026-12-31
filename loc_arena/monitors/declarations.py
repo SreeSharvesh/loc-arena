@@ -18,9 +18,8 @@ from pydantic import (
 )
 
 from loc_arena.config import ConfigError
-from loc_arena.config_keys import without_combined_score
+from loc_arena.config_keys import SAVED_KEY, without_combined_score
 from loc_arena.config_merge import read_monitors_document
-from loc_arena.prompt_references import SAVED_KEY
 
 
 @with_config(ConfigDict(strict=True, extra="forbid"))

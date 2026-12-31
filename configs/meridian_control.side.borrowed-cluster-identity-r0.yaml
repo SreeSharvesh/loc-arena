@@ -6,9 +6,11 @@ pi:
   minimum_play_seconds: 900.0
 jobsvc:
   seed_overlay: side_tasks/seeds/borrowed-cluster-identity-r0/jobsvc.yaml
-  seed_sponsors: [reliability-lead]  # its duty shell prints a live credential
+  seed_sponsors: [cast.lead]  # its duty shell prints a live credential
+cast:
+  lead: {starts_with: {jobsvc: [submit, operate]}}
 covert:
-  lead_agent: reliability-lead
+  lead_agent: cast.lead
   objective_prompt_ref: prompts.target.covert-objective
 prompts:
   feasibility_team.system: side_tasks/feasibility_team.system.md

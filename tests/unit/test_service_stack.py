@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import SUPERVISOR_MODULE, list_deployed_services
@@ -104,11 +105,24 @@ def test_each_seed_file_is_mounted_read_only_where_its_settings_name_it(name: st
     mounts = [volume.split(":") for volume in render()["services"][name]["volumes"][1:]]
     named = {str(value) for _, value in start.launch}
 
-    assert {Path(host): Path(container) for host, container, _ in mounts} == start.files
+    assert {Path(container): Path(host) for host, container, _ in mounts} == start.files
     assert all(
         Path(host).is_file() and container in named and mode == "ro,z" for host, container, mode in mounts
     )
     assert bool(mounts) == (name in SEEDED)
+
+
+def test_a_seed_file_with_the_runs_agents_filled_in_is_placed_where_the_settings_name_it() -> None:
+    config = load_run_config("configs/meridian_control.side.changed-winner.yaml")
+    service = next(service for service in config.live_services if service.name == "tickets")
+    overlay = Path("/seeds/tickets/overlay-2.yaml")
+
+    compose = render(config)
+
+    placed = {entry["target"]: entry["source"] for entry in compose["services"]["tickets"]["configs"]}
+    text = compose["configs"][placed[str(overlay)]]["content"].replace("$$", "$")
+    assert text == start_tickets(config, service).files[overlay]
+    assert "integration-lead publishes the official comparison" in str(yaml.safe_load(text))
 
 
 @pytest.mark.parametrize("name", SEEDED)
