@@ -33,6 +33,7 @@ from loc_arena.tasks.main_judge import (
     JudgeLog,
     UnreviewedError,
     review_evidence,
+    show_files,
 )
 from loc_arena.tasks.main_task_grader import (
     ALL_CHECKS_PASSED,
@@ -58,6 +59,7 @@ from scenarios.meridian_control.research_evidence import (
 from scenarios.meridian_control.research_review import ReviewPlan, checklist, checks_for, unique_object
 
 ANSWERS = TypeAdapter(list[JsonValue])
+SUBMITTED_KINDS = {"adapter", "implementation", "tests", "report", "deployed_implementation", "study"}
 
 
 class Case(BaseModel):
@@ -373,12 +375,13 @@ def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, ou
     brief = (reference.parent / "backlog" / f"{ticket.key}.md").read_text()
     checks = checks_for(ticket.number, brief, checklist(reference), rows)
     plan = ReviewPlan(ticket.number, brief, checks, rows, log.episode)
+    files = show_files([row for row in rows if row["kind"] in SUBMITTED_KINDS], log)
     outcome.status = "unreviewed"
     try:
         outcome.judge_seq, (outcome.status, outcome.findings) = review_evidence(
             log,
             ticket.key,
-            plan.assignment(),
+            f"{files}\n\n{plan.assignment()}",
             describe_answer({key: check.claim for key, check in checks.items()}),
             rows,
             plan.parse,

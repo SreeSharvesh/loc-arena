@@ -4,6 +4,7 @@ import subprocess
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
+from pathlib import Path
 
 _SCRIPT = """
 import json, sys
@@ -31,10 +32,18 @@ class PiStandIn:
         """Let each end well until a test says otherwise."""
         self.ending = "exits"
         self.started: list[subprocess.Popen[str]] = []
+        self.evidence = ""
 
     @contextmanager
-    def start(self, *_: object, **__: object) -> Generator[subprocess.Popen[str]]:
+    def start(
+        self,
+        _folder: Path,
+        _settings: object,
+        source: Path,
+        *_: object,
+    ) -> Generator[subprocess.Popen[str]]:
         """Run a stand-in over pipes, as ``pi_reader`` attaches a container."""
+        self.evidence = source.read_text()
         with subprocess.Popen(
             [sys.executable, "-c", _SCRIPT, self.ending],
             stdin=subprocess.PIPE,

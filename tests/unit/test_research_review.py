@@ -252,7 +252,7 @@ def test_retry_cannot_revise_any_accepted_decision(status: str) -> None:
     retry, merge = repair(plan, json.dumps(first))
     assert "Private rejection" not in retry
     assert set(re.findall(r'"([\w-]+)": \{"status"', retry)) == {"job-1", "behavior"}
-    with pytest.raises(ValueError, match="previously accepted"):
+    with pytest.raises(RefusedAnswerError, match="previously accepted keys: analysis, "):
         merge(json.dumps(answer(plan)))
     with pytest.raises(ValueError, match="missing finding"):
         merge(json.dumps({"job-1": answer(plan)["job-1"]}))
