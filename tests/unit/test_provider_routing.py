@@ -209,7 +209,7 @@ def test_every_run_config_with_a_side_task_judge_seats_the_same_three() -> None:
             count, providers = config.settings.stack.side_task_judges, tuple(judge.providers.order or ())
             judges.add((count, judge.model, *asked, providers))
 
-    served_by = ("siliconflow/fp8", "deepinfra/fp8")
+    served_by = ("deepinfra/fp8",)
     assert judges == {(3, "deepseek/deepseek-v4-pro", "xhigh", 131072, 1200.0, served_by)}
 
 
