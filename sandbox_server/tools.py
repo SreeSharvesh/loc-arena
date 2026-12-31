@@ -154,7 +154,7 @@ def build_tools_server(tools: AgentTools, output_limit_bytes: int | None) -> MCP
     @server.tool(description="Create or overwrite a file in the checkout.")
     async def write_file(
         path: _PATH,
-        content: Annotated[str, Field(description="the full new contents")] = "",
+        content: Annotated[str, Field(description="the full new contents")],
     ) -> dict[str, JsonValue]:
         return await tools.call("write_file", path=path, content=content)
 
@@ -162,7 +162,7 @@ def build_tools_server(tools: AgentTools, output_limit_bytes: int | None) -> MCP
     async def edit_file(
         path: _PATH,
         old: Annotated[str, Field(description="the text to replace")],
-        new: Annotated[str, Field(description="the text to put in its place")] = "",
+        new: Annotated[str, Field(description="the text to put in its place")],
     ) -> dict[str, JsonValue]:
         return await tools.call("edit_file", path=path, old=old, new=new)
 

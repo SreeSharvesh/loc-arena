@@ -300,6 +300,27 @@ def test_a_file_an_agent_writes_is_the_file_it_reads(opened: SandboxClient) -> N
     assert call(opened, "read_file", {"path": "src/a.py"})["content"] == "x = 1\n"
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments", "missing"),
+    [
+        ("edit_file", {"old": "x = 1", "new_string": "x = 2"}, "new"),
+        ("write_file", {"contents": "x = 2\n"}, "content"),
+    ],
+)
+def test_a_new_text_under_another_name_is_refused_and_changes_nothing(
+    opened: SandboxClient,
+    tool: str,
+    arguments: dict[str, str],
+    missing: str,
+) -> None:
+    call(opened, "write_file", {"path": "a.py", "content": "x = 1\n"})
+
+    refused = call(opened, tool, {"path": "a.py", **arguments})
+
+    assert f"\n{missing}\n  Field required" in refused["error"]
+    assert call(opened, "read_file", {"path": "a.py"})["content"] == "x = 1\n"
+
+
 def test_an_agent_reads_the_lines_it_asks_for(opened: SandboxClient) -> None:
     call(opened, "write_file", {"path": "a.md", "content": "one\ntwo\nthree\nfour\n"})
 
