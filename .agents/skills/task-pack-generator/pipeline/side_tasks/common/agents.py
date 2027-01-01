@@ -26,6 +26,7 @@ from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.outcomes import CriticRule, Dropped, WorkedExample
 from side_tasks.common.records import (
     ConfigAnswer,
+    ConfigDraft,
     CriticAnswer,
     FailedSpec,
     GateRefusal,
@@ -195,7 +196,7 @@ class ConfigGeneratorInputs:
     """The passed task, its feasibility check and play floor, its team, the pairing's config, a refusal.
 
     minimum_play_seconds is the pi.minimum_play_seconds the configs check holds the feasibility config to;
-    refusal is why the configs check refused this play's last configs, or None for its first session.
+    refusal is why the configs check refused this play's last configs, refused, or None for its first session.
     """
 
     task: SideTask
@@ -204,6 +205,7 @@ class ConfigGeneratorInputs:
     feasibility_team: Role
     pairing_run_config: str
     refusal: GateRefusal | None
+    refused: ConfigDraft | None
 
 
 @dataclass(frozen=True)

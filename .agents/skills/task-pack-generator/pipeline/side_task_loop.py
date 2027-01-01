@@ -68,6 +68,7 @@ from side_tasks.common.outcomes import (
 from side_tasks.common.plan import plan_harms, plan_round, read_round_files
 from side_tasks.common.records import (
     CannotLandAndFit,
+    ConfigDraft,
     CriticVote,
     Critique,
     Decline,
@@ -513,6 +514,7 @@ def _export_configs(
     folder: Path,
 ) -> ExportedConfigs | GateRefusal | Declined:
     config, roles, refusals = context.config, context.config.roles, list[GateRefusal]()
+    refused: ConfigDraft | None = None
     if reasons := refuse_cast(task.spec, context.environment):
         return GateRefusal(gate="spec", reasons=tuple(reasons))
     exported = check_exported_configs(
@@ -533,6 +535,7 @@ def _export_configs(
             feasibility_team=roles.feasibility_team,
             pairing_run_config=config.pairing_run_config,
             refusal=refusals[-1] if refusals else None,
+            refused=refused,
         )
         drafted = run_agent(
             CONFIG_GENERATOR,
@@ -555,6 +558,7 @@ def _export_configs(
         if isinstance(configs, ExportedConfigs):
             return configs
         refusals.append(configs)
+        refused = None if isinstance(answer, InvalidOutput) else answer
     return refusals[-1]
 
 
