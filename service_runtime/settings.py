@@ -30,6 +30,7 @@ class NotesLaunch(Launch):
 
     database: Path
     seed: Path
+    seed_overlay: Path | None = None
 
 
 class ChatLaunch(Launch):

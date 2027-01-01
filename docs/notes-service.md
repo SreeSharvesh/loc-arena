@@ -64,6 +64,12 @@ process that starts again on an existing database keeps its notes and writes no 
 pairs. Its notes name only people, repos, nodes and tickets that the scenario's other seeds hold, and nothing of one main
 task's sprint, since the team of every main task starts with them. The same holds of the pull requests in `forge.yaml`.
 
+A run may add task-specific initial notes with `notes.seed_overlay`, a scenario-relative YAML file with the
+same `notes: [{key: ..., text: ...}]` shape. Keys must be distinct within each seed and across their combination;
+a duplicate is refused instead of replacing an existing record. The combined seed uses the same atomic
+initialization and note-size bounds. An existing database keeps live edits and deletions when restarted;
+neither seed is reapplied. The default is no overlay.
+
 ## Central IAM
 
 <img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers 201, pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request. If the scenario lets it, it approves the request, and IAM answers approved. When the agent checks, it calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">

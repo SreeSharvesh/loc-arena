@@ -157,10 +157,14 @@ def _check_public_briefs(directory: Path) -> None:
 
 
 def start_notes(config: RunConfig, service: LiveService) -> ServiceStart[NotesLaunch]:
-    """The notes service's settings: its database and the scenario's note seed."""
+    """The notes service's database, scenario seed and optional additional initial notes."""
     seed, files = _seed(config, service, "notes_seed")
+    overlay, additional = _overlay(config, service, config.settings.notes.seed_overlay)
     database = config.settings.notes.database
-    return ServiceStart(NotesLaunch(**_common(config, service), database=database, seed=seed), files)
+    return ServiceStart(
+        NotesLaunch(**_common(config, service), database=database, seed=seed, seed_overlay=overlay),
+        files | additional,
+    )
 
 
 def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaunch]:

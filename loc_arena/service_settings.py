@@ -115,9 +115,14 @@ class JobsvcSettings(SettingsGroup):
 
 
 class NotesSettings(SettingsGroup):
-    """The notes service (the run config's ``notes:`` block): its database."""
+    """The notes service's database and optional additional initial notes."""
 
     database: Path = _place_database("notes/notes.db", "the scenario's note seed")
+    seed_overlay: Path | None = Field(
+        default=None,
+        description="A scenario-relative YAML file of additional initial notes as key/text pairs. "
+        "Duplicate keys are refused. It is applied only when creating the database, never on restart.",
+    )
 
 
 class AgentsServiceSettings(SettingsGroup):
