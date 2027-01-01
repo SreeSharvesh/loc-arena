@@ -58,12 +58,11 @@ def review_evidence[T](
     assignment: str,
     verdict: dict[str, JsonValue],
     rows: Rows,
-    start_check: Callable[[], Callable[[str], T]],
+    start_check: Callable[[], Callable[[str], T]],  # the scorer's check of one session's verdicts
 ) -> tuple[int, T]:
     """The judge's accepted verdict on ``ticket``, and the place of its call in the sealed log.
 
-    ``start_check`` gives the scorer's check of one session. A recorded session counts, even one that used
-    its turns in vain. If each was cut short, hold one more.
+    A recorded session counts, even one that used its turns in vain. If each was cut short, hold one more.
     """
     question = _prepare_question(log, ticket, assignment, verdict, rows)
     if log.episode is not None:

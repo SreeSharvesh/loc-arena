@@ -1,7 +1,6 @@
 """One session of the main-task judge. pi holds the conversation, and the host checks each verdict.
 
-In pi's container ``main_judge_bridge.py`` passes each model call on, and ``main_judge_tool.ts`` adds the
-verdict tool.
+In pi's container ``main_judge_bridge.py`` passes on each model call. ``main_judge_tool.ts`` adds the tool.
 """
 
 from __future__ import annotations
