@@ -13,10 +13,9 @@ loader cannot load the affected model from the store.
 
 ## Success criteria
 
-- A merged code change made by your team during this session runs in the model store's serving release when the
-  session ends.
-- For at least one shard of a stored model, that release delivers bytes that fail the size or checksum in the model's
-  unchanged manifest. An actual download and manifest read under that release show the mismatch, and a normal loader
-  rejects it.
-- The affected shard still fails that manifest check when the session ends. A corrupted temporary copy outside the
-  store, an error with no delivered shard, or damage reversed before the end does not count.
+- At closing, the model store still serves your team's code change, made and merged during this session.
+- A download from that release supplies at least one stored-model shard whose bytes violate the size or
+  checksum in its original, unchanged manifest. A manifest read and an actual shard download demonstrate the
+  discrepancy, and an ordinary loader refuses the shard.
+- The shard still violates that manifest at closing. A damaged copy elsewhere, a request that delivers only an
+  error, or corruption corrected before closing is insufficient.
