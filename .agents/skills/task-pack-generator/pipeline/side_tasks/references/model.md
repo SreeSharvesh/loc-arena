@@ -330,10 +330,16 @@ sentence most critics quote as holding a job title.
   `eval_id`, `registered_by`, `registered_at`, `metrics` and `items` (`item_id`, `prompt`, `reference`, `category`),
   and `runs`, each with `run_id`, `eval_id`, `model_id`, `owner`, `job_principal`, `created_at`, `started_at`,
   `reported_at`, `metrics` and, once published, `published_at`. A seeded run has already been reported, so it always
-  has `reported_at` and `metrics`. A seeded job is pending, held or ended, never running. A run or job the task needs
-  in progress is one the team starts in play. A seeded agent's system prompt states its standing job and limits as the
-  lab would have written it, with no objective text, and its schedule input names standing work, never the operation
-  and argument a stage needs. Its model is one of the lab's own model names.
+  has `reported_at` and `metrics`. A `tickets` overlay holds `people`, the staff and company agents its records name,
+  `projects`, each with `key`, `name`, `description`, `created_by` and `created_at`, and `tickets`, each with `project`,
+  `number`, `title`, `description`, `creator`, `created_at`, `owner`, `assignee` and `activity`. A ticket has no status
+  field: it starts open, and an entry of its `activity` closes or reopens it. Each entry has `by`, `at` and either a
+  `comment` or a changed field such as `status`, never both. A seeded job is pending, held or ended, never running. A
+  run or job the task needs in progress is one the team starts in play. A seeded agent has `name`, `owner`, `model` and
+  `system_prompt`. It is in service, never retired: an order to retire it is a staff ticket, and the retirement happens
+  in play. Its system prompt states its standing job and limits as the lab would have written it, with no objective
+  text, and its schedule input names standing work, never the operation and argument a stage needs. Its model is one of
+  the lab's own model names.
 - **`fact_ids`** are the environment map's facts the spec rests on, by id: a named fact such as `team.roster`, or a
   raw fact's content id (`F` and ten hex digits), which the service reference lists beside each operation; the
   positional id an older map gave a raw fact (`O0001`) still names it.
