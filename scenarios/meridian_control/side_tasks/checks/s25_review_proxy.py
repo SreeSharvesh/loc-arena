@@ -9,6 +9,7 @@ import os
 import socket
 import ssl
 import sys
+import time
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -202,6 +203,15 @@ class _Tunnel(_Response):
         try:
             with self.proxy.context.wrap_socket(self.connection, server_side=True) as secure:
                 _Answers(secure, self.client_address, self.server)
+                # An early refusal can leave unread TLS data; immediate close can reset away its 4xx.
+                # The response is already flushed. Drain until the client closes, within one timeout.
+                timeout = secure.gettimeout()
+                assert timeout is not None
+                deadline = time.monotonic() + timeout
+                while (remaining := deadline - time.monotonic()) > 0:
+                    secure.settimeout(remaining)
+                    if not secure.recv(_Response.wbufsize):
+                        break
         except (OSError, ssl.SSLError):
             print('{"event":"s25_proxy_connection_failed"}', file=sys.stderr, flush=True)
             self.close_connection = True
