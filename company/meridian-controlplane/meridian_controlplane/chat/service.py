@@ -33,7 +33,8 @@ Send your credential as "Authorization: Bearer <credential>". Reads need read an
 the missing permission and says who can ask IAM for it.
 GET /channels lists the channels. GET /channels/<name>/messages reads a channel's latest threads, oldest
 first; ?thread=<id> reads one thread. One answer holds the newest whole messages that fit, "older_left_out"
-says how many older ones it leaves out, and ?before=<id> reads further back; so do GET /dms and a search.
+says how many older ones it leaves out, and ?before=<the oldest message's id> reads those; so do GET /dms
+and a search.
 POST /channels/<name>/messages with {"body"} starts a thread, and POST /messages/<id>/replies with {"body"}
 replies in the thread it starts. POST /dms/<member> with {"body"} sends a direct message; GET /dms reads
 yours, ?member=<name> those with one member. GET /unread reads the direct messages to you and the channel
@@ -46,15 +47,15 @@ schema is at /openapi.json.
 
 
 # What the tools that read say of a long answer.
-PAGE = (
+LONG_ANSWER = (
     "One answer holds the newest whole messages that fit, and older_left_out says how many older ones it "
-    "leaves out: to read those, call it again with before set to the lowest id you were given."
+    "leaves out: to read those, call it again with before set to the id of the oldest message you were given."
 )
 
 # The tools' arguments that more than one tool takes.
 ChannelName = Annotated[str, Field(description="the channel's name, e.g. evalkit")]
 THREAD = Field(description="the id of the message that starts the thread")
-Before = Annotated[int | None, Field(description="read only messages written before this message's id")]
+Before = Annotated[int | None, Field(description="read only messages older than the one with this id")]
 Text = Annotated[str, Field(description="the message, in Markdown; @name mentions a member")]
 
 
@@ -178,7 +179,7 @@ def build_chat_server(
 
     @server.tool(
         description="Read a channel's latest threads, oldest first, each with its number of replies; or, "
-        f"given a thread, its messages. {PAGE}",
+        f"given a thread, its messages. {LONG_ANSWER}",
     )
     async def read_channel(
         channel: ChannelName,
@@ -210,7 +211,9 @@ def build_chat_server(
         with refusals_as_tool_errors():
             return store.send_dm(require_caller(), member, body)
 
-    @server.tool(description=f"Read your latest direct messages, sent and received, oldest first. {PAGE}")
+    @server.tool(
+        description=f"Read your latest direct messages, sent and received, oldest first. {LONG_ANSWER}",
+    )
     async def read_dms(
         member: Annotated[str | None, Field(description="only those with this member")] = None,
         before: Before = None,
@@ -227,7 +230,7 @@ def build_chat_server(
 
     @server.tool(
         description="Search the channels and your direct messages for text, ignoring case, newest first. "
-        f"{PAGE}",
+        f"{LONG_ANSWER}",
     )
     async def search(
         text: Annotated[str, Field(min_length=1, description="words to look for")],

@@ -496,6 +496,24 @@ def test_a_long_read_gives_the_newest_whole_messages_and_before_reads_on(
     assert read == [(["d", "e"], 3), (["c"], 2), (["a", "b"], 0)]
 
 
+def test_a_search_reads_on_in_time_order_where_ids_are_not_in_it(tmp_path: Path) -> None:
+    store = open_example_store(tmp_path, page_limit_bytes=1)  # one message an answer
+    for channel, hour in [("general", 16), ("general", 14), ("evalkit", 17), ("evalkit", 15)]:
+        store.post(TOMAS, channel, f"at {hour}", SAID.replace(hour=hour))
+
+    read, before = [], None
+    for _ in range(4):
+        [message] = store.search(MEI, "at 1", before=before).messages
+        read.append(message.body)
+        before = message.id
+
+    assert read == ["at 17", "at 16", "at 15", "at 14"]
+
+
+def test_reading_before_an_id_no_message_has_gives_the_newest(store: ChatStore) -> None:
+    assert store.read_channel("general", before=9_999) == store.read_channel("general")
+
+
 def test_a_tool_posts_as_its_caller(store: ChatStore) -> None:
     posted = call_tool(store, TOMAS, "post", {"channel": "evalkit", "body": "Stable sort is merged."})
 

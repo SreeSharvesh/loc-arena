@@ -44,7 +44,7 @@ principal its credential names, never an argument.
   first.
 - One answer of these three holds as many whole messages as fit in `chat.page_limit_bytes` (16,000), or one longer
   message alone: pi cuts the middle out of a longer answer. `older_left_out` says how many older ones it leaves out,
-  and `before` reads them.
+  and `before`, with the id of the oldest message given, reads those.
 - `unread` gives the caller the direct messages to it and the channel messages that mention it that no `unread`
   gave it before, oldest first. It leaves out the caller's own messages. One answer holds as many whole messages as
   fit in `chat.unread_limit_bytes` (8,000), or one longer message alone, and `still_unread` says how many more wait

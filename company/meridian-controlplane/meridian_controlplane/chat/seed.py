@@ -77,7 +77,7 @@ def open_seeded_store(
     """The store at ``database``, built from ``seed`` if there is none; ``agents`` are in the chat too.
 
     ``name_of`` says the name an author was given beside its id, ``unread_limit_bytes`` how much one
-    ``unread`` gives and ``page_limit_bytes`` how much any other read does (``ChatStore``).
+    ``unread`` gives and ``page_limit_bytes`` how much one other read does (``ChatStore``).
 
     A new store is built aside and moved into place whole, so a replay that fails leaves no store to reopen.
     """

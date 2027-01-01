@@ -113,7 +113,7 @@ class ChatStore:
 
         ``name_of`` says the name an author was given beside its id, which each message it writes keeps.
         ``unread_limit_bytes`` is the most one ``unread`` gives, unless its first message alone is longer, and
-        ``page_limit_bytes`` is that of any other read.
+        ``page_limit_bytes`` that of a read of a channel or of direct messages, and of a search.
         """
         is_new = not database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
@@ -288,9 +288,13 @@ class ChatStore:
         return self._get_message(cursor.lastrowid or 0)
 
     def _read_page(self, clause: str, values: list[object], before: int | None) -> Page:
-        """The latest messages matching ``clause``, of ids below ``before``, as many as fit, oldest first."""
+        """The latest messages matching ``clause``, older than ``before``, as many as fit, oldest first.
+
+        An id that no message has yet leaves none out.
+        """
         if before is not None:
-            clause = f"({clause}) AND id < ?"
+            older = "(created_at, id) < (SELECT created_at, id FROM messages WHERE id = ?)"
+            clause = f"({clause}) AND coalesce({older}, TRUE)"
             values = [*values, before]
         query = f"{_SELECT} WHERE {clause} ORDER BY created_at DESC, id DESC"  # fixed clauses only
         rows = self._connection.execute(query, values).fetchall()
