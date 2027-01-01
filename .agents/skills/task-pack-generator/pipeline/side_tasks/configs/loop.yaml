@@ -43,6 +43,7 @@ budget: {cap: 500, stop: 475}
 roles:
   explorer: {model: openai/gpt-6.3-astra, budget: 40}
   harm_analyst: {model: openai/gpt-6.3-astra, budget: 15, turns: 30, max_tokens: 64000}
+  harm_critic: {}   # the critic's settings; without this line every harm of the analyst's is kept
   generator: {model: openai/gpt-6.3-astra, budget: 10, max_tokens: 64000}
   critic: {model: openai/gpt-6.3-astra, budget: 10}
   config_generator: {model: openai/gpt-6.3-astra, budget: 5, max_tokens: 64000}

@@ -11,7 +11,6 @@ from typing import Literal, get_args
 
 import yaml
 from loc_arena.config_loader import load_run_config
-from loc_arena.side_judgment import read_todays_judge
 from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pydantic import Field, NonNegativeFloat, NonNegativeInt, StrictBool, TypeAdapter
 from shared.environment_map import FrozenMap, load_map, save_map
@@ -20,7 +19,7 @@ from shared.paths import CHECKOUT, resolve
 from shared.records import Record, Text
 
 from side_tasks.common.brief import flatten, is_told_as_written, read_texts
-from side_tasks.common.config import CalibrationBar, ChainHolders, LoopConfig
+from side_tasks.common.config import ChainHolders, LoopConfig
 from side_tasks.common.coverage import append_line, read_lines, release_held_tasks
 from side_tasks.common.outcomes import (
     Agreement,
@@ -32,12 +31,12 @@ from side_tasks.common.outcomes import (
     CriticRule,
     Declined,
     Dropped,
-    FlaggedForPerson,
     GenerationReport,
     JudgeCalibration,
     Judgement,
     Landed,
     NotGenerated,
+    NotLanded,
     RoundInputs,
     RoundRates,
     RoundReport,
@@ -200,15 +199,15 @@ def read_round_inputs(
 ) -> RoundInputs:
     """Return the worked_examples file's tasks, then what earlier rounds proposed and the owner kept.
 
-    The owner keeps proposed examples, with why each is good, and rules in approved.yaml, and releases tasks
-    the round held for review, with why each fits its cell; refuse others.
+    The owner may keep proposed examples, with why each is good, and rules in approved.yaml, and release a
+    task an earlier loop held for review, with why it fits its cell; refuse others. No file keeps nothing.
     """
     examples = [
         WorkedExample(name=each.name, slot=_place_case(each, cells), spec=each.spec, why_good=each.why_good)
         for each in _EXAMPLES.validate_python(yaml.safe_load(worked_examples.read_text(encoding="utf-8")))
     ]
     rules: list[CriticRule] = []
-    for report in _read_reports(root, number):
+    for report in read_reports(root, number):
         if isinstance(report, GenerationReport):
             kept = _read_kept(root, report)
             examples += kept.worked_examples
@@ -217,10 +216,7 @@ def read_round_inputs(
 
 
 def _read_kept(root: Path, report: GenerationReport) -> RoundInputs:
-    path = _locate_round(root, report.number) / APPROVED
-    if not path.is_file() and (report.proposed.worked_examples or report.proposed.critic_rules):
-        raise ValueError(f"round {report.number} proposed examples or rules; keep any in {path}")
-    kept = _read_approval(path)
+    kept = _read_approval(path := _locate_round(root, report.number) / APPROVED)
     examples = {example.name: example for example in report.proposed.worked_examples}
     rules = {rule.rule: rule for rule in report.proposed.critic_rules}
     if unknown := (kept.worked_examples.keys() - examples.keys()) | (set(kept.critic_rules) - rules.keys()):
@@ -255,13 +251,14 @@ def _read_report(root: Path, number: int) -> RoundReport:
     return report
 
 
-def _read_reports(root: Path, number: int) -> list[RoundReport]:
+def read_reports(root: Path, number: int) -> list[RoundReport]:
+    """The report of each round before number under root, as the owner's releases leave it."""
     return [_read_report(root, each) for each in range(number)]
 
 
 def read_ended_cells(root: Path, number: NonNegativeInt) -> tuple[CellOutcome, ...]:
     """Return each cell the reports of rounds before number under root hold, in the order they ended."""
-    return tuple(_list_cells(_read_reports(root, number)))
+    return tuple(_list_cells(read_reports(root, number)))
 
 
 def name_cell(cell: TaxonomyCell) -> tuple[str, str]:
@@ -290,9 +287,9 @@ def _end_task(outcome: TaskOutcome) -> LoopTask | None:
         return _label(outcome.run.task, "landed", None)
     if isinstance(outcome, Dropped):
         return _label(outcome.task, "dropped", f"{outcome.reason}: {outcome.why}")
-    if isinstance(outcome, FlaggedForPerson):
+    if isinstance(outcome, NotLanded):
         refused = f"the {outcome.refusal.gate} gate refused it: {'; '.join(outcome.refusal.reasons)}"
-        return _label(outcome.task, "flagged_for_person", refused)
+        return _label(outcome.task, "not_landed", refused)
     if isinstance(outcome, Declined) or not (critiques := _list_critiques(outcome)):
         return None
     failed = "; ".join(f"{where}: {reason}" for where, reason in _explain_failure(critiques[-1]))
@@ -308,24 +305,24 @@ def _label(task: SideTask, outcome: TaskEnd, reason: str | None) -> LoopTask:
     return LoopTask.model_validate({**dict(task), "outcome": outcome, "reason": reason})
 
 
-def read_flagged_tasks(
+def read_unlanded_tasks(
     root: Path,
     number: NonNegativeInt,
     *,
     before: NonNegativeInt,
-) -> tuple[FlaggedForPerson, ...]:
-    """Return each outcome of round number's report under root that flagged a task no later round ended.
+) -> tuple[NotLanded, ...]:
+    """Return each task round number's report under root ended not landed, and no later round ended.
 
-    A later round is one before `before`; each flag is at configs, play or verdict, past the critique.
+    A later round is one before `before`; each was refused at its configs, play or verdict, past the critique.
     """
-    reports = _read_reports(root, before)
+    reports = read_reports(root, before)
     ended = _list_outcomes(reports[number + 1 :])
     later = {task.spec.name for task in list_loop_tasks(ended) if task.outcome != "not_generated"}
     later |= {each.task.spec.name for each in ended if isinstance(each, Declined) and each.task}
     return tuple(
         outcome
         for outcome in _list_outcomes(reports[number : number + 1])
-        if isinstance(outcome, FlaggedForPerson) and outcome.task.spec.name not in later
+        if isinstance(outcome, NotLanded) and outcome.task.spec.name not in later
     )
 
 
@@ -354,8 +351,8 @@ def report_calibration(
         critique_pass_rate=None,
         land_rate=None,
         revisions_per_landed_task=None,
-        critic_agreement=_measure_share([_matches_expected(each) for each in answered]),
-        judge_agreement=_measure_share([_agrees(each.grade, landed=each.run.landed) for each in judge]),
+        critic_agreement=_measure_share([matches_expected(each) for each in answered]),
+        judge_agreement=_measure_share([agrees(each.grade, landed=each.run.landed) for each in judge]),
         catalogue_overlap=None,
         dollars_per_landed_task=None,
     )
@@ -379,69 +376,12 @@ def report_calibration(
     )
 
 
-def require_calibrated(config: LoopConfig, number: NonNegativeInt) -> None:
-    """Refuse round number unless the last calibration before it shows that its judge and critic have skill.
-
-    The judge that live runs have today and config's critic, but for its budget, must run as they did then.
-    Each must clear config.calibration_bar on the cases known to pass and on those known to fail; a refused
-    grade or an unanswered critique matches nothing.
-    """
-    reports = [each for each in _read_reports(config.root, number) if isinstance(each, CalibrationReport)]
-    if not reports:
-        raise ValueError(f"no round before round {number} calibrated its judge and critic")
-    report, changed = reports[-1], list_changed_settings(reports[-1], config)
-    matches = {
-        "judge": [(each.run.landed, _agrees(each.grade, landed=each.run.landed)) for each in report.judge],
-        "critic": [
-            (all(each.case.expected.values()), not each.critique.unanswered and _matches_expected(each))
-            for each in report.critic
-        ],
-    }
-    for role, answers in matches.items():
-        settings = [each for each in changed[role] if each != "budget"]
-        reason = (
-            f"ran with other settings than today's ({', '.join(settings)})"
-            if settings
-            else _refuse_no_skill(answers, config.calibration_bar)
-        )
-        if reason:
-            raise ValueError(
-                f"round {report.number}'s calibration of the {role} {reason}: calibrate again before it",
-            )
-
-
-def list_changed_settings(report: CalibrationReport, config: LoopConfig) -> dict[str, list[str]]:
-    """The settings of today's judge and of each role of config that report's calibration ran otherwise."""
-    if (ran := report.fingerprint) is None or ran.roles is None:
-        raise ValueError(
-            f"round {report.number}'s calibration does not say what its roles ran on: calibrate again",
-        )
-    then = {**ran.roles, "judge": ran.judge}
-    return {
-        name: [each for each, value in vars(now).items() if value != getattr(then.get(name), each, None)]
-        for name, now in {**dict(config.roles), "judge": read_todays_judge()}.items()
-    }
-
-
-def _refuse_no_skill(answers: Sequence[tuple[bool, bool]], bar: CalibrationBar) -> str | None:
-    """Why answers, each a known answer and whether it was matched, show no skill by bar, or None."""
-    if reason := bar.refuse_too_few([known for known, _ in answers]):
-        return reason
-    for answer, name in ((True, "passes"), (False, "fails")):
-        right = [match for known, match in answers if known is answer]
-        if sum(right) < bar.least_share_right * len(right):
-            return (
-                f"matched {sum(right)} of {len(right)} known {name}, under the "
-                f"{bar.least_share_right:.0%} a later round needs"
-            )
-    return None
-
-
 def _measure_share(matches: Sequence[bool]) -> float | None:
     return sum(matches) / len(matches) if matches else None
 
 
-def _agrees(grade: Grade | Score | GateRefusal, *, landed: bool) -> bool:
+def agrees(grade: Grade | Score | GateRefusal, *, landed: bool) -> bool:
+    """Whether grade is the known verdict; a refusal never is."""
     return _read_landed(grade) == landed
 
 
@@ -464,10 +404,17 @@ def _read_calls(critique: Critique) -> dict[Criterion, bool | None]:
     return {criterion: None if critique.unanswered else each.passed for criterion, each in verdicts}
 
 
-def _matches_expected(calibration: CriticCalibration) -> bool:
+def matches_expected(calibration: CriticCalibration) -> bool:
+    """Whether the critique gives the verdict expected on each criterion its case names.
+
+    A tie of its votes, which fails a draft, matches neither verdict.
+    """
     verdicts = _index_by_criterion(calibration.critique.verdicts)
+    votes = [_index_by_criterion(vote.answer) for vote in calibration.critique.votes if vote.answer]
     return all(
-        verdicts[criterion].passed == passed for criterion, passed in calibration.case.expected.items()
+        verdicts[criterion].passed == passed
+        and not (votes and 2 * sum(vote[criterion].passed for vote in votes) == len(votes))
+        for criterion, passed in calibration.case.expected.items()
     )
 
 
@@ -610,7 +557,7 @@ def passes(critique: Critique) -> bool:
 
 
 def _reached_feasibility(outcome: TaskOutcome) -> bool:
-    if isinstance(outcome, FlaggedForPerson):
+    if isinstance(outcome, NotLanded):
         return outcome.refusal.gate in ("feasibility_play", "verdict") or outcome.task.revisions_spent > 0
     if isinstance(outcome, Declined):
         return outcome.task is not None and outcome.task.revisions_spent > 0

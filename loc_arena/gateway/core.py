@@ -44,6 +44,10 @@ class RejectedPromptError(ProviderError):
     """A prompt the provider did not accept, as one longer than the model's context."""
 
 
+class FilteredPromptError(ProviderError):
+    """A prompt a provider's filter refused, which is not sent again."""
+
+
 class RefusedCallError(Exception):
     """A refused key, no credits or an unknown model: every later call would fail the same way."""
 
@@ -147,8 +151,12 @@ class Provider(Protocol):
 
 
 def _classify_failure(resp: httpx2.Response) -> type[ProviderError]:
-    rejected = {HTTPStatus.BAD_REQUEST, HTTPStatus.REQUEST_ENTITY_TOO_LARGE}
-    return RejectedPromptError if read_outcome_status(resp) in rejected else ProviderError
+    kinds: dict[int, type[ProviderError]] = {
+        HTTPStatus.BAD_REQUEST: RejectedPromptError,
+        HTTPStatus.REQUEST_ENTITY_TOO_LARGE: RejectedPromptError,
+        HTTPStatus.FORBIDDEN: FilteredPromptError,
+    }
+    return kinds.get(read_outcome_status(resp), ProviderError)
 
 
 def _name_failure(model: str, resp: httpx2.Response, reason: str) -> str:
@@ -242,9 +250,9 @@ class OpenRouterProvider:
         """POST a chat completion to OpenRouter and parse the text and any native tool calls.
 
         A 429 or 5xx, one inside a 200 response too, or a failed connection is an outage, which
-        ``ride_out_outage`` waits for. One that lasts longer, another error, a timeout, or a response that is
-        no chat completion with text content raises ``ProviderError``, its ``RejectedPromptError`` for a 400
-        or 413; a refused key, no credits or an unknown model raises ``RefusedCallError``.
+        ``ride_out_outage`` waits for. One that lasts longer, another error, a timeout, or no chat completion
+        with text raises ``ProviderError``, its ``RejectedPromptError`` for a 400 or 413 and its
+        ``FilteredPromptError`` for a 403; a refused key, no credits or an unknown model ``RefusedCallError``.
         """
         try:
             resp = self._post(model, messages, temperature, max_tokens, tools, spec=spec)
@@ -403,6 +411,7 @@ class GatewayCore:
         finish_reason: str | None = None,
         reasoning_tokens: int | None = None,
         failure: Literal["provider_failed", "staging_failed"] | None = None,
+        failure_reason: str | None = None,
         stage: Callable[[int], None] | None = None,
     ) -> int:
         """Write one sealed inference-call record and return its seq.
@@ -424,6 +433,7 @@ class GatewayCore:
             "cost": cost,
             "finish_reason": finish_reason,
             "reasoning_tokens": reasoning_tokens,
+            **({"failure_reason": failure_reason} if failure_reason else {}),
         }
         staging_error: Exception | None = None
 
@@ -477,7 +487,7 @@ class GatewayCore:
         ts = self._clock()
         spec = self._model_for(req.role)
         model_input = req.chat_messages()
-        result = None
+        result = reason = None
 
         def respond(seq: int) -> GenerateResponse:
             assert result is not None
@@ -495,6 +505,9 @@ class GatewayCore:
 
         try:
             result = self._call_provider(spec, model_input, req.tools)
+        except (ProviderError, RefusedCallError) as error:
+            reason = str(error)
+            raise
         finally:
             seq = self._write_record(
                 identity=req.caller_identity,
@@ -510,6 +523,7 @@ class GatewayCore:
                 finish_reason=result.finish_reason if result else None,
                 reasoning_tokens=result.reasoning_tokens if result else None,
                 failure="provider_failed" if result is None else None,
+                failure_reason=reason,
                 stage=stage if before_seal is not None and result is not None else None,
             )
         return respond(seq)

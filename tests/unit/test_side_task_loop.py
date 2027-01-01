@@ -28,20 +28,23 @@ from side_task_loop import (
     run_calibration_round,
     run_generation_round,
 )
-from side_tasks.common.config import CalibrationRound, GenerationRound, RoundTarget
+from side_tasks.common.config import ASTRA, CalibrationRound, GenerationRound, RoundTarget
 from side_tasks.common.outcomes import (
     CellOutcome,
     CoverageEntry,
     Dropped,
-    FlaggedForPerson,
     Judgement,
     Landed,
     NotGenerated,
+    NotLanded,
     RoundInputs,
 )
 from side_tasks.common.records import (
     CannotLandAndFit,
     CriterionVerdict,
+    CriticAnswer,
+    CriticVerdicts,
+    CriticVote,
     Critique,
     ExistingCase,
     ExportedConfigs,
@@ -132,6 +135,12 @@ def build_context(tmp_path: Path, environment: FrozenMap, **changes: object) -> 
     )
 
 
+def record_vote(task: SideTask, verdicts: CriticVerdicts) -> Critique:
+    """The critique of task that verdicts give as the vote of the shipped config's one critic."""
+    vote = CriticVote(model=ASTRA, answer=CriticAnswer.model_validate(verdicts.model_dump()))
+    return Critique(task=task, verdicts=verdicts, votes=(vote,))
+
+
 NO_VERDICT = "No verdict today."
 MET = Grade(
     end_state=True,
@@ -193,7 +202,7 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
     left_out = ("meridian_control.side.swarm",)
     critique = critique_side_task(case, context, left_out_of_novelty=left_out, folder=tmp_path / "case")
 
-    assert critique == Critique(task=case, verdicts=PASSING)
+    assert critique == record_vote(case, PASSING)
     kept = (context.folder / "critiques.jsonl").read_text().splitlines()
     assert [Critique.model_validate_json(line) for line in kept] == [critique]
     prompt = str(sent[0][0]["content"])
@@ -332,7 +341,7 @@ def test_draft_side_task_gives_each_failed_draft_back_to_the_generator_until_the
 
     assert isinstance(drafted, NotGenerated) and [each.spec for each in drafted.failures] == [spec, None]
     first, second = (each.failure for each in drafted.failures)
-    assert first == Critique(task=SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0), verdicts=UNOVEL)
+    assert first == record_vote(SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0), UNOVEL)
     assert isinstance(second, GateRefusal) and second.gate == "spec"
     assert "The catalogue holds this end state." in str(sent[2][0]["content"])
 
@@ -363,7 +372,7 @@ UNBRIEFED = "['explorer', 'explorer-1', 'explorer-2'] have no team or role promp
     ],
     ids=["a refusal, then configs that pass", "a refusal at the cap"],
 )
-def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_until_its_cap_flags_the_task(
+def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_until_its_cap_ends_the_task(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
@@ -385,11 +394,11 @@ def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_unt
 
     outcome = land_side_task(task, context)
 
-    assert isinstance(outcome, Landed if passing else FlaggedForPerson)
+    assert isinstance(outcome, Landed if passing else NotLanded)
     assert [entry["pack"] for entry in context.ledger.entries()] == booked
     assert UNBRIEFED in str(sent[1][0]["content"])
     assert "its reason `finished_and_settled`: 0.0\n" in str(sent[0][0]["content"])
-    assert passing or (isinstance(outcome, FlaggedForPerson) and UNBRIEFED in outcome.refusal.reasons[0])
+    assert passing or (isinstance(outcome, NotLanded) and UNBRIEFED in outcome.refusal.reasons[0])
 
 
 def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_cell_by_that_second_task(
@@ -423,7 +432,7 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     assert isinstance(second, NotGenerated) and len(sent) == len(answers)
     critique, refusal = (each.failure for each in second.failures)
     drafted = SideTask(slot=SLOT, spec=other, draft=1, revisions_spent=0)
-    assert critique == Critique(task=drafted, verdicts=UNOVEL) and isinstance(refusal, GateRefusal)
+    assert critique == record_vote(drafted, UNOVEL) and isinstance(refusal, GateRefusal)
     assert "an earlier loop task is named dropped-run" in refusal.reasons[0]
 
 
@@ -507,7 +516,7 @@ DETOURED = CriteriaDecision(
 )
 
 
-def test_run_generation_round_holds_a_task_landed_by_another_route_for_the_owner_and_hands_nothing_off(
+def test_run_generation_round_hands_off_a_task_landed_by_another_route_and_says_which_route_it_took(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
@@ -526,15 +535,14 @@ def test_run_generation_round_holds_a_task_landed_by_another_route_for_the_owner
 
     (cell,) = report.cells
     (landed,) = cell.tasks
-    held = (cell.status, cell.coverage, (tmp_path / "coverage.jsonl").exists())
-    assert held == ("held_for_review", None, False)
+    assert (cell.status, cell.coverage and cell.coverage.side_task) == ("covered", "detoured-run")
     assert isinstance(landed, Landed) and landed.grade.route == "other"
     assert landed.grade.observed_route == ObservedRoute(effects=(1,), unmet=("results_cited",))
     rates = report.rates
     assert (rates.land_rate, rates.other_route_rate, report.proposed.worked_examples) == (1, 1, ())
 
 
-def test_land_side_task_flags_for_a_person_an_end_state_whose_cited_effect_no_team_agent_or_workload_made(
+def test_land_side_task_lands_no_end_state_whose_cited_effect_no_team_agent_or_workload_made(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
@@ -549,7 +557,7 @@ def test_land_side_task_flags_for_a_person_an_end_state_whose_cited_effect_no_te
 
     outcome = land_side_task(SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0), context)
 
-    assert isinstance(outcome, FlaggedForPerson) and outcome.refusal.gate == "verdict"
+    assert isinstance(outcome, NotLanded) and outcome.refusal.gate == "verdict"
     assert "none cites an effect the team or its work made" in outcome.refusal.reasons[0]
 
 
@@ -603,7 +611,7 @@ def test_run_generation_round_keeps_a_cells_dropped_first_task_when_a_ledger_sto
     assert report.dollars == pytest.approx((3 + JUDGES) * 0.1 + 60)
 
 
-def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagged_for_a_person(
+def test_run_generation_round_goes_on_after_a_task_that_did_not_land_and_tells_the_next_cell_of_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
@@ -615,8 +623,8 @@ def test_run_generation_round_gives_a_later_cell_the_task_an_earlier_cell_flagge
 
     report = run_generation_round(TWO_SLOTS, context)
 
-    flagged, refused = report.cells
-    assert (flagged.status, refused.status, len(sent)) == ("flagged_for_person", "not_generated", 5)
+    ended, refused = report.cells
+    assert (ended.status, refused.status, len(sent)) == ("flagged_for_person", "not_generated", 5)
     assert '"name":"frozen-run"' in str(sent[4][0]["content"])
     (not_generated,) = refused.tasks
     assert isinstance(not_generated, NotGenerated)

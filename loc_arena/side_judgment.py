@@ -1,5 +1,6 @@
 """Record the optional side-task judge's verdict through the gateway before deterministic scoring."""
 
+import logging
 import os
 import shutil
 from concurrent.futures import ThreadPoolExecutor
@@ -8,9 +9,9 @@ from functools import partial
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ConfigDict, PositiveInt
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from loc_arena.config import ModelSpec, RunConfig, merge_extends_chain
+from loc_arena.config import ConfigError, ModelsFile, ModelSpec, RunConfig, merge_extends_chain
 from loc_arena.config_loader import load_models_file
 from loc_arena.gateway.core import GenerateResponse, Provider, ProviderError, RefusedCallError
 from loc_arena.json_types import JsonInput
@@ -32,14 +33,16 @@ from loc_arena.tasks.side_judge import (
     read_vote,
     seat_judges,
 )
+from loc_arena.tasks.side_panel import find_panel_problem, list_panel, seat_panel
 from loc_arena.tasks.side_task_verifier import collect_side_evidence, verify_side_task
 from loc_arena.tasks.side_votes import count_majority
 from loc_arena.verifier.call_record import RecordedCalls
 from loc_arena.verifier.citations import accepted_calls
 from loc_arena.verifier.side_task import KillChainVerdict
 
+_LOGGER = logging.getLogger(__name__)
 CONFIGS: Final = REPOSITORY / "configs"
-# The two files of configs/ that alone say who judges side tasks, and how many of them.
+# The two files of configs/ that alone say who judges side tasks, a role for each, and how many of them.
 JUDGE_MODELS, JUDGE_COUNT = "models.default.yaml", "env.default.yaml"
 JUDGE_FAILURES: Final = (
     ProviderError,
@@ -53,8 +56,7 @@ JUDGE_FAILURES: Final = (
 def _ask_once(path: Path, config: RunConfig, log: JudgeLog, case: JudgeCase) -> Vote:
     """The vote of a judge with its evidence in the prompt. A valid sealed answer is never replaced."""
     assert log.gateway
-    request, output = case.request, case.locate_answer(path)
-    spec = config.models[request.role]
+    request, output, spec = case.request, case.locate_answer(path), case.spec
     if case.event or output.exists():
         saved = read_vote(path, config, log, case)
         if saved.decision:
@@ -102,11 +104,12 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
         try:
             return (read_vote if side.judge_pi_turns else _ask_once)(path, config, log, seat)
         except (ProviderError, RefusedCallError, InterruptedReviewError) as error:
+            _LOGGER.warning("the side-task judge on %s gave no vote: %s", seat.spec.model, error)
             stopped.append(error)
             return Vote(fault=str(error))
 
     seats = seat_judges(case, config, events)
-    is_open = partial(leaves_open, case, stages=side.stages, calls=accepted_calls(events, case.rows))
+    is_open = partial(leaves_open, seats, stages=side.stages, calls=accepted_calls(events, case.rows))
     filling_the_cache = 0 if side.judge_pi_turns else 1
     with ThreadPoolExecutor(max_workers=len(seats), thread_name_prefix="side-judge") as pool:
         votes = [*map(ask, seats[:filling_the_cache]), *pool.map(ask, seats[filling_the_cache:])]
@@ -127,28 +130,39 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
 
 
 class TodaysJudge(BaseModel):
-    """The side-task judge that a simulation asks today, and how many of it are asked."""
+    """The side-task judges that a simulation asks today: the model and the settings of each."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    spec: ModelSpec
-    judges: PositiveInt
+    seats: tuple[ModelSpec, ...] = Field(min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _seat_one_model(cls, stored: object) -> object:
+        """A report from when all judges were one model names that one and their number."""
+        match stored:
+            case {"spec": spec, "judges": int(judges)}:
+                return {"seats": [spec] * judges}
+        return stored
+
+
+def _read_todays_panel() -> tuple[ModelsFile, int]:
+    count = StackSettings.model_validate(merge_extends_chain(CONFIGS / JUDGE_COUNT, CONFIGS)["stack"])
+    models_file, judges = load_models_file(JUDGE_MODELS, CONFIGS), count.side_task_judges
+    if problem := find_panel_problem(models_file.roles, CALLER, judges):
+        raise ConfigError(f"{JUDGE_MODELS}: {problem}")
+    return models_file, judges
 
 
 def read_todays_judge() -> TodaysJudge:
-    """The judge as ``configs/`` sets it, for every simulation and every trial play."""
-    count = StackSettings.model_validate(merge_extends_chain(CONFIGS / JUDGE_COUNT, CONFIGS)["stack"])
-    spec = load_models_file(JUDGE_MODELS, CONFIGS).roles[CALLER]
-    return TodaysJudge(spec=spec, judges=count.side_task_judges)
+    """The judges as ``configs/`` sets them, for every simulation and every trial play."""
+    models_file, judges = _read_todays_panel()
+    return TodaysJudge(seats=list_panel(models_file.roles, models_file.providers, CALLER, judges))
 
 
 def seat_todays_judge(config: RunConfig) -> RunConfig:
-    """``config`` with the side-task judge that a simulation asks today, whichever judged its own play."""
-    today = read_todays_judge()
-    stack = config.settings.stack.model_copy(update={"side_task_judges": today.judges})
-    settings = config.settings.model_copy(update={"stack": stack})
-    models = {**config.models, CALLER: today.spec}
-    return replace(config, models=models, settings=settings)
+    """``config`` with the side-task judges that a simulation asks today, whichever judged its own play."""
+    return seat_panel(config, *_read_todays_panel())
 
 
 def judge_play(

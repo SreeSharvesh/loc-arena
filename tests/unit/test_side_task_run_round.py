@@ -1,8 +1,10 @@
 """A round from its config: the map it plays or reads, and run_round's order, report and books."""
 
+import hashlib
 import json
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,8 @@ from tests._side_tasks import (
     PASSING,
     PLAYED,
     PUBLISHED,
+    REGISTER,
+    SHIPPED,
     UNPUBLISHED,
     build_action,
     build_stored_spec,
@@ -160,18 +164,45 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])
 
 
+def test_a_round_that_writes_a_register_reports_the_kept_harms_hash_and_what_its_harm_critic_ran_on(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    roles = yaml.safe_load(SHIPPED.read_text())["roles"] | {"harm_critic": {"budget": 3}}
+    config = write_round_files(tmp_path, export_root, harm_register=None, roles=roles)
+    write_stored_plays(tmp_path)
+    yes = {"passed": True, "reason": "It holds.", "rests_on": ["manifest.evalkit"]}
+    corrected = "The lab picks its next release on a false score."
+    verdict = {"harm": "false-score", "true_here": yes, "new": yes, "damage": yes, "corrected": corrected}
+    judged = json.dumps({"verdicts": [verdict | {"repeats": None}]})
+    stub_provider(monkeypatch, sent, reply(REGISTER), reply(judged), *RIGHT_ANSWERS)
+
+    report = run_round(config, 0)
+
+    (saved,) = config.root.glob("maps/*/harms.json")
+    assert corrected in saved.read_text()
+    ran_on = report.fingerprint
+    assert ran_on is not None and ran_on.harm_register == hashlib.sha256(saved.read_bytes()).hexdigest()
+    assert ran_on.roles is not None and ran_on.roles["harm_critic"].budget == 3
+
+
 @pytest.mark.parametrize(
-    ("change", "named"),
-    [({"judges": 1}, "judges"), (None, "spec, judges")],
-    ids=["fewer judges", "the loop's own judge of before"],
+    "rewrite",
+    [
+        lambda ran: {"seats": ran["seats"][:1]},
+        lambda ran: {"spec": ran["seats"][0], "judges": 3},
+        lambda _ran: None,
+    ],
+    ids=["fewer judges", "three judges of one model", "the loop's own judge of before"],
 )
 def test_a_round_is_refused_when_the_last_calibration_ran_another_judge_than_live_runs_ask(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     export_root: Path,
-    change: dict[str, int] | None,
-    named: str,
+    rewrite: Callable[[dict[str, list[object]]], object],
 ) -> None:
     config = write_round_files(tmp_path, export_root, GENERATING)
     write_stored_plays(tmp_path)
@@ -179,11 +210,10 @@ def test_a_round_is_refused_when_the_last_calibration_ran_another_judge_than_liv
     run_round(config, 0)
     path = config.root / "round-0" / "report.json"
     report = json.loads(path.read_text())
-    ran = report["fingerprint"]["judge"]
-    report["fingerprint"]["judge"] = None if change is None else ran | change
+    report["fingerprint"]["judge"] = rewrite(report["fingerprint"]["judge"])
     path.write_text(json.dumps(report))
 
-    with pytest.raises(ValueError, match=rf"of the judge ran with other settings than today's \({named}\)"):
+    with pytest.raises(ValueError, match=r"of the judge ran with other settings than today's \(seats\)"):
         run_round(config, 1)
 
     assert len(sent) == len(RIGHT_ANSWERS)

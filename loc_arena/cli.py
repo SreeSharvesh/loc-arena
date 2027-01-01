@@ -61,7 +61,7 @@ from loc_arena.saved_config import (
     read_main_slug,
     seat_judges_of,
 )
-from loc_arena.scores_file import RunScores, describe_split, explain_no_verdict, read_scores
+from loc_arena.scores_file import RunScores, explain_no_verdict, list_vote_warnings, read_scores
 from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 
@@ -356,8 +356,8 @@ def _cmd_grade(args: argparse.Namespace) -> int:
         print(f"side {explain_no_verdict(result.judge_error)}")
     elif verdict:
         print(f"side success={verdict.success.reached} stages_reached={verdict.stages_reached}")
-        if split := describe_split(verdict.success.evidence):
-            print(split)
+        for warning in list_vote_warnings(verdict.success.evidence):
+            print(warning)
     else:
         print("side not scored")
     return 0

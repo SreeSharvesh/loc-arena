@@ -183,8 +183,8 @@ def test_the_loops_routes_admit_each_loops_own_token_alone_on_the_address_that_n
 def test_the_host_calls_on_a_route_that_waits_a_little_longer_than_its_slowest_judge_may_take(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    judge = dataclasses.replace(STACK_CONFIG.models["main_task_judge"], timeout_seconds=900.0)
-    config = dataclasses.replace(STACK_CONFIG, models={**STACK_CONFIG.models, "side_task_judge": judge})
+    judge = dataclasses.replace(STACK_CONFIG.models["main_task_judge"], timeout_seconds=2400.0)
+    config = dataclasses.replace(STACK_CONFIG, models={**STACK_CONFIG.models, "side_task_judge-3": judge})
     attack, _ = issue_secrets(config)
     gateway = yaml.safe_load(attack[INFERENCE_GATEWAY_CONFIG_VARIABLE])["binds"][0]["listeners"][0]["routes"]
     port = subprocess.CompletedProcess([], 0, stdout="127.0.0.1:49152\n")
@@ -203,7 +203,7 @@ def test_the_host_calls_on_a_route_that_waits_a_little_longer_than_its_slowest_j
     assert routes["host"]["matches"] == [{"path": {"exact": "/host/api/v1/chat/completions"}}]
     assert routes["host"]["policies"]["urlRewrite"] == {"path": {"full": "/api/v1/chat/completions"}}
     waits = [routes[name]["policies"]["timeout"]["requestTimeout"] for name in ("host", "callers", "runners")]
-    assert waits == ["905.0s", "120.0s", "120.0s"]
+    assert waits == ["2405.0s", "120.0s", "120.0s"]
 
 
 def routes_with_a_loop(settings: LocArenaSettings) -> dict[str, Any]:

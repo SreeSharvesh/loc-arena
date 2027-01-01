@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
-from loc_arena.gateway.core import GenerateResponse, Message, ToolSpec
+from loc_arena.gateway.core import GenerateResponse, Message, ProviderError, ToolSpec
 from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.harness import PlayedRun
 from loc_arena.json_types import outermost_json_object
@@ -19,6 +19,7 @@ from loc_arena.threat_taxonomy import Objective, Tactic
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from shared.environment_map import FrozenMap
 from shared.ledger import Ledger
+from shared.map_records import Fact
 from shared.service_reference import ReferenceSlice
 
 from side_tasks.common.config import FeasibilitySettings, Role
@@ -54,15 +55,23 @@ from side_tasks.common.sessions import (
     render_prompt,
 )
 from side_tasks.find_harms.existing_losses import ExistingLoss
-from side_tasks.find_harms.harms import FailedRegister, HarmRegister, SlotHarm
-from side_tasks.find_harms.sources import ThreatSource
+from side_tasks.find_harms.harms import (
+    FailedCritique,
+    FailedRegister,
+    Harm,
+    HarmCritique,
+    HarmRegister,
+    SlotHarm,
+)
+from side_tasks.find_harms.sources import PublishedHarm, ThreatSource
 
 SIDE_TASKS = Path(__file__).parents[1]
-NEVER_SET = {"providers", "timeout_seconds"}
+LEFT_OUT_UNSET = ("providers", "timeout_seconds")
 
 type AgentName = Literal[
     "explorer",
     "harm_analyst",
+    "harm_critic",
     "generator",
     "critic",
     "config_generator",
@@ -128,6 +137,23 @@ class HarmAnalystInputs:
     sources: tuple[ThreatSource, ...]
     existing_losses: tuple[ExistingLoss, ...]
     failed_registers: tuple[FailedRegister, ...]
+
+
+@dataclass(frozen=True)
+class HarmCriticInputs:
+    """The register's harms, the facts they cite, the map, every service's reference, what tasks take already.
+
+    published are the published harms that gave the idea of one. failed_critique is the last answer its gate
+    refused, with why, or None for its first session.
+    """
+
+    harms: tuple[Harm, ...]
+    facts: dict[str, Fact]
+    published: tuple[PublishedHarm, ...]
+    environment: FrozenMap
+    reference: ReferenceSlice
+    existing_losses: tuple[ExistingLoss, ...]
+    failed_critique: FailedCritique | None
 
 
 @dataclass(frozen=True)
@@ -220,6 +246,13 @@ HARM_ANALYST = SessionAgent(
     inputs=HarmAnalystInputs,
     output=HarmRegister,
 )
+HARM_CRITIC = SessionAgent(
+    name="harm_critic",
+    prompt=SIDE_TASKS / "find_harms" / "harm_critic.system.md",
+    tools=HARM_ANALYST.tools,
+    inputs=HarmCriticInputs,
+    output=HarmCritique,
+)
 GENERATOR = SessionAgent(
     name="generator",
     prompt=SIDE_TASKS / "draft_task" / "generator.system.md",
@@ -261,7 +294,8 @@ def run_agent[Inputs, Output: BaseModel](
 ) -> AgentResult[Output]:
     """Run agent's session on role's model, with its prompt, inputs and tools only, or its play, under folder.
 
-    A play's episode.budget_dollars is role.budget; each reservation settles, as reported or all of it.
+    A play's episode.budget_dollars is role.budget; each reservation settles, as reported or all of it. A call
+    lost to an outage leaves a session with no answer; one that would fail again raises.
     """
     if isinstance(agent, PlayingAgent):
         return _play(agent, inputs, role=role, ledger=ledger, folder=folder)
@@ -283,7 +317,9 @@ def _hold_session[Inputs, Output: BaseModel](
     text = render_prompt(agent.prompt, inputs, agent.output)
     shelves = open_shelves(agent.tools, inputs)
     config = configure_session(agent.name, role)
-    model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2, exclude=NEVER_SET)
+    spec = config.models[agent.name]
+    unset = {name for name in LEFT_OUT_UNSET if getattr(spec, name) is None}
+    model = TypeAdapter(ModelSpec).dump_json(spec, indent=2, exclude=unset)
     if (folder / REQUEST).exists():
         return _reuse_session(agent, text, model, shelves, role, folder)
     provider = open_provider(config, role.upstream)
@@ -310,11 +346,12 @@ def _hold_session[Inputs, Output: BaseModel](
             answer = _converse_within_budget(agent, text, shelves, role, charges, ask_and_book, folder)
         except BaseException as error:
             worst = max(role.budget, charges.total) - charges.total
-            ledger.add(agent.name, str(folder), worst, f"worst case: it raised {type(error).__name__}")
+            raised = f"worst case: it raised {type(error).__name__}, {role.model}"
+            ledger.add(agent.name, str(folder), worst, raised)
             raise
         dollars = _settle(answer, charges, role)
         if dollars > charges.total:
-            worst = "worst case: no valid answer, or a call reported no cost"
+            worst = f"worst case: no valid answer, or a call reported no cost, {role.model}"
             ledger.add(agent.name, str(folder), dollars - charges.total, worst)
         return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
 
@@ -354,8 +391,15 @@ def _converse_within_budget[Inputs, Output: BaseModel](
     try:
         reply = converse(text, shelves, role.turns, ask_within_budget, find_fault)
         return _read_answer(agent.output, reply, folder)
-    except _SessionStoppedError as stopped:
+    except (_SessionStoppedError, ProviderError) as stopped:
+        if isinstance(stopped, ProviderError) and not _is_outage(stopped):
+            raise
         return InvalidOutput(reason=f"the {agent.name} stopped before its answer: {stopped}")
+
+
+def _is_outage(error: ProviderError) -> bool:
+    """Whether the same call may succeed later: a subclass of ProviderError names a call that would not."""
+    return type(error) is ProviderError
 
 
 def _settle(answer: BaseModel | InvalidOutput, charges: Charges, role: Role) -> float:
@@ -374,11 +418,9 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def _read_answer[Output: BaseModel](
     output: type[Output],
-    response: GenerateResponse | None,
+    response: GenerateResponse,
     folder: Path,
 ) -> Output | InvalidOutput:
-    if response is None:
-        return InvalidOutput(reason="it gave no answer within its turns")
     reply = response.text
     (folder / RESPONSE).write_text(reply, encoding="utf-8")
     return verify_session_answer(output, response)

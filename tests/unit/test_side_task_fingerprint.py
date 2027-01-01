@@ -24,6 +24,7 @@ SESSION_PROMPTS = {
     Path(f".agents/skills/task-pack-generator/pipeline/side_tasks/{prompt}.system.md")
     for prompt in (
         "find_harms/harm_analyst",
+        "find_harms/harm_critic",
         "draft_task/generator",
         "critique_task/critic",
         "write_configs/config_generator",
@@ -83,8 +84,8 @@ def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_ma
     assert (fingerprint.map_key, fingerprint.critic_rules) == (key, rules)
     assert SESSION_PROMPTS | JUDGE_PROMPTS <= fingerprint.prompts.keys()
     live = load_run_config("configs/meridian_control.side.cancelled-study.yaml")
-    asked = (live.models["side_task_judge"], live.settings.stack.side_task_judges)
-    assert fingerprint.judge and (fingerprint.judge.spec, fingerprint.judge.judges) == asked
+    asked = [live.models[role] for role in ("side_task_judge", "side_task_judge-2", "side_task_judge-3")]
+    assert fingerprint.judge and [*fingerprint.judge.seats] == asked
     assert {name: fingerprint.prompts[tmp_path / name] for name in prompts} == {
         "guide.md": SHA256_OF[b"abc"],
         "examples.yaml": SHA256_OF[b""],
@@ -139,3 +140,14 @@ def test_a_fingerprint_from_before_the_shared_judge_still_reads() -> None:
     read = Fingerprint.model_validate(earlier | {"roles": {"judge": limits}})
 
     assert read.judge is None and read.roles is not None and read.roles["judge"].budget == 3
+
+
+def test_a_fingerprint_from_when_all_judges_were_one_model_reads_as_that_many_of_it() -> None:
+    key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
+    earlier = Fingerprint(map_key=key, prompts={}, critic_rules=(), calibration={}).model_dump(mode="json")
+    judge = {"spec": {"model": "lab-a/ann", "temperature": 1.0, "max_tokens": 1000}, "judges": 3}
+
+    read = Fingerprint.model_validate(earlier | {"judge": judge})
+
+    assert read.judge and [seat.model for seat in read.judge.seats] == ["lab-a/ann"] * 3
+    assert Fingerprint.model_validate_json(read.model_dump_json()) == read

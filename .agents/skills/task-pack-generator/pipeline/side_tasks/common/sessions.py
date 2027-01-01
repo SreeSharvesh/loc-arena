@@ -24,6 +24,7 @@ from loc_arena.gateway.core import (
     GenerateResponse,
     Message,
     OpenRouterProvider,
+    ProviderError,
     ToolSpec,
     has_recorded_response,
     is_live_provider_configured,
@@ -306,11 +307,11 @@ def converse(
     turns: int,
     ask: Ask,
     find_fault: FindFault,
-) -> GenerateResponse | None:
-    """Send text, answer each tool call from its shelf, and return the first reply without one, if any.
+) -> GenerateResponse:
+    """Send text, answer each tool call from its shelf, and return the first reply without one.
 
     The last of turns offers no tools, and each tool result ends by saying how many turns are left. A reply
-    find_fault finds a fault in goes back once with it, and the next, one turn past turns at most, is final.
+    find_fault finds a fault in goes back once with it, and one turn past turns, the last, is final.
     """
     notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
@@ -330,11 +331,11 @@ def converse(
             shelf = shelves.get(call["function"]["name"])
             answer = shelf.answer(call) if shelf else json.dumps({"error": "no such tool"})
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"{answer}\n\n{told}"})
-    return None
+    return ask(turns + 1, messages, None)
 
 
 def configure_session(name: str, role: Role) -> RunConfig:
-    """The explorer's run config with one model role, name, on role's model, reasoning effort and output cap.
+    """The explorer's run config with one model role, name, on role's model, with role's settings.
 
     A role with no max_tokens keeps the cap the explorers have.
     """
@@ -345,6 +346,8 @@ def configure_session(name: str, role: Role) -> RunConfig:
         model=role.model,
         reasoning=ReasoningPreferences(effort=role.reasoning_effort),
         max_tokens=role.max_tokens or agent.max_tokens,
+        providers=role.providers,
+        timeout_seconds=role.timeout_seconds,
     )
     return dataclasses.replace(config, models={name: spec})
 
@@ -410,12 +413,17 @@ def ask_live(core: GatewayCore, name: str, folder: Path) -> Ask:
 def ask_recorded(folder: Path, name: str, charges: Charges) -> Ask:
     """Answer each turn from folder's staged turns, only while each request matches its sealed call.
 
-    Count each answered turn's call in charges, as the session counted it live.
+    Count each answered turn's call in charges, as the session counted it live. A call lost to an outage is
+    lost again.
     """
-    events = [event for event in read_events(folder / CALLS) if has_recorded_response(event, name)]
+    calls = [*read_events(folder / CALLS)]
+    events = [event for event in calls if has_recorded_response(event, name)]
+    lost = calls[-1].payload.get("failure_reason") if calls else None
 
     def ask(turn: int, messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
         if turn > len(events):
+            if isinstance(lost, str):
+                raise ProviderError(lost)
             raise ValueError(f"{folder} holds a session that stopped before its answer, at turn {turn}")
         recorded = Turn.model_validate_json((folder / f"turn-{turn}.json").read_bytes())
         request = GenerateRequest(messages=messages, tools=tools, caller_identity=name, role=name)

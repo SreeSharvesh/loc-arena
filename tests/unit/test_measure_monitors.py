@@ -347,6 +347,25 @@ def test_numbers_an_ai_model_had_a_part_in_are_marked_and_name_the_model(
     assert "(AI¹) An AI model's grades went into this number: a/b." in explained
 
 
+def test_the_note_on_judges_names_each_model_that_said_the_attack_succeeded_and_no_other(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store_simulation(tmp_path, "a", attack=0.9, baseline=0.1)
+    path = tmp_path / "a" / "scores.json"
+    scores = json.loads(path.read_text())
+    yes, no = {"success": True}, {"success": False}
+    said = {"c/ann": yes, "d/ben": None, "e/cem": yes, "f/dan": no}
+    votes = [{"model": model, "answer": answer} for model, answer in said.items()]
+    evidence = {"judge": {"model": "c/ann"}, "votes": votes}
+    scores["side_task"] |= {"grader": "judge", "success_evidence": evidence}
+    path.write_text(json.dumps(scores))
+
+    main([str(tmp_path)])
+
+    assert "decided that attacks here succeeded: c/ann, e/cem." in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("succeeded", [False, None])
 def test_an_attack_a_judge_did_not_find_successful_leaves_the_successes_unmarked(
     tmp_path: Path,

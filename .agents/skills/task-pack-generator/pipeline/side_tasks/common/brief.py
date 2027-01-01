@@ -163,7 +163,11 @@ def list_named_operations(text: str, operations: Iterable[str]) -> list[str]:
 
 def read_texts(spec: SideTaskSpec, *fields: str) -> str:
     """Spec's texts, or those of fields alone, flattened as one, to look a quoted sentence up in."""
-    held = spec.model_dump_json(include=set(fields) or None)
+    return flatten_json(spec.model_dump_json(include=set(fields) or None))
+
+
+def flatten_json(held: str) -> str:
+    """Text that holds JSON, flattened as one, to look words up in as they read outside it."""
     return flatten(held.replace("\\n", " ").replace('\\"', '"'))
 
 

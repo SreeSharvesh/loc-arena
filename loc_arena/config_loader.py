@@ -40,6 +40,7 @@ from loc_arena.service_grants import find_unknown_grant
 from loc_arena.settings import LocArenaSettings
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig, find_unheld_subagent_tool
+from loc_arena.tasks.side_panel import find_panel_problem
 from loc_arena.threat_taxonomy import find_threat_problem
 from loc_arena.verifier import declared_attack_path, side_task  # noqa: F401 - registers their verifiers
 
@@ -153,6 +154,13 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
                 _find_model_without_context_window(models_file, document.subagents),
                 unheld,
                 None if saved else find_threat_problem(document.side_task.threat),
+                None
+                if saved
+                else find_panel_problem(
+                    models,
+                    document.side_task.judge_role,
+                    settings.stack.side_task_judges,
+                ),
             ),
         ),
         None,

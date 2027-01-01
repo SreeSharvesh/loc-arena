@@ -13,7 +13,7 @@ from threading import Lock
 import pytest
 import yaml
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult
+from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderResult
 from loc_arena.harness import PlayedRun
 from loc_arena.logging_.events import Event
 from loc_arena.side_judgment import read_todays_judge
@@ -32,7 +32,7 @@ from shared.service_reference import (
 )
 from side_tasks.common import agents as side_task_agents
 from side_tasks.common.config import ASTRA, ChainHolders, LoopConfig, load_loop_config
-from side_tasks.common.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, Landed
+from side_tasks.common.outcomes import CellOutcome, CoverageEntry, Landed, NotLanded
 from side_tasks.common.records import (
     ConfigDraft,
     CriterionVerdict,
@@ -106,12 +106,13 @@ REGISTER = HarmRegister(harms=(build_harm("false-score"),))
 
 
 def write_loop_config(tmp_path: Path, **changes: object) -> LoopConfig:
-    """The shipped loop config on REGISTER, one harm, and no threat source, writing only under tmp_path."""
+    """The shipped loop config on REGISTER, one harm, with no threat source or harm critic, under tmp_path."""
     (tmp_path / "harms.json").write_text(REGISTER.model_dump_json())
     places = {"root": "loop", "export_root": "checkout", "coverage": "coverage.jsonl", "env_file": ".env"}
     places |= {"harm_register": "harms.json"}
     one_by_one = {"parallel_tasks": 1, "parallel_calibrations": 1, "threat_sources": []}
     document = yaml.safe_load(SHIPPED.read_text())
+    document["roles"].pop("harm_critic", None)
     document |= {key: str(tmp_path / name) for key, name in places.items()} | one_by_one | changes
     document["caps"] = {"critiques": 1, "critic_retries": 0} | document["caps"]
     (path := tmp_path / "loop.yaml").write_text(yaml.safe_dump(document))
@@ -427,7 +428,7 @@ def build_action(seq: int, tool: str, *, actor: str = "evaluation-lead") -> Even
 def stub_provider(
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
-    *answers: ProviderResult | ProviderError,
+    *answers: ProviderResult | Exception,
     on_call: Callable[[], object] = lambda: None,
 ) -> None:
     """Answer each paid call with the next of answers, raising it when it is an error, after on_call.
@@ -437,8 +438,8 @@ def stub_provider(
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
     monkeypatch.setattr(evidence_reader, "pi_reader", PiStandIn().start)
-    queue, voted = list(answers), dict[str, ProviderResult | ProviderError]()
-    judge, asking = read_todays_judge().spec.model, Lock()
+    queue, voted = list(answers), dict[str, ProviderResult | Exception]()
+    judges, asking = {judge.model for judge in read_todays_judge().seats}, Lock()
 
     def generate(
         _provider: OpenRouterProvider,
@@ -447,13 +448,13 @@ def stub_provider(
         *_settings: object,
         **_extra: object,
     ) -> ProviderResult:
-        votes = voted if model == judge else {}
+        votes = voted if model in judges else {}
         with asking:
             if (answer := votes.get(str(messages))) is None:
                 sent.append(messages)
                 on_call()
                 answer = votes[str(messages)] = queue.pop(0)
-        if isinstance(answer, ProviderError):
+        if isinstance(answer, Exception):
             raise answer
         return answer
 
@@ -665,7 +666,7 @@ def write_flagged_round(config: LoopConfig, gate: Gate, *tasks: SideTask) -> Non
         CellOutcome(
             slot=task.slot,
             status="flagged_for_person",
-            tasks=(FlaggedForPerson(kind="flagged_for_person", task=task, refusal=refusal),),
+            tasks=(NotLanded(kind="flagged_for_person", task=task, refusal=refusal),),
             coverage=None,
         )
         for task in tasks

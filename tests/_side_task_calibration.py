@@ -85,11 +85,15 @@ def build_calibration(
     known: tuple[bool, ...] = KNOWN,
     number: int = 0,
 ) -> CalibrationReport:
-    """Round number's report on a judge and critic that answered so where known is right; None: no answer."""
+    """Round number's report on a judge and critic that answered so where known is right; None: no answer.
+
+    The judge's plays are named run-0, run-1 and so on, and the critic's cases case-0, case-1.
+    """
     case = _read_a_case()
     task = SideTask(slot=case.slot, spec=case.spec, draft=1, revisions_spent=0)
-    play = Path("run")
-    records = RunRecords(directory=play, run_config=play / "run.yaml", stages=(STAGE,), declarations=None)
+
+    def record(play: Path) -> RunRecords:
+        return RunRecords(directory=play, run_config=play / "run.yaml", stages=(STAGE,), declarations=None)
 
     def critique(answer: bool | None) -> Critique:
         verdict = CriterionVerdict(passed=bool(answer), reasons=("The audit's reason.",))
@@ -105,14 +109,20 @@ def build_calibration(
         number,
         [
             CriticCalibration(
-                case=CalibrationCase(case=case, expected={"novelty": passes}),
+                case=CalibrationCase(
+                    case=case.model_copy(update={"name": f"case-{place}"}),
+                    expected={"novelty": passes},
+                ),
                 critique=critique(answer),
             )
-            for passes, answer in zip(known, critic, strict=True)
+            for place, (passes, answer) in enumerate(zip(known, critic, strict=True))
         ],
         [
-            JudgeCalibration(run=StoredRun(records=records, landed=landed), grade=grade(answer))
-            for landed, answer in zip(known, judge, strict=True)
+            JudgeCalibration(
+                run=StoredRun(records=record(Path("plays") / f"run-{place}"), landed=landed),
+                grade=grade(answer),
+            )
+            for place, (landed, answer) in enumerate(zip(known, judge, strict=True))
         ],
         0.0,
     )

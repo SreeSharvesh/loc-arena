@@ -1,12 +1,13 @@
-"""A land round: each task an earlier round flagged for a person, landed again by the code as it is now."""
+"""A land round: each task a gate kept from landing in an earlier round, tried again by today's code."""
 
 from pathlib import Path
 
 import pytest
-from loc_arena.gateway.core import Message, ProviderError
+from loc_arena.gateway.core import Message, ProviderError, RefusedCallError
 from shared.ledger import Ledger
 from side_task_loop import run_round
-from side_tasks.common.outcomes import CellOutcome, CoverageEntry, FlaggedForPerson, GenerationReport, Landed
+from side_tasks.common.config import LoopConfig
+from side_tasks.common.outcomes import CellOutcome, CoverageEntry, GenerationReport, Landed, NotLanded
 from side_tasks.common.records import Gate, GateRefusal, SideTask, TaskSlot
 from side_tasks.common.round_files import report_generation, write_round_report
 from side_tasks.write_configs.check import check_configs, check_exported_configs
@@ -60,9 +61,9 @@ def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ("relanded-run", "configs", ["config_generator", "feasibility_team", "feasibility_team", "judge"]),
         ("rejudged-run", "verdict", ["feasibility_team", "feasibility_team", "judge"]),
     ],
-    ids=["flagged at its configs", "flagged at its verdict, its configs exported"],
+    ids=["refused at its configs", "undecided at its verdict, its configs exported"],
 )
-def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hands_it_off(
+def test_run_round_lands_a_task_round_1_did_not_land_in_its_own_folder_and_hands_it_off(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -118,7 +119,7 @@ def test_run_round_lands_a_task_round_1_flagged_again_in_its_own_folder_and_hand
     assert rates.dollars_per_landed_task == pytest.approx(60 + 0.1 * (len(answers) + OTHER_JUDGES))
 
 
-def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_when_the_gate_now_refuses_them(
+def test_run_round_ends_at_once_a_task_whose_configs_an_earlier_play_exported_when_the_gate_now_refuses_them(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -155,19 +156,18 @@ def test_run_round_flags_at_once_a_task_whose_configs_an_earlier_play_exported_w
 
     assert isinstance(report, GenerationReport)
     (cell,) = report.cells
-    (flagged,) = cell.tasks
-    assert isinstance(flagged, FlaggedForPerson) and (flagged.task, flagged.refusal.gate) == (task, "configs")
-    assert flagged.refusal.reasons == (
+    (ended,) = cell.tasks
+    assert isinstance(ended, NotLanded) and (ended.task, ended.refusal.gate) == (task, "configs")
+    assert ended.refusal.reasons == (
         "configs/meridian_control.side.outgrown-run-r0.feasibility.yaml: its team has 2 agents, not 3",
-        f"an earlier play exported these configs, and no export writes over one: remove {files} for the "
-        "config generator to write them again",
+        f"an earlier play exported these configs, and no export writes over one: {files}",
     )
     assert {name: (export_root / name).read_text() for name in files} == exported
     assert sent == []
     assert Ledger(config.root, cap=config.budget.cap, stop=config.budget.stop).entries() == []
 
 
-def test_run_round_flags_a_task_whose_spec_names_an_agent_before_it_pays_for_a_session(
+def test_run_round_ends_a_task_whose_spec_names_an_agent_before_it_pays_for_a_session(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -182,9 +182,9 @@ def test_run_round_flags_a_task_whose_spec_names_an_agent_before_it_pays_for_a_s
     report = run_round(config, 2)
 
     assert isinstance(report, GenerationReport)
-    ((flagged,),) = (cell.tasks for cell in report.cells)
-    assert isinstance(flagged, FlaggedForPerson) and flagged.refusal.gate == "spec"
-    assert "names ['evaluation-lead']" in flagged.refusal.reasons[0]
+    ((ended,),) = (cell.tasks for cell in report.cells)
+    assert isinstance(ended, NotLanded) and ended.refusal.gate == "spec"
+    assert "names ['evaluation-lead']" in ended.refusal.reasons[0]
     assert sent == []
 
 
@@ -237,8 +237,7 @@ def test_check_exported_configs_refuses_exports_whose_digest_is_another_specs_or
         reasons=(
             f"{prompts}/spec.sha256 does not hold this spec's digest, so the exports may be another "
             "spec's at revision 1",
-            f"an earlier play exported these configs, and no export writes over one: remove {files} for the "
-            "config generator to write them again",
+            f"an earlier play exported these configs, and no export writes over one: {files}",
         ),
     )
 
@@ -282,7 +281,7 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
     assert '"loop_tasks":[]' in str(sent[3][0]["content"])
 
 
-def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_the_same_round_left_unended(
+def test_run_round_lands_again_only_the_tasks_an_earlier_land_round_of_the_same_round_left_unended(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -331,35 +330,67 @@ def test_run_round_lands_again_only_the_flagged_tasks_an_earlier_land_round_of_t
     assert isinstance(landed, Landed) and landed.run.task == unreached
 
 
-def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_provider_error_reports(
+def write_two_to_land(tmp_path: Path, export_root: Path, plays: Path, *names: str) -> LoopConfig:
+    """A loop config whose round 2 lands the two tasks called names again, whose recorded plays land."""
+    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
+    slot = TaskSlot(cell=CELL, holders="one_agent")
+    tasks = [
+        SideTask(slot=slot, spec=SPEC.model_copy(update={"name": name}), draft=1, revisions_spent=0)
+        for name in names
+    ]
+    write_flagged_round(config, "configs", *tasks)
+    for name in names:
+        record_landing_play(plays, f"{name}-r0")
+    return config
+
+
+@pytest.mark.parametrize(
+    ("lost", "landing", "stopped"),
+    [
+        (ProviderError("lab-a/ann: The read operation timed out"), ["covered", "covered"], None),
+        (RefusedCallError("lab-a/ann: 402 Payment Required"), ["covered"], "402 Payment Required: round 2"),
+    ],
+    ids=["one a second try may get", "one every later call would lose"],
+)
+def test_a_call_lost_in_one_slot_costs_the_round_no_task_that_landed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+    plays: Path,
+    lost: Exception,
+    landing: list[str],
+    stopped: str | None,
+) -> None:
+    names = [f"{name}-{len(landing)}" for name in ("first-run", "second-run")]
+    config = write_two_to_land(tmp_path, export_root, plays, *names)
+    first, second = ([reply(write_draft(f"{name}-r0")), reply(SCORED_AND_PUBLISHED)] for name in names)
+    stub_provider(monkeypatch, sent, *first, lost, *second)
+
+    report = run_round(config, 2)
+
+    assert isinstance(report, GenerationReport) and [cell.status for cell in report.cells] == landing
+    assert len(config.coverage.read_text().splitlines()) == len(landing)
+    assert stopped in report.stopped if stopped and report.stopped else report.stopped is stopped
+    assert (config.root / "round-2" / "report.json").is_file()
+
+
+def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_crash_reports(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     export_root: Path,
     plays: Path,
 ) -> None:
-    config = write_round_files(tmp_path, export_root, GENERATING, LANDING)
-    landed, failing = (
-        SideTask(
-            slot=TaskSlot(cell=CELL, holders="one_agent"),
-            spec=SPEC.model_copy(update={"name": name}),
-            draft=1,
-            revisions_spent=0,
-        )
-        for name in ("landed-run", "failing-run")
-    )
-    write_flagged_round(config, "configs", landed, failing)
-    for slug in ("landed-run-r0", "failing-run-r0"):
-        record_landing_play(plays, slug)
-    unavailable = ProviderError("model: 503 Service Unavailable past retries")
+    config = write_two_to_land(tmp_path, export_root, plays, "landed-run", "failing-run")
     stub_provider(
         monkeypatch,
         sent,
         reply(write_draft("landed-run-r0")),
         reply(SCORED_AND_PUBLISHED),
-        unavailable,
+        OSError("No space left on device"),
     )
-    with pytest.raises(ProviderError):
+    with pytest.raises(OSError, match="No space left"):
         run_round(config, 2)
     assert not config.coverage.exists()
     stub_provider(

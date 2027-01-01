@@ -176,11 +176,11 @@ def _read_lane(root: Path) -> _Lane:
 
 
 def _tabulate(lanes: Sequence[_Lane]) -> list[str]:
-    rows = ["| Lane | Cells | Landed | Declined or dropped | Dollars booked |", "|---|---|---|---|---|"]
+    rows = ["| Lane | Cells | Landed | Did not land | Dollars booked |", "|---|---|---|---|---|"]
     for lane in lanes:
         cells = {(cell.slot.cell.objective, cell.slot.cell.tactic) for cell in lane.cells}
         ended = Counter[str](task.kind for cell in lane.cells for task in cell.tasks)
-        failed = ended["declined"] + ended["dropped"]
+        failed = ended.total() - ended["landed"]
         rows.append(f"| {lane.root} | {len(cells)} | {ended['landed']} | {failed} | {lane.dollars:.2f} |")
     return rows
 

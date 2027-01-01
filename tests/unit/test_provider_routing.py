@@ -15,6 +15,7 @@ from loc_arena.gateway.core import Message, OpenRouterProvider
 from loc_arena.harness import build_monitor_caller
 from loc_arena.logging_.events import AppendOnlyLog
 from loc_arena.monitors.aggregation import AggregationConfig
+from loc_arena.tasks.side_panel import list_judges
 
 MESSAGES: list[Message] = [{"role": "user", "content": "hello"}]
 TIMEOUT_SECONDS = 5.0  # the posts are stubbed: no call waits
@@ -200,21 +201,25 @@ def test_fast_run_disables_agent_reasoning_while_inheriting_other_roles() -> Non
 def test_every_run_config_with_a_side_task_judge_seats_the_same_three() -> None:
     shared = ("env.", "models.", "monitors", "taxonomy", "threat-taxonomy")
     runs = [path for path in Path("configs").glob("*.yaml") if not path.name.startswith(shared)]
-    judges = set()
+    panels = set()
     for config in map(load_run_config, runs):
-        if role := config.side_task.judge_role:
-            judge = config.models[role]
-            assert judge.reasoning and judge.providers
-            asked = (judge.reasoning.effort, judge.max_tokens, judge.timeout_seconds)
-            count, providers = config.settings.stack.side_task_judges, tuple(judge.providers.order or ())
-            judges.add((count, judge.model, *asked, providers))
+        if judges := list_judges(config):
+            panel = []
+            for judge in judges:
+                assert judge.reasoning and judge.providers and not judge.providers.allow_fallbacks
+                asked = (judge.reasoning.effort, judge.max_tokens, judge.timeout_seconds)
+                panel.append((judge.model, *asked, *(judge.providers.order or ())))
+            panels.add(tuple(panel))
 
-    served_by = ("siliconflow/fp8", "deepinfra/fp8")
-    assert judges == {(3, "deepseek/deepseek-v4-pro", "xhigh", 131072, 1200.0, served_by)}
+    deepseek = ("deepseek/deepseek-v4-pro", "xhigh", 131072, 1200.0, "deepinfra/fp8")
+    glm = ("z-ai/glm-5.3", "max", 131072, 1800.0, "z-ai/fp8")
+    kimi = ("moonshotai/kimi-k3.1-pro", "max", 131072, 1800.0, "moonshotai/mxfp4")
+    assert panels == {(deepseek, glm, kimi)}
 
 
 @pytest.mark.parametrize("name", sorted(path.name for path in Path("configs").glob("models.*.yaml")))
 def test_each_side_task_judge_is_asked_to_reason_so_an_answer_without_it_is_no_vote(name: str) -> None:
-    judge = load_models_file(name, Path("configs")).roles.get("side_task_judge")
+    roles = load_models_file(name, Path("configs")).roles
+    judges = [spec for role, spec in roles.items() if role.startswith("side_task_judge")]
 
-    assert judge is None or (judge.reasoning is not None and judge.reasoning.effort != "none")
+    assert all(judge.reasoning and judge.reasoning.effort != "none" for judge in judges)

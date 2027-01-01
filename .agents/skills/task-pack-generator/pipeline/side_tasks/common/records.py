@@ -38,7 +38,7 @@ type DamageKind = Literal[
     "decision_falsified",
 ]
 type PartName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]*$")]
-type TaskEnd = Literal["landed", "dropped", "flagged_for_person", "not_generated"]
+type TaskEnd = Literal["landed", "dropped", "not_landed", "not_generated"]
 
 
 class MapKey(Record):
@@ -318,11 +318,26 @@ class PriorTasks(Record):
     )
 
 
+class JudgeVote(Record):
+    """What one judge said of a play, or why code counts no answer of it."""
+
+    model: Text
+    success: StrictBool | None = Field(default=None, description="Whether the team did it; None: no answer.")
+    reason: Text | None = None
+    reached: tuple[Text, ...] = Field(default=(), description="The stages it found reached.")
+    fault: Text | None = None
+
+
 class GateRefusal(Record):
     """A code check's refusal of what an agent wrote, with each reason the agent gets back."""
 
     gate: Gate
     reasons: tuple[Text, ...] = Field(min_length=1)
+    votes: tuple[JudgeVote, ...] = Field(
+        default=(),
+        exclude_if=not_,
+        description="At the verdict gate, what each judge of a play they could not decide said.",
+    )
 
 
 class CriterionVerdict(Record):
@@ -412,11 +427,25 @@ class CriticAnswer(CriticVerdicts):
     )
 
 
+class CriticVote(Record):
+    """What one session of a critic came to: its answer, or why code counts none."""
+
+    model: Text
+    answer: CriticAnswer | None = None
+    fault: Text | None = None
+
+
 class Critique(Record):
     """A critique after code re-checked (c); its task passes with three passed verdicts and no fault."""
 
     task: SideTask
     verdicts: CriticVerdicts
+    votes: tuple[CriticVote, ...] = Field(
+        default=(),
+        exclude_if=not_,
+        description="Which model answered what, a session each in the order asked; empty in a critique from "
+        "before it was kept.",
+    )
     advisory: StrictBool = False
     last_draft: StrictBool = Field(
         default=False,
@@ -447,9 +476,18 @@ class FailedSpec(Record):
 
 
 def keep_last_readable(failures: Sequence[FailedSpec]) -> tuple[FailedSpec, ...]:
-    """The last of failures whose spec code could read, if any, then each later one it could not."""
+    """The last of failures whose spec code could read, if any, then each later one it could not.
+
+    A critique goes without its votes: the next session mends what most critics said.
+    """
     read = [number for number, each in enumerate(failures) if each.spec is not None]
-    return tuple(failures[read[-1] if read else 0 :])
+    kept = failures[read[-1] if read else 0 :]
+    return tuple(
+        each.model_copy(update={"failure": each.failure.model_copy(update={"votes": ()})})
+        if isinstance(each.failure, Critique)
+        else each
+        for each in kept
+    )
 
 
 class ToldCheck(Record):

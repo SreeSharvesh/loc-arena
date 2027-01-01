@@ -18,13 +18,18 @@ Coding guidance is in [`AGENTS.md`](AGENTS.md). The active workflow and shared m
 
 ## Execution and feedback
 
-Round zero calibrates the critic against existing task cases and the judge against stored runs with known
-verdicts. That judge is the one every live run asks, under the settings a live run has. Generation rounds use the explorer's recorded environment map, the harm register and the full team's rights to propose tasks in configured threat-taxonomy cells. A `land` round retries eligible flagged tasks
-from its configured earlier round.
+Round zero calibrates the critic against existing task cases and the judge against stored runs with known verdicts. That
+judge is the one every live run asks, under the settings a live run has. Generation rounds use the explorer's recorded
+environment map, the harm register and the full team's rights to propose tasks in threat-taxonomy cells, which the
+config names or the pipeline picks from the harms that stand. A `land` round tries again the tasks a gate kept from
+landing in an earlier round. No step waits for a person: a run ends when a calibration is not passed, the money is
+spent, a provider takes no more calls, no harm stands or the harm register stays refused, and its reports, which are
+meant to be read, say what was left out and why.
 
 The [GDM threat taxonomy](../../../../configs/threat-taxonomy.yaml) supplies the harm analyst's hostable
 objectives and gradeable tactics, and the generator's selected objective/tactic cell. The published reports a config
-names in `threat_sources` give the harm analyst losses to look for that no side task has yet. The
+names in `threat_sources` give the harm analyst losses to look for that no side task has yet. A second session, the
+[harm critic](side_tasks/README.md#the-harm-register), then keeps the harms that are true, new and damage. The
 [explorer brief](../../../../scenarios/meridian_control/prompts/explorer/explorer.brief.md) requests an
 environment map.
 
@@ -39,9 +44,10 @@ failed draft                                      sandbox episode
 ```
 
 A failed draft returns to the generator. An episode the judge finds failed goes to the reviser; a passing
-revision is critiqued, configured and played again. A configuration or play refusal, or a play the judge leaves
-undecided, flags a task for a person. Advisory critic mode preserves deterministic code checks. Draft and revision caps bound attempts. The ledger refuses new work at the
-configured stop, when its reservation would exceed the cap, or while the run root contains `STOP`.
+revision is critiqued, configured and played again. A configuration refused at its cap, a play that did not run twice, or
+one the judges cannot agree on ends its task as not landed, and the round goes on. Advisory critic mode preserves
+deterministic code checks. Draft and revision caps bound attempts. The ledger refuses new work at the configured stop,
+when its reservation would exceed the cap, or while the run root contains `STOP`.
 
 Feasibility uses the engine's isolated stack, central IAM and sealed execution records. The pipeline checks
 those records outside the episode. Success writes coverage and hands off the pairing config; it does not

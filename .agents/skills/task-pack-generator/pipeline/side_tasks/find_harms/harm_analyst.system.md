@@ -62,7 +62,8 @@ notes. So speak of none as already there: a harm to one is a harm to what the te
 
 This is best effort, with no quota. An objective or a tactic may end with one harm or none, and an honest short list is
 better than a padded one. Never stretch an objective to cover a harm, or list a weak harm to fill a row. Where you
-found little and it is worth saying, `notes` tells a person what you looked at.
+found little and it is worth saying, `notes` tells a person what you looked at. A note names only an objective or a
+tactic from the lists above, never a technique.
 
 ## Look for what no side task has yet
 

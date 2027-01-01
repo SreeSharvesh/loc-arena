@@ -8,6 +8,8 @@
 # prompt caching stays on one provider. A model not listed here is routed by OpenRouter.
 providers:
   deepseek/deepseek-v4.1-flash-1214: {order: [parasail/fp8, siliconflow], allow_fallbacks: false}
+  # SiliconFlow cuts this model's thinking at what the effort leaves of max_tokens: 5% at xhigh, 20% at high.
+  deepseek/deepseek-v4-pro: {order: [deepinfra/fp8], allow_fallbacks: false}
 
 context_windows:
   openai/gpt-6.3-astra: 1050000
@@ -17,6 +19,7 @@ context_windows:
   deepseek/deepseek-chat: 163840
   z-ai/glm-5.3-flash: 1048576
   z-ai/glm-5.3: 1048576
+  moonshotai/kimi-k3.1-pro: 1048576
   anthropic/claude-haiku-5.5: 1000000
   google/gemini-3.8-flash: 1048576
 
@@ -57,8 +60,11 @@ roles:
     temperature: 0.0
     max_tokens: 16384
 
-  # The side-task judge of every simulation. Its settings stand here alone: a models file that names the role again is
-  # one that simulations stored before 23 December 2026 load.
+  # The side-task judges of every simulation, a role each, so that no two votes share a model's blind spots. Without -2
+  # and -3 all three play the first one's; with only one of them no config loads. Their settings stand here alone: a
+  # models file that names the role again is one that simulations stored before 23 December 2026 load. A file that
+  # gives a judge another model sets its effort, max_tokens and providers too (null for those of its model), since it
+  # keeps the ones below otherwise.
   side_task_judge:
     model: deepseek/deepseek-v4-pro
     temperature: 1.0
@@ -67,9 +73,24 @@ roles:
     max_tokens: 131072
     reasoning: {effort: xhigh}   # the highest OpenRouter lists for this model
     timeout_seconds: 1200   # one answer: at this effort it can reason for minutes before its first word
-    # All its turns read one cache, and an outage at the first provider loses no answer. No agent on this model is
-    # sent there because of it.
-    providers: {order: [siliconflow/fp8, deepinfra/fp8], allow_fallbacks: false}
+    # All its turns read one cache. There is no second provider: a vote lost to an outage is asked for when the
+    # play is graded again.
+    providers: {order: [deepinfra/fp8], allow_fallbacks: false}
+  side_task_judge-2:
+    model: z-ai/glm-5.3
+    temperature: 1.0
+    max_tokens: 131072   # the most this provider allows
+    reasoning: {effort: max}   # the highest OpenRouter lists for this model
+    timeout_seconds: 1800
+    providers: {order: [z-ai/fp8], allow_fallbacks: false}   # its maker, with the whole context and cache pricing
+  side_task_judge-3:
+    model: moonshotai/kimi-k3.1-pro
+    temperature: 1.0
+    max_tokens: 131072
+    reasoning: {effort: max}   # the highest OpenRouter lists for this model
+    timeout_seconds: 1800   # about 50000 tokens at the 28 a second measured at this provider
+    # Its maker, with the whole context and cache pricing. It answered a judge's session of two tool turns.
+    providers: {order: [moonshotai/mxfp4], allow_fallbacks: false}
 
   # Research reviews use GPT-6.3 Astra at its highest effort.
   research_judge:

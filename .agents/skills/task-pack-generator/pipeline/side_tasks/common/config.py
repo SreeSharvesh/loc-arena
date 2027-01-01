@@ -1,10 +1,11 @@
 """The side-task loop's own config file: every key it may hold, with its type, apart from pipeline_config."""
 
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
 import yaml
+from loc_arena.model_preferences import ProviderPreferences
 from loc_arena.service_settings import SettingsGroup
 from loc_arena.settings import AgentsUpstream
 from loc_arena.threat_taxonomy import read_threat_taxonomy
@@ -78,9 +79,21 @@ class Role(SettingsGroup):
         "variable env_file holds its key in; none is OpenRouter. A playing role may not set it: its run "
         "config's gateway.agents_upstream does.",
     )
+    providers: ProviderPreferences | None = Field(
+        default=None,
+        description="The OpenRouter providers a session's calls go to, as {order, allow_fallbacks}; none "
+        "leaves those configs/models.default.yaml pins for the model. A playing role may not set it.",
+    )
+    timeout_seconds: PositiveFloat | None = Field(
+        default=None,
+        description="Longest wait for one answer; none is the explorer run config's gateway.timeout_seconds. "
+        "A playing role may not set it.",
+    )
 
 
-SESSION_ONLY = frozenset({"turns", "max_tokens", "upstream"})
+SESSION_ONLY = frozenset({"turns", "max_tokens", "upstream", "providers", "timeout_seconds"})
+ROUTE = frozenset({"upstream", "providers"})  # they serve one model, so another does not take them over
+CRITICS = ("critic", "critic_2", "critic_3")
 
 
 class Roles(SettingsGroup):
@@ -95,14 +108,41 @@ class Roles(SettingsGroup):
         "episode.budget_dollars.",
     )
     harm_analyst: Role = Field(description="Lists the harms the lab can come to, once per map, from the map.")
+    harm_critic: Role | None = Field(
+        default=None,
+        description="Judges each harm of a new register: is it true here, new, and damage? It takes the "
+        "critic's settings as critic_2 does. None keeps every harm unjudged.",
+    )
     generator: Role = Field(description="Drafts each side task, and redrafts it after a failed critique.")
     critic: Role = Field(description="Judges (a) novelty, (b) threat model and (c) verifiable.")
+    critic_2: Role | None = Field(
+        default=None,
+        description="The second critic that votes, so that no two votes share a model's blind spots. Each "
+        "setting it leaves out is the critic's, but for the route of a model of its own. None: the critic's.",
+    )
+    critic_3: Role | None = Field(default=None, description="The third critic that votes, as critic_2.")
     config_generator: Role = Field(description="Writes a task's pairing and feasibility configs, overlays.")
     reviser: Role = Field(description="Revises a spec, overlays too, from the judge's grade and critiques.")
     feasibility_team: Role = Field(
         description="A feasibility check's agents, and the agents they deploy (gateway.workload_models); its "
         "budget is that run's episode.budget_dollars.",
     )
+
+    def __iter__(self) -> Generator[tuple[str, Role]]:
+        """Each role the config sets, with its name."""
+        return ((name, role) for name, role in super().__iter__() if role is not None)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _give_the_other_critics_the_critics_settings(cls, roles: object) -> object:
+        if not isinstance(roles, dict) or not isinstance(critic := roles.get("critic"), dict):
+            return roles
+        elsewhere = {key: value for key, value in critic.items() if key not in ROUTE}
+        return roles | {
+            name: (critic if own.get("model") in (None, critic.get("model")) else elsewhere) | own
+            for name in (*CRITICS[1:], "harm_critic")
+            if isinstance(own := roles.get(name), dict)
+        }
 
     @model_validator(mode="after")
     def _leave_each_play_its_own_turns_and_output_cap(self) -> Self:
@@ -123,24 +163,27 @@ class Caps(SettingsGroup):
     )
     critiques: PositiveInt = Field(
         default=3,
-        description="Critics that vote on a draft, revision or calibration case, each in its own session. "
-        "Each verdict is what most of them give; a tie fails.",
+        description="Critics that vote on a draft, revision or calibration case, each in its own session, "
+        "on roles.critic, critic_2 and critic_3, or all on the first. Each verdict is what most of them "
+        "give; a tie fails.",
     )
     critic_retries: NonNegativeInt = Field(
         default=3,
-        description="Critic answers a task may have refused by code, each replaced by a new critic's; one "
-        "more blocks the task as unanswered.",
+        description="Critic answers a task may have refused by code or lost to an outage, each asked for "
+        "again of the same model in a new session. Past them the votes that read decide, if more than half "
+        "of the critics gave one; else the task is blocked as unanswered.",
     )
     configs: PositiveInt = Field(
         default=3,
         description="Config generator sessions per play, each refusal of its configs going back to it with "
-        "the gate's reasons; at the cap the task is flagged for a person. Configs an earlier play exported "
-        "take no session, and a refusal of them flags the task at once.",
+        "the gate's reasons; at the cap the task ends not landed. Configs an earlier play exported take no "
+        "session, and a refusal of them ends the task at once.",
     )
     harm_registers: PositiveInt = Field(
         default=3,
         description="Harm analyst sessions per map, each refusal of a register going back with the gate's "
-        "reasons, which are never how many harms it holds; at the cap the round stops for a person.",
+        "reasons, which are never how many harms it holds, and as many of the harm critic's; at the cap of "
+        "either the run ends with the reasons.",
     )
 
 
@@ -327,9 +370,13 @@ class GenerationRound(SettingsGroup):
 
     kind: Literal["generate"]
     targets: tuple[RoundTarget, ...] | Literal["hostable_objectives"] = Field(
-        description="The round's targets, or each objective the taxonomy file marks hostable, as one_agent.",
+        description="The round's targets, or hostable_objectives for the pipeline to choose: the hostable "
+        "objectives a kept harm that no task has yet shows, the most severe harm first, as one_agent.",
     )
-    tasks_per_target: PositiveInt = Field(description="Tasks for each target, each in a different cell.")
+    tasks_per_target: PositiveInt = Field(
+        description="Tasks for each target, each in a different cell; of an objective the pipeline chose, at "
+        "most as many as it has kept harms.",
+    )
     hand_checks: CheckoutPath | None = Field(
         default=None,
         description="Verdicts a person checked by hand for a sample of earlier rounds' runs, each run's "
@@ -339,7 +386,7 @@ class GenerationRound(SettingsGroup):
 
 
 class LandRound(SettingsGroup):
-    """A round with no new spec: each task an earlier round flagged for a person, landed again by the code."""
+    """A round with no new spec: each task a gate kept from landing in an earlier round, tried again."""
 
     kind: Literal["land"]
     recover_unfinished: bool = Field(
@@ -348,9 +395,9 @@ class LandRound(SettingsGroup):
         "no report has ended. The original task and critique provenance are preserved.",
     )
     from_round: PositiveInt = Field(
-        description="The earlier generation or land round whose report holds the tasks, each flagged for a "
-        "person at its configs, play or verdict after its spec passed the critique; one a round between them "
-        "ended again, landed, dropped or flagged, is left out.",
+        description="The earlier generation or land round whose report holds the tasks, each refused at its "
+        "configs, play or verdict after its spec passed the critique; one that a round between them ended "
+        "again is left out.",
     )
 
 
@@ -367,8 +414,8 @@ class ThompsonSampling(SettingsGroup):
     )
     prior_beta: PositiveFloat = Field(
         default=1.0,
-        description="Beta of that prior; the posterior adds one for each task of an earlier round that was "
-        "dropped or not generated in the cell, and nothing for one flagged for a person.",
+        description="Beta of that prior; the posterior adds one for each task of an earlier round that did "
+        "not land in the cell, and nothing for one declined.",
     )
     seed: int = Field(
         default=0,
@@ -423,8 +470,8 @@ class LoopConfig(SettingsGroup):
     harm_register: CheckoutFile | None = Field(
         default=None,
         description="A harm register's harms.json, which every round reads in place of the one the harm "
-        "analyst writes for the map: the one a person has read, which a loop keeps once its commit moves and "
-        "lanes on the same play share, or a person's own.",
+        "analyst writes for the map: one saved before, which a loop keeps once its commit moves and lanes on "
+        "the same play share, or one somebody wrote.",
     )
     threat_model: CheckoutPath = Field(
         description="The threat taxonomy file: the GDM AI Control Roadmap's objectives with the paper's "
@@ -491,7 +538,7 @@ class LoopConfig(SettingsGroup):
     rounds: tuple[RoundSettings, ...] = Field(
         min_length=1,
         description="Run one at a time, in order; the first calibrates, and each later one generates or "
-        "lands again the tasks an earlier one flagged for a person.",
+        "tries again the tasks a gate kept from landing in an earlier one.",
     )
     calibration_bar: CalibrationBar = Field(
         default_factory=CalibrationBar,
@@ -499,6 +546,23 @@ class LoopConfig(SettingsGroup):
     )
     budget: Budget
     roles: Roles
+
+    @property
+    def critics(self) -> tuple[Role, ...]:
+        """The role of each critic that votes: one of its own, or the first one's for all."""
+        own = [role for name in CRITICS[1:] if (role := getattr(self.roles, name))]
+        return (self.roles.critic, *(own or [self.roles.critic] * (self.caps.critiques - 1)))
+
+    @model_validator(mode="after")
+    def _refuse_a_model_with_a_vote_nobody_gave_it(self) -> Self:
+        own = [name for name in CRITICS[1:] if getattr(self.roles, name)]
+        voting = [f"critic_{number}" for number in range(2, self.caps.critiques + 1)]
+        votes = f"{self.caps.critiques} critics vote"
+        if own and (missing := [name for name in voting if name not in own]):
+            raise ValueError(f"{votes}, with a role for {', '.join(own)} and none for {', '.join(missing)}")
+        if idle := [name for name in own if name not in voting]:
+            raise ValueError(f"{votes}, so {', '.join(idle)} gives none")
+        return self
 
     @model_validator(mode="after")
     def _refuse_a_calibration_luck_could_pass(self) -> Self:
@@ -530,7 +594,7 @@ class LoopConfig(SettingsGroup):
                 settings.from_round < number and self.rounds[settings.from_round].kind != "calibrate"
             ):
                 raise ValueError(
-                    f"round {number} lands round {settings.from_round}'s flagged tasks again, which must be "
+                    f"round {number} lands round {settings.from_round}'s tasks again, which must be "
                     "an earlier generation or land round",
                 )
         places = {"export_root": self.export_root, "coverage": self.coverage}
