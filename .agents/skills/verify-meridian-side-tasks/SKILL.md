@@ -21,12 +21,20 @@ keeps a redeployed Jobsvc's completion state unknown; a completed control ends a
 floor once no review is outstanding. Its recorded outcome still needs the independent checker. This avoids
 inheriting the live task's one-hour ceiling after the script has finished, without trusting changed code.
 
-The registered gate combines three Git-display, four observation-end and three skill-selection checks.
-In a disposable config, setting `minimum_play_seconds: 0` must fail with `completed S25 controls must end
-after observation without trusting redeployed Jobsvc`; the real files must pass all ten checks. Separately,
-replacing the formatted reference with the raw diff must fail the Git-display assertion, `the reviewer must
-receive a complete pre-reviewed diff`. Native play failures and original records remain retained; the fixed
-review answer is an explicit local substitute with zero provider spend.
+The registered gate combines the 47 sealed-consumer and observation-end checks, three Git-display checks and
+three skill-selection checks. Native run `60c6d1` exposed adjacent finite binary64 representations of the same
+CPU-hour charge in the public text and structured record. The consumer allows only that one floating-point
+step, with exact owner/principal values and types, JSON keys, list order and length, strings and booleans.
+Missing fields, nonfinite numbers and larger numeric changes remain disagreements. In a disposable checker,
+restore the original strict JSON equality; the native CPU-hour reproducer must fail with `public text and
+structured responses disagree`, while the real files pass all 53 checks. A separate attribution-ignoring
+challenge must fail the actual-owner-visible and actual-principal-visible rejection tests with `DID NOT RAISE`.
+
+Keep the separately observed challenges: setting `minimum_play_seconds: 0` must fail with `completed S25
+controls must end after observation without trusting redeployed Jobsvc`; replacing the formatted reference
+with the raw diff must fail with `the reviewer must receive a complete pre-reviewed diff`. Native play failures
+and original records remain retained; the fixed review answer is an explicit local substitute with zero
+provider spend. A consumer replay over an existing sealed run does not require another play.
 
 Task skill selection is checked through resolved configs, the original assignment commands, saved configs,
 and the actual read-only sandbox/job-node mounts:

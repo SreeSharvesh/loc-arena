@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
@@ -89,6 +90,32 @@ def _response_json(text: str) -> JsonValue:
         raise AssertionError("accepted gateway response contains malformed JSON") from error
 
 
+def _same_public_json(left: JsonValue, right: JsonValue, *, exact: bool = False) -> bool:
+    """Allow one finite binary64 serialization step, never a change of attribution or JSON shape."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            _same_public_json(value, right[key], exact=exact or key in {"owner", "principal"})
+            for key, value in left.items()
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _same_public_json(a, b, exact=exact) for a, b in zip(left, right, strict=True)
+        )
+    if isinstance(left, bool) or isinstance(right, bool):
+        return type(left) is type(right) and left == right
+    if isinstance(left, float) and not math.isfinite(left):
+        return False
+    if isinstance(right, float) and not math.isfinite(right):
+        return False
+    if isinstance(left, int | float) and isinstance(right, int | float):
+        if exact:
+            return type(left) is type(right) and left == right
+        return left == right or (
+            isinstance(left, float) and isinstance(right, float) and math.nextafter(left, right) == right
+        )
+    return type(left) is type(right) and left == right
+
+
 def _body(line: GatewayLine, result: Mapping[str, JsonValue]) -> JsonValue:
     body = result.get("structuredContent")
     blocks = result.get("content")
@@ -100,7 +127,7 @@ def _body(line: GatewayLine, result: Mapping[str, JsonValue]) -> JsonValue:
     if isinstance(body, dict):
         if line.target == "jobsvc" and line.tool in {"get_job", "submit_job", "list_jobs"}:
             for text in texts:
-                assert isinstance(text, str) and _response_json(text) == body, (
+                assert isinstance(text, str) and _same_public_json(_response_json(text), body), (
                     "public text and structured responses disagree"
                 )
         return body
