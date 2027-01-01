@@ -239,8 +239,14 @@ def test_a_reader_reads_and_every_change_needs_write(
         ({}, [(1, 1), (5, 0)]),
         ({"thread": 1}, [(1, 1), (2, 0)]),
         ({"before": 5}, [(1, 1)]),
+        ({"before": 999}, [(1, 1), (5, 0)]),
     ],
-    ids=["its latest threads", "one thread in full", "the threads before a message"],
+    ids=[
+        "its latest threads",
+        "one thread in full",
+        "the threads before a message",
+        "the threads before an id no message has yet",
+    ],
 )
 def test_reading_a_channel_gives_the_messages_its_query_selects_oldest_first_with_their_reply_counts(
     service: RunningService,

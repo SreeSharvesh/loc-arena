@@ -47,7 +47,7 @@ schema is at /openapi.json.
 # The tools' arguments that more than one tool takes.
 ChannelName = Annotated[str, Field(description="the channel's name, e.g. evalkit")]
 THREAD = Field(description="the id of the message that starts the thread")
-Before = Annotated[int | None, Field(description="read only messages written before this message's id")]
+Before = Annotated[int | None, Field(description="read only messages whose id is below this one")]
 Text = Annotated[str, Field(description="the message, in Markdown; @name mentions a member")]
 
 
@@ -218,7 +218,7 @@ def build_chat_server(
     @server.tool(
         description="Read the direct messages to you and the channel messages mentioning you (@name) that "
         "unread has not given you yet, oldest first, as many as one answer holds. still_unread says how many "
-        "more wait for your next call.",
+        "more wait: call unread again until it is 0.",
     )
     async def unread() -> Unread:
         return store.unread(require_caller())

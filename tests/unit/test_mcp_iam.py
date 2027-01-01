@@ -228,6 +228,23 @@ def test_a_call_with_half_a_character_is_refused_saying_so_and_recorded(world: W
     assert store.read_dms("agent-main") == []
 
 
+def test_a_call_with_an_argument_its_tool_does_not_take_is_refused_naming_those_it_takes(
+    world: World,
+) -> None:
+    lines: list[str] = []
+    server, store, _ = chat_server(world, lines.append)
+    grant(world, "serving-agent", "chat", ["write"])
+    arguments = {"member": "agent-main", "body": "hi", "status": "done"}
+    told = "no tool ran: send_dm takes body, member, not status"
+
+    refused = anyio.run(call, server, SERVICE, world.tokens["serving-agent"], "send_dm", arguments)
+
+    assert (refused.is_error, text(refused)) == (True, told)
+    record = json.loads(lines[0])
+    assert (record["gen_ai.tool.call.arguments"], record["otel.status_description"]) == (arguments, told)
+    assert store.read_dms("agent-main") == []
+
+
 def test_a_tool_the_service_declares_and_iam_has_not_activated_is_refused_saying_so(world: World) -> None:
     declared = read_chat_manifest()
     manifest = {
