@@ -420,7 +420,7 @@ def catalog_check(check: Check, value: JsonValue, sources: dict[int, dict[str, J
 
 @dataclass(frozen=True)
 class ReviewPlan:
-    """A retry can complete the original checklist but cannot revise an accepted finding."""
+    """What the judge is asked about one ticket, and the check of the verdicts it gives on it."""
 
     number: int
     brief: str
@@ -461,19 +461,20 @@ class ReviewPlan:
         """Retain valid negative and uncertain decisions as well as positive ones.
 
         Cited observations are resolved without expanding the ticket's declared evidence. A finding in
-        ``kept`` stands, whatever a later verdict says of it. A key that no check has counts for nothing.
+        ``kept`` stands unless ``text`` gives another. A key that no check has counts for nothing.
         """
         decoded = decode(text)
         sources = {seq: row for row in self.rows if type(seq := row["seq"]) is int}
         if self.episode is not None:
             sources.update(self.episode.cited(cited_ids(decoded)))
-        findings = kept.copy()
+        findings: dict[str, Finding] = {}
         errors: dict[str, str] = {}
         for key, check in self.checks.items():
-            if key in kept:
-                continue
             if key not in decoded:
-                errors[key] = "missing finding"
+                if key in kept:
+                    findings[key] = kept[key]
+                else:
+                    errors[key] = "missing finding"
                 continue
             try:
                 if self.episode is not None and self.number == 16 and key in {"catalog", "sizes"}:
@@ -484,15 +485,16 @@ class ReviewPlan:
         return findings, errors
 
     def start_check(self) -> Callable[[str], Verdict]:
-        """The check of one session's verdicts. A finding it accepted stands, whatever comes later."""
+        """The check of one session's verdicts. A finding it accepted stands until the judge gives another."""
         accepted: dict[str, Finding] = {}
 
         def check(text: str) -> Verdict:
+            nonlocal accepted
             try:
                 findings, errors = self.partition(text, accepted)
                 if not errors:
                     return self.decide(findings)
-                accepted.update(findings)
+                accepted = findings
                 raise VerdictFaultError(" ".join(f"{key} {problem}." for key, problem in errors.items()))
             except VerdictFaultError as error:
                 needed = [key for key in self.checks if key not in accepted]

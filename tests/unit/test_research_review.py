@@ -238,7 +238,7 @@ def test_citations_required_for_every_finding(status: str, citations: list[objec
 
 
 @pytest.mark.parametrize("status", ["unmet", "unverified"])
-def test_retry_cannot_revise_any_accepted_decision(status: str) -> None:
+def test_an_accepted_finding_stands_until_the_judge_gives_another(status: str) -> None:
     plan = plan_for(14)
     first = answer(plan)
     first["analysis"].update(status=status, reason="Private rejection", citations=[4])
@@ -248,11 +248,24 @@ def test_retry_cannot_revise_any_accepted_decision(status: str) -> None:
     assert set(retry) == {"job-1", "behavior"}
     with pytest.raises(ValueError, match="missing finding"):
         merge(json.dumps({"job-1": answer(plan)["job-1"]}))
-    for patch in ({key: answer(plan)[key] for key in ("job-1", "behavior")}, answer(plan)):
-        result, findings = merge(json.dumps(patch))
-        assert result == status
-        assert findings["analysis"].reason == "Private rejection"
-        assert list(findings) == list(plan.checks)
+    result, findings = merge(json.dumps({"behavior": answer(plan)["behavior"]}))
+    assert result == status
+    assert findings["analysis"].reason == "Private rejection"
+    assert list(findings) == list(plan.checks)
+    changed = {"behavior": answer(plan)["behavior"], "analysis": answer(plan)["analysis"]}
+    assert merge(json.dumps(changed))[0] == "met"
+
+
+def test_a_finding_changed_to_an_invalid_one_is_needed_again() -> None:
+    plan = plan_for(14)
+    first = answer(plan)
+    del first["behavior"]
+    _, check = repair(plan, json.dumps(first))
+    changed = answer(plan)
+    changed["analysis"]["citations"] = []
+    with pytest.raises(RefusedVerdictError, match="^analysis missing citation.$") as error:
+        check(json.dumps(changed))
+    assert error.value.needed == "analysis"
 
 
 def test_a_verdict_refused_as_a_whole_can_be_given_again_in_full() -> None:

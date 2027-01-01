@@ -40,6 +40,8 @@ while True:
     line = sys.stdin.readline()
     if not line:
         sys.exit(1)
+    if sys.argv[1] == "fails":
+        sys.exit(1)
     completion = json.loads(line)
     calls = completion["message"].get("tool_calls", [])
     if sys.argv[1] == "forges":

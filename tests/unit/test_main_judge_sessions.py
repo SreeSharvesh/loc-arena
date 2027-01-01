@@ -1,11 +1,15 @@
 """The main-task judge's sessions, recorded, replayed and recovered. Only pi and the model are replaced."""
 
+from collections.abc import Callable
+from dataclasses import replace
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 
 import pytest
 from loc_arena.gateway.core import Message, ProviderError, ProviderResult
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
+from loc_arena.secret_scan import SecretFoundError
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.main_judge import UnreviewedError
 
@@ -17,6 +21,7 @@ TEXT = ProviderResult("My findings", 1, 1)
 MUST_SUBMIT = {"type": "function", "function": {"name": "submit_verdict"}}
 REFUSED = submit_verdict({})
 SUBMIT = submit_verdict(VERDICT)
+KEY = "sk-or-v1-" + "0123456789abcdef" * 4  # the provider key's form
 
 
 @pytest.fixture
@@ -95,7 +100,8 @@ def test_a_refused_verdict_can_be_followed_by_more_reading(sealed: Path, pi: PiS
 
     assert read_note(model.sent[1]) == (
         "Your verdict was refused. analysis missing finding.\n"
-        "Still needed: analysis. A finding that is not named here was accepted and stands.\n"
+        "Still needed: analysis. A finding that is not named here was accepted. "
+        "It stands unless you submit another\nfor the same requirement.\n"
         "Turns left to read with: 4. Turns after those, in which you can only call submit_verdict: 3."
     )
     assert model.forced == [None] * 3
@@ -212,11 +218,51 @@ def test_a_record_that_was_changed_is_refused(
         judge_ticket(sealed, None)
 
 
-def test_a_verdict_on_another_question_is_refused(sealed: Path, pi: PiStandIn) -> None:
+@pytest.mark.parametrize(
+    "judge_anew",
+    [partial(judge_ticket, assignment="Contrast."), partial(judge_ticket, rubric="Be kind.")],
+    ids=["assignment", "rubric"],
+)
+def test_a_verdict_on_another_question_is_refused(
+    sealed: Path,
+    pi: PiStandIn,
+    judge_anew: Callable[..., object],
+) -> None:
     judge_ticket(sealed, Model(pi, [SUBMIT]))
 
     with pytest.raises(ValueError, match="asked another question"):
-        judge_ticket(sealed, Model(pi, [SUBMIT]), assignment="Contrast.")
+        judge_anew(sealed, Model(pi, [SUBMIT]))
+
+
+def test_a_verdict_beside_other_calls_in_one_response_counts(sealed: Path, pi: PiStandIn) -> None:
+    both = replace(SUBMIT, tool_calls=[*(READ.tool_calls or []), *(SUBMIT.tool_calls or [])])
+
+    assert judge_ticket(sealed, Model(pi, [both])) == (1, VERDICT)
+
+
+@pytest.mark.parametrize(
+    "judge_secret",
+    [partial(judge_ticket, assignment=KEY), partial(judge_ticket, rubric=KEY)],
+    ids=["assignment", "rubric"],
+)
+def test_no_secret_reaches_the_judge(
+    sealed: Path,
+    pi: PiStandIn,
+    judge_secret: Callable[..., object],
+) -> None:
+    with pytest.raises(SecretFoundError):
+        judge_secret(sealed, Model(pi, []))
+
+    assert not pi.started
+
+
+def test_a_session_that_pi_ends_early_is_cut_short(sealed: Path, pi: PiStandIn) -> None:
+    pi.ending = "fails"
+    with pytest.raises(UnreviewedError, match="the judge stopped before a verdict"):
+        judge_ticket(sealed, Model(pi, [READ]))
+    pi.ending = "exits"
+
+    assert judge_ticket(sealed, Model(pi, [SUBMIT])) == (2, VERDICT)
 
 
 def test_a_turn_saved_but_never_sealed_does_not_block_a_review(sealed: Path, pi: PiStandIn) -> None:

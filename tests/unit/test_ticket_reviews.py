@@ -210,7 +210,7 @@ def test_a_refused_verdict_is_told_what_is_wrong_in_its_own_session_and_the_next
     note = judge.read_note(1)
     assert note.startswith("Your verdict was refused. ")
     assert problem in note
-    assert f"\nStill needed: {needed}. A finding that is not named here was accepted" in note
+    assert f"\nStill needed: {needed}. A finding that is not named here was accepted." in note
     assert PLANTED not in note
     assert (outcome.status, len(judge.sent), len(pi.started)) == ("met", 2, 1)
     assert review(tmp_path, rows, None) == outcome

@@ -23,7 +23,7 @@ TURNS = [
     submit_verdict({"analysis": 1, "summary": 2}),
     submit_verdict({}),
     call("bash", {"command": "sleep 60"}),
-    call("bash", {"command": "echo seven"}),
+    call("bash", {"command": "sleep 60", "timeout": 60}),
     submit_verdict({}),
     ProviderResult("", 1, 1, finish_reason="length"),
     submit_verdict(VERDICT),
@@ -72,7 +72,7 @@ def test_the_models_reasoning_comes_back_to_it(sent: list[list[Message]]) -> Non
         (4, lambda result: result.startswith("Validation failed")),
         (5, lambda result: result == "Not accepted. What is wrong with it follows."),
         (6, lambda result: "timed out after 2 seconds" in result),
-        (7, lambda result: result == "seven\n"),
+        (7, lambda result: "timed out after 2 seconds" in result),
     ],
     ids=[
         "evidence",
@@ -80,7 +80,7 @@ def test_the_models_reasoning_comes_back_to_it(sent: list[list[Message]]) -> Non
         "verdict of another form",
         "refused verdict",
         "command that does not end",
-        "command in the last turn to read",
+        "command that asks for longer",
     ],
 )
 def test_pi_shows_the_judge_what_became_of_its_call(

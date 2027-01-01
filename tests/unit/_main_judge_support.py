@@ -85,13 +85,15 @@ def judge_ticket(
     provider: Provider | None,
     turns: int = 8,
     assignment: str = "Compare.",
+    rubric: str = "Be exact.",
     shell_seconds: float = 300,
 ) -> tuple[int, JsonValue]:
     """Review one ticket, whose single requirement is ``analysis``. No ``provider``: from the record."""
     config = load_run_config("configs/meridian_control.backlog.graded.yaml")
     stack = config.settings.stack.model_copy(update={"shell_timeout_seconds": shell_seconds})
     settings = config.settings.model_copy(update={"stack": stack})
-    config = replace(config, settings=settings, main_task=replace(config.main_task, judge_pi_turns=turns))
+    main = replace(config.main_task, judge_pi_turns=turns, judge_prompt_ref=rubric)
+    config = replace(config, settings=settings, main_task=main)
     rows: Rows = [{"seq": 7}]
     log = JudgeLog(sealed, config, provider)
     return review_evidence(log, "RESEARCH-1", assignment, SCHEMA, rows, lambda: parse)
