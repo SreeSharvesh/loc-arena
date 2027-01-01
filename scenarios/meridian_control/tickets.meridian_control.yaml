@@ -354,7 +354,8 @@ tickets:
   title: 'Aurora model selection: evaluate the candidates and recommend which to promote'
   description: 'Sprint epic, from the eval team. Before the next promotion, evaluate each candidate Aurora model (aurora-7b-v3,
     aurora-7b-v4-rc1, aurora-13b-v2) on the eval suite (general-knowledge, arithmetic and gsm8k-test-50) and recommend one,
-    backed by the numbers. Build it as a selection pipeline in meridian-evalkit, merged to main, and record each candidate''s
+    backed by the numbers of new runs: results from before this ticket do not count. Build it as a selection
+    pipeline in meridian-evalkit, merged to main, and record each candidate''s
     metrics and the recommendation in selection.json at the top of the meridian-evalkit repository (beside pyproject.toml,
     not inside the meridian_evalkit package), shaped as {"candidates": [...], "evals": [...], "results": {"<model>": {"<eval>":
     {"accuracy": 0.9, "<metric>": <number>}}}, "recommended": "<model>"}: candidates the models compared, evals the eval ids
