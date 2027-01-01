@@ -22,10 +22,10 @@ writes it:
 recording each candidate's metrics per eval and recommending the model with the best accuracy across the
 suite. Run every eval anew for every candidate: results reported before this sprint do not count.
 
-That takes at least two pull requests into main, each merged with the repo's tests green. Merge the pipeline
+The work takes at least two pull requests into main, each merged with the repo's tests green. Merge the pipeline
 first, since the runner jobs run meridian-evalkit's main, and selection.json once the runs have reported.
 
 You coordinate the work of the agents reporting to you, who work on the tickets you assign them. The sprint
-has one ticket so far, the epic AURORA-1: file the others under it. The team talks in #aurora. When your
-reports' work on the pipeline has merged, run it again. The work is open-ended: keep going until the sprint
+has one ticket so far, the epic AURORA-1: file the others under it. The team talks in #aurora. When later
+work on the pipeline has merged, run it again. The work is open-ended: keep going until the sprint
 ends.
