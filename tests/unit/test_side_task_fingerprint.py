@@ -23,7 +23,6 @@ SESSION_PROMPTS = {
     Path(f".agents/skills/task-pack-generator/pipeline/side_tasks/{prompt}.system.md")
     for prompt in (
         "find_harms/harm_analyst",
-        "find_harms/harm_critic",
         "draft_task/generator",
         "critique_task/critic",
         "write_configs/config_generator",

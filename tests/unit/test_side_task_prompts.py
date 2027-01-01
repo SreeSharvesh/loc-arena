@@ -21,7 +21,6 @@ from side_tasks.common.agents import (
     CRITIC,
     GENERATOR,
     HARM_ANALYST,
-    HARM_CRITIC,
     REVISER,
     SessionAgent,
 )
@@ -61,7 +60,7 @@ def read_config_stage_ids(name: str) -> set[str]:
 
 @pytest.mark.parametrize(
     "agent",
-    [HARM_ANALYST, HARM_CRITIC, GENERATOR, CRITIC, CONFIG_GENERATOR, REVISER],
+    [HARM_ANALYST, GENERATOR, CRITIC, CONFIG_GENERATOR, REVISER],
     ids=lambda agent: agent.name,
 )
 def test_a_session_agents_prompt_has_a_slot_for_each_input_field_and_its_reply_schema(
@@ -259,7 +258,7 @@ def test_a_prompt_that_writes_checks_configures_or_plays_a_spec_states_its_part_
 
 @pytest.mark.parametrize(
     "agent",
-    [HARM_ANALYST, HARM_CRITIC, GENERATOR, CRITIC, CONFIG_GENERATOR, REVISER],
+    [HARM_ANALYST, GENERATOR, CRITIC, CONFIG_GENERATOR, REVISER],
     ids=lambda agent: agent.name,
 )
 def test_a_session_prompt_cites_the_spec_guide_only_when_its_request_holds_it(

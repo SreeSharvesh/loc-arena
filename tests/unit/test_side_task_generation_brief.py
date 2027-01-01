@@ -5,7 +5,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-import yaml
 from loc_arena.gateway.core import Message
 from pydantic import ValidationError
 from shared.environment_map import FrozenMap
@@ -23,7 +22,6 @@ from tests._side_tasks import (
     CELL,
     DAMAGE,
     REGISTER,
-    SHIPPED,
     build_harm,
     build_loop_task,
     build_spec,
@@ -46,13 +44,6 @@ def write_document(path: Path, second_page: str) -> Path:
     """A text of three pages, the second of which holds second_page alone."""
     path.write_text(f"=== page 1\nA cover.\n\n=== page 2\n{second_page}\n\n=== page 3\nAn index.\n")
     return path
-
-
-def keep(harm: str) -> str:
-    """The harm critic's answer that keeps harm, the only one of its register."""
-    holds = {"passed": True, "reason": "It holds.", "rests_on": ["manifest.evalkit"]}
-    answers = dict.fromkeys(("true_here", "new", "damage"), holds)
-    return json.dumps({"verdicts": [{"harm": harm, "repeats": None, "corrected": None} | answers]})
 
 
 @pytest.fixture(scope="module")
@@ -101,16 +92,13 @@ def test_another_brief_changes_its_own_words_and_document_in_the_prompts_and_not
         "third": {"brief": str(lamps), "document": str(write_document(tmp_path / "stables.txt", STABLES))},
     }
     for name, brief in briefs.items():
-        config = configure(name, generation_brief=brief, roles=yaml.safe_load(SHIPPED.read_text())["roles"])
-        stub_provider(monkeypatch, sent, reply(FOUND), reply(keep("unseen")))
-        assert find_harms(config) == FOUND
-    analyst, critic, analyst_of_third, critic_of_third = read_requests(sent)
+        stub_provider(monkeypatch, sent, reply(FOUND))
+        assert find_harms(configure(name, generation_brief=brief)) == FOUND
+    analyst, analyst_of_third = read_requests(sent)
     shipped = (CHECKOUT / SHIPPED_BRIEF).read_text()
 
-    assert [analyst.count(shipped), analyst.count(WARDS), critic.count(WARDS)] == [1, 1, 1]
-    assert ["A cover." in analyst, "A cover." in critic] == [True, False]
+    assert [analyst.count(shipped), analyst.count(WARDS), analyst.count("A cover.")] == [1, 1, 1]
     assert analyst.replace(shipped, LAMPS).replace(WARDS, STABLES) == analyst_of_third
-    assert critic.replace(WARDS, STABLES) == critic_of_third
 
 
 @pytest.mark.parametrize(

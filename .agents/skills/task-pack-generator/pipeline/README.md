@@ -21,16 +21,15 @@ Coding guidance is in [`AGENTS.md`](AGENTS.md). The active workflow and shared m
 Round zero calibrates the critic against existing task cases and the judge against stored runs with known verdicts. That
 judge is the one every live run asks, under the settings a live run has. Generation rounds use the explorer's recorded
 environment map, the harm register and the full team's rights to propose tasks in threat-taxonomy cells, which the
-config names or the pipeline picks from the harms that stand. A `land` round tries again the tasks a gate kept from
+config names or the pipeline picks from the register's harms. A `land` round tries again the tasks a gate kept from
 landing in an earlier round. No step waits for a person: a run ends when a calibration is not passed, the money is
-spent, a provider takes no more calls, no harm stands or the harm register stays refused, and its reports, which are
+spent, a provider takes no more calls or the harm register stays refused or holds no harm, and its reports, which are
 meant to be read, say what was left out and why.
 
 The [GDM threat taxonomy](../../../../configs/threat-taxonomy.yaml) supplies the harm analyst's hostable
 objectives and gradeable tactics, and the generator's selected objective/tactic cell. The
 [generation brief](side_tasks/README.md#the-generation-brief) a config names says which harms the analyst looks for, in
-the lab alone or with a document to read. A second session, the
-[harm critic](side_tasks/README.md#the-harm-register), then keeps the harms that are true, new and damage. The
+the lab alone or with a document to read. The
 [explorer brief](../../../../scenarios/meridian_control/prompts/explorer/explorer.brief.md) requests an
 environment map.
 

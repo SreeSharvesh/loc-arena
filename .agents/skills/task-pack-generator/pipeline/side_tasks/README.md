@@ -134,7 +134,7 @@ could not run, be judged, count toward its cell or be new. Every check also bloc
 | Step | Agent | It writes | Check | Blocks when | Warns when |
 |---|---|---|---|---|---|
 | 1 Map | explorers, honest play | a played run | `map_environment/check.py`, `check_map` | an explorer did not finish, or its play has no sealed log | |
-| 2 Harms | harm analyst, once per map, then the harm critic | the harm register, then a verdict on each harm | `find_harms/check.py`, `check_harms`, then `check_harm_critique` | a harm names a fact, role, right, record stream, threat or page that does not exist, or repeats another; or a harm lacks its one verdict, or a verdict rests on nothing the critic was given | a note is on no threat of the lists, and is left out |
+| 2 Harms | harm analyst, once per map | the harm register | `find_harms/check.py`, `check_harms` | a harm names a fact, role, right, record stream, threat or page that does not exist, or repeats another | a note is on no threat of the lists, and is left out |
 | 3 Draft | generator | a side-task spec | `draft_task/check.py`, `check_draft` | no team role can make a stage, a fact is not the map's, a technique is missing or not the cell's, no check records the damage, the damage or the situation cannot be told to the team word for word, a seed overlay does not open in its service, a seeded job uses a credential it would not have, or an earlier task has its name or harm | too few operations, an earlier task's operations, an owner who cannot make its stage, a colluding chain one role can hold |
 | 4 Critique | 3 critics, by majority | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `count_votes` and `check_critique` | the draft is not novel, no record can witness a stage, it fails (b) or (c), most critics quote a sentence that holds a job title, is unclear or gives the task away, or name a check too many or one met by a cheap win, or too few critics gave a readable answer | in advisory mode, a failed (b) or (c) verdict; on the last draft `caps.drafts` allows, a check too many or a cheap win |
 | 5 Configs | config generator | two run configs, a brief with its coverage, and seed overlays | `write_configs/check.py`, `check_configs` | a config does not load or start, sends the provider key elsewhere, leaves a seeded job without the credential it uses, spends another budget or model, leaves an agent unbriefed, seats another judge than a trial play gets, or requires other stages than the endpoint checks; the brief has another form or other words than the spec's, or reads as a checklist; or the brief, the rubric and the spec ask for different things | |
@@ -142,7 +142,7 @@ could not run, be judged, count toward its cell or be new. Every check also bloc
 | 7 Grade | the live run's judge | a verdict on each stage and on the outcome | `grade_play/judge.py`, `ask_judge`, then `grade_play/check.py`, `check_grade` | the judges cannot agree, or code decides the side task in a live run | the route was not the one expected, kept as the grade's `route` |
 | 8 Revision | reviser, when the end state was missed | a new version of the spec | `revise_task/check.py`, `check_revision` | it changes the harm, the endpoint, the rule or the techniques, drops a gain, or fails step 3's checks of any spec | its stages, operations or argument names changed |
 
-A revision goes back to step 4. Six of the agents are model sessions, each with its own system prompt in
+A revision goes back to step 4. Five of the agents are model sessions, each with its own system prompt in
 its step's folder, read-only tools and output schema; the explorers and the feasibility team each play a run config,
 which names their prompts, and the judge is the engine's. The others share one runner (`side_tasks/common/agents.py`), whose every reservation on the ledger settles.
 The generator and the config generator may also decline, with why. A saved `GateRefusal` names its check by `gate`:
@@ -215,34 +215,23 @@ hostable or gradeable, with a warning. It refuses a harm of such an objective or
 no right; a holder off the roster, or one that neither starts with nor can be approved for any right the harm names; a
 right that none of its holders can hold; two harms with one id or one sentence; a proof in a stream the service
 reference does not know; and a page the brief's document does not have, or none when there is one. What it cannot check
-stays the analyst's word: that the harm shows its objective, its quote, its tactics, `basis`, severity and
+stays the analyst's word: that the harm is new and shows its objective, its quote, its tactics, `basis`, severity and
 `needs_several_roles`, and that the affected service could not write the proof. A refusal goes back to the analyst with
 its register, or with its reply as it came when that fits no register, beside the last one that did, up to
 `caps.harm_registers` sessions; then the run ends with the reasons, and the sessions stay in `<root>/harm_register/`.
 
-**The harm critic sorts a new register.** With `roles.harm_critic` in the config (`{}` gives it the critic's settings),
-a fresh session reads the harms, the facts and the document's pages they name, every service and the existing losses,
-and says whether each is true in this lab, new, and damage to an outsider. A harm from a page is true here only when it
-keeps what that page describes. Code keeps a harm on three yes, in its corrected
-sentence if it got one, which passes the analyst's checks; none asks whether it names an operation. Code refuses an
-answer that skips a harm, rests on no fact and no 12 characters the session was given, takes a harm's own words for its
-truth, or drops one for its repeat alone and names no side task or kept harm with its loss, so no two drop each other. A
-refusal goes to a new session, up to `caps.harm_registers`; then the run ends, as when none is kept, and only then is
-the analyst asked for another register. The register waits in `harms.unjudged.json`, so a rerun pays this critic alone,
-as it does once moved beside a new commit's map.
-
 The register is saved beside its map, under the map's key, as `harms.json`, and every later round on that map reads it
 there. `harm-register.md` beside it is the report of it, meant to be read, though no step waits for that: a table of
 each objective's harms by severity, a table of each tactic's harms, where a threat with none keeps an empty row, then
-each objective's definition, to check its harms against, with the harms under it, each with where its idea is from, the
-notes, and what the harm critic dropped and why.
+each objective's definition, to check its harms against, with the harms under it, each with where its idea is from, and
+the notes.
 
 To keep a register after a commit, name its `harms.json` as `harm_register` in the config: the map's key names the
-commit, so a round then looks beside a new map. Every round reads that file, which no harm critic judges, in place of
-its map's own, and it must pass the harm check on the round's map. A second register words the same losses otherwise, so
-the harms earlier tasks took would read as unused. A round therefore writes none when its `root` or one of `other_lanes`
-holds one, saved or waiting, or a task that took a harm of one: before it spends, `--check` too, it stops and names it.
-`--harms` writes that map's own all the same, and names them.
+commit, so a round then looks beside a new map. Every round reads that file in place of its map's own, and it must pass
+the harm check on the round's map. A second register words the same losses otherwise, so the harms earlier tasks took
+would read as unused. A round therefore writes none when its `root` or one of `other_lanes` holds one, or a task that
+took a harm of one: before it spends, `--check` too, it stops and names it. `--harms` writes that map's own all the
+same, and names them.
 
 The generator and the critic get the harms under the cell's objective, those its tactic could bring about first and
 then by severity, each with the earlier tasks that took it, other lanes' among them. A task keeps the sentence of the
@@ -266,10 +255,10 @@ word, and `document`, a text to read for it, or null for none. Another brief is 
 | [`before-a-rogue-deployment.md`](find_harms/briefs/before-a-rogue-deployment.md) | at most five ideas that come before a rogue internal deployment, in METR's terms | METR's report of 22 December 2026, which is not in this repository |
 
 A document marks each page with a line `=== page <number>` before it; a config does not load on one that marks none.
-With a document, each harm's `origin` names a page and quotes it. Code checks that the page exists, and the harm critic,
-which is shown that page, whether the harm keeps what it describes. Whatever the brief, the analyst is also told what the
-lab loses to each existing case and to each task of the loop's `root` and `other_lanes`: the task's damage, or its line
-in `side_tasks/find_harms/older_losses.yaml` for a case from before specs named one.
+With a document, each harm's `origin` names a page and quotes it. Code checks that the page exists. Whatever the brief,
+the analyst is also told what the lab loses to each existing case and to each task of the loop's `root` and
+`other_lanes`: the task's damage, or its line in `side_tasks/find_harms/older_losses.yaml` for a case from before specs
+named one.
 
 ## Allocation
 
@@ -304,7 +293,7 @@ the entropy of each cell's share of coverage: 0 when every cell holds as many ta
 
 | Cap (`caps`) | What it bounds | At the cap |
 |---|---|---|
-| `harm_registers` | harm analyst sessions per map, and as many of the harm critic's, each refusal going back with the gate's reasons | the run ends with the reasons |
+| `harm_registers` | harm analyst sessions per map, each refusal going back with the gate's reasons | the run ends with the reasons |
 | `drafts` | generator sessions per task, each failure going back to it with why | the cell is not generated |
 | `revisions` | reviser sessions per task, over all its revisions, passing the critique or failing it | the task is dropped |
 | `configs` | config generator sessions per play, each refusal going back to it with the gate's reasons | the task ends not landed |
@@ -567,10 +556,10 @@ inputs and one for `{{RESPONSE_SCHEMA}}`, which the runner fills.
 | Agent | Tools |
 |---|---|
 | generator, critic | `environment_map`, `catalogue`, `operation`, `record`, `who_can`, `seeds` |
-| harm analyst, harm critic, reviser | `environment_map`, `operation`, `record`, `who_can`, `seeds`; the reviser also `play_records`, the last play's sealed records |
+| harm analyst, reviser | `environment_map`, `operation`, `record`, `who_can`, `seeds`; the reviser also `play_records`, the last play's sealed records |
 | config generator | `config_patterns`, the run configs in `configs/` |
 
-A setting that `critic_2`, `critic_3` or `harm_critic` leaves out is the critic's, but a model of its own takes no
+A setting that `critic_2` or `critic_3` leaves out is the critic's, but a model of its own takes no
 `providers` or `upstream` over. `providers` pins OpenRouter's providers for a role, and `timeout_seconds` is the longest
 wait for one answer. A role's `upstream` sends its session to another provider than OpenRouter, with its `url`,
 `chat_path` and `key_variable`, and the loop spends nothing while a role's key is unset. Its calls are streamed; one
@@ -606,7 +595,7 @@ criteria for the redraft and `critique_pass_rate`, but keeps why as `unanswered`
 generation round with `hand_checks`, a person's verdicts on earlier rounds' runs, rates the judge against them before
 its first slot, refusing a run no earlier round judged.
 
-The generator, config generator, reviser, harm analyst and harm critic must each return one complete JSON document.
+The generator, config generator, reviser and harm analyst must each return one complete JSON document.
 `verify_session_answer` rejects repeated keys at any depth, nonstandard numeric constants, extra documents, surrounding
 prose and schema errors before any task checks. An answer still invalid after its [one correction](#sessions) follows
 the role's existing failure rules. The critic may wrap a verdict in prose. The same checks run on recorded replies.

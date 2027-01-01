@@ -22,12 +22,7 @@ from side_tasks.common.round_files import (
     read_taxonomy,
 )
 from side_tasks.draft_task.allocation import allocate, list_open_harms
-from side_tasks.find_harms.harm_register import (
-    find_other_register,
-    find_waiting_register,
-    read_known_register,
-    require_fit,
-)
+from side_tasks.find_harms.harm_register import find_other_register, read_known_register, require_fit
 from side_tasks.find_harms.harms import HarmRegister, list_free_harms, list_slot_harms
 from side_tasks.grade_play.judge import read_judge_allowance
 
@@ -176,14 +171,10 @@ def _plan_map(config: LoopConfig) -> tuple[str, float]:
         return f"{source}, with the harm register {config.harm_register}", worst
     if known is not None:
         return f"{source}, with the harm register saved beside it", worst
-    sessions, critic = config.caps.harm_registers, roles.harm_critic
-    judged, judging = (", for the harm critic to judge", sessions * critic.budget) if critic else ("", 0)
-    if (waiting := find_waiting_register(config)) is not None:
-        return f"{source}, with the harm register that waits at {waiting}{judged}", worst + judging
+    writing = config.caps.harm_registers * roles.harm_analyst.budget
     other = find_other_register(config)
     beside = f", though {other}" if other else ""
-    writing = sessions * roles.harm_analyst.budget + judging
-    return f"{source}, with a new harm register of it{judged}{beside}", worst + writing
+    return f"{source}, with a new harm register of it{beside}", worst + writing
 
 
 def _describe_budget(config: LoopConfig) -> str:

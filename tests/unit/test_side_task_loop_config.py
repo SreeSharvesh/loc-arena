@@ -77,34 +77,8 @@ def test_config_is_refused(tmp_path: Path, change: dict[str, object], refusal: s
         load_loop_config(path)
 
 
-@pytest.mark.parametrize(
-    ("own", "budget", "turns"),
-    [({}, 10, 40), ({"budget": 4, "turns": 9}, 4, 9)],
-    ids=["none of its own", "two of its own"],
-)
-def test_the_harm_critic_has_the_critics_settings_but_those_it_is_given(
-    tmp_path: Path,
-    own: dict[str, int],
-    budget: float,
-    turns: int,
-) -> None:
-    critic = SHIPPED_ROLES["critic"] | {"reasoning_effort": "low", "max_tokens": 5000}
-    roles = SHIPPED_ROLES | {"critic": critic, "harm_critic": own}
-    path = tmp_path / "loop.yaml"
-    path.write_text(yaml.safe_dump(yaml.safe_load(SHIPPED.read_text()) | {"roles": roles}))
-
-    role = load_loop_config(path).roles.harm_critic
-
-    assert role is not None and (role.reasoning_effort, role.max_tokens) == ("low", 5000)
-    assert (role.budget, role.turns) == (budget, turns)
-
-
-def test_a_config_that_names_no_harm_critic_lists_the_seven_other_roles(tmp_path: Path) -> None:
-    roles = {name: role for name, role in SHIPPED_ROLES.items() if name != "harm_critic"}
-    path = tmp_path / "loop.yaml"
-    path.write_text(yaml.safe_dump(yaml.safe_load(SHIPPED.read_text()) | {"roles": roles}))
-
-    listed = [name for name, _ in load_loop_config(path).roles]
+def test_a_config_lists_only_the_roles_it_sets() -> None:
+    listed = [name for name, _ in load_loop_config(SHIPPED).roles]
 
     assert sorted(listed) == [
         "config_generator",

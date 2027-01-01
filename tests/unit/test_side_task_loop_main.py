@@ -130,10 +130,6 @@ def test_main_with_harms_writes_the_register_of_a_stored_play_with_no_round_and_
     assert str(page) in printed and list(config.root.glob("round-*")) == []
 
 
-@pytest.mark.parametrize(
-    ("name", "held"),
-    [("harms.json", "is saved"), ("harms.unjudged.json", "waits unjudged for its harm critic")],
-)
 @pytest.mark.parametrize("place", ["loop", "lane"])
 def test_a_round_that_would_write_a_second_register_exits_naming_the_first_and_harms_writes_it(
     tmp_path: Path,
@@ -142,12 +138,10 @@ def test_a_round_that_would_write_a_second_register_exits_naming_the_first_and_h
     sent: list[list[Message]],
     export_root: Path,
     place: str,
-    name: str,
-    held: str,
 ) -> None:
     lanes = [str(tmp_path / "lane")]
     config = write_round_files(tmp_path, export_root, harm_register=None, other_lanes=lanes)
-    first = tmp_path / place / "maps" / "an-earlier-commits" / name
+    first = tmp_path / place / "maps" / "an-earlier-commits" / "harms.json"
     first.parent.mkdir(parents=True)
     first.write_text(HarmRegister(harms=(build_harm("false-score"),)).model_dump_json())
     stub_provider(monkeypatch, sent, reply(HarmRegister(harms=(build_harm("lost-run"),))))
@@ -157,9 +151,9 @@ def test_a_round_that_would_write_a_second_register_exits_naming_the_first_and_h
     spent = len(sent)
     main([str(tmp_path / "loop.yaml"), "--harms"])
 
-    assert f"one {held} at {first}: name in harm_register" in str(exited.value.code) and spent == 0
-    assert f"with a new harm register of it, though one {held} at {first}\n" in capsys.readouterr().out
-    assert len(list(config.root.glob("maps/*/harms*.json"))) == (2 if place == "loop" else 1)
+    assert f"one is saved at {first}: name in harm_register" in str(exited.value.code) and spent == 0
+    assert f"with a new harm register of it, though one is saved at {first}\n" in capsys.readouterr().out
+    assert len(list(config.root.glob("maps/*/harms.json"))) == (2 if place == "loop" else 1)
 
 
 def test_a_round_that_would_write_a_register_after_a_task_took_a_harm_of_another_exits_naming_the_task(

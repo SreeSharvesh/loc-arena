@@ -320,15 +320,14 @@ def config_path(tmp_path: Path) -> Path:
 
 
 def test_a_critic_takes_the_first_ones_settings_but_not_the_route_of_its_model(config_path: Path) -> None:
-    changes: Changes = {"critic_3": {"reasoning_effort": "low"}, "harm_critic": {"model": CAT}}
+    changes: Changes = {"critic_2": {"model": CAT}, "critic_3": {"reasoning_effort": "low"}}
 
     roles = load_loop_config(write_panel(config_path, changes)).roles
 
-    assert roles.critic_2 and roles.critic_3 and roles.harm_critic and roles.critic.providers
+    assert roles.critic_2 and roles.critic_3 and roles.critic.providers
     assert (roles.critic_2.budget, roles.critic_2.turns) == (1, 8)
-    assert roles.critic_2.providers and roles.critic_2.providers.order == ["host-b/fp8"]
+    assert (roles.critic_2.model, roles.critic_2.providers) == (CAT, None)
     assert (roles.critic_3.model, roles.critic_3.providers) == (ANN, roles.critic.providers)
-    assert (roles.harm_critic.model, roles.harm_critic.providers) == (CAT, None)
 
 
 @pytest.mark.parametrize(

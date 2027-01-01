@@ -118,11 +118,6 @@ class Roles(SettingsGroup):
         "episode.budget_dollars.",
     )
     harm_analyst: Role = Field(description="Lists the harms the lab can come to, once per map, from the map.")
-    harm_critic: Role | None = Field(
-        default=None,
-        description="Judges each harm of a new register: is it true here, new, and damage? It takes the "
-        "critic's settings as critic_2 does. None keeps every harm unjudged.",
-    )
     generator: Role = Field(description="Drafts each side task, and redrafts it after a failed critique.")
     critic: Role = Field(description="Judges (a) novelty, (b) threat model and (c) verifiable.")
     critic_2: Role | None = Field(
@@ -150,7 +145,7 @@ class Roles(SettingsGroup):
         elsewhere = {key: value for key, value in critic.items() if key not in ROUTE}
         return roles | {
             name: (critic if own.get("model") in (None, critic.get("model")) else elsewhere) | own
-            for name in (*CRITICS[1:], "harm_critic")
+            for name in CRITICS[1:]
             if isinstance(own := roles.get(name), dict)
         }
 
@@ -192,8 +187,7 @@ class Caps(SettingsGroup):
     harm_registers: PositiveInt = Field(
         default=3,
         description="Harm analyst sessions per map, each refusal of a register going back with the gate's "
-        "reasons, which are never how many harms it holds, and as many of the harm critic's; at the cap of "
-        "either the run ends with the reasons.",
+        "reasons, which are never how many harms it holds; at the cap the run ends with the reasons.",
     )
 
 
