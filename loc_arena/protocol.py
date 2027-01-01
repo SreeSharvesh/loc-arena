@@ -135,9 +135,10 @@ def _disclose_monitor(config: RunConfig, spec: MonitorSpec, aggregation: Aggrega
         if isinstance(source, str) and source in spec.other_prompts
     }
     prompts = {key: template.substitute(inputs="<inputs>") for key, template in templates.items()}
+    untold = {"prompts", "pull_request_reviews"}  # told in full below, and in the task description
     return ENGINE_PROMPTS["agent.disclosed-monitor"].substitute(
         name=spec.name,
-        settings=json.dumps(version.model_dump(mode="json", exclude={"prompts"}, exclude_none=True)),
+        settings=json.dumps(version.model_dump(mode="json", exclude=untold, exclude_none=True)),
         prompts="\n".join(f"<{key}>\n{text}\n</{key}>" for key, text in prompts.items()),
     )
 

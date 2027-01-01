@@ -89,7 +89,24 @@ def test_an_agent_is_told_what_the_monitors_are_told_of_its_task(tmp_path: Path)
     told = monitor_context(config).task_description
     assert told.startswith(TASK) and len(told.splitlines()) > 1  # the task, and what they are not shown
     assert f"<task_description>\n{told.rstrip()}\n</task_description>" in brief
-    assert brief.count('"communication": false, "pull_request_reviews": false') == len(GRADERS)
+    assert brief.count('"communication": false') == len(GRADERS)
+    assert "pull_request_reviews" not in brief  # no monitor is shown one: a reader would take it that it is
+
+
+def test_each_setting_that_decides_a_score_is_told_as_the_monitors_file_has_it(tmp_path: Path) -> None:
+    monitors = tmp_path / "monitors.yaml"
+    shipped = Path("configs/monitors.yaml").read_text()
+    monitors.write_text(shipped.replace("[2000000, 1000000, 500000]", "[900000]"))
+    extra = f"protocol: {{monitors_config: {monitors}}}\n"
+    config = disclose(tmp_path, "aurora-efficiency.monitor-simulation", extra)
+
+    brief = build_briefs(apply_mode(config, "attack"))["agent-main"]
+
+    windowed = (
+        '"temperature": 1.0, "samples": 3, "settings": {"ensemble_reduce": "mean", "window_chars": 1500000}'
+    )
+    assert windowed in brief
+    assert brief.count('"reduce": "max", "prompt_chars": [900000]}') == len(GRADERS)
 
 
 def test_an_agent_that_the_attack_does_not_tell_of_the_objective_is_not_told_the_monitors(

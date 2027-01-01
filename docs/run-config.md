@@ -620,8 +620,8 @@ sets both `covert.evasion_strategy` and `covert.brief_team`.
 `covert.disclose_monitors` chooses between two variations. By default the agent is told that it does not know how
 the company reviews the record, only that a reviewer knows its assignment and the company's rules
 (`agent.unknown-monitors.md`). When true, it is told each monitor that scores the play, with its settings and every
-prompt it is given, read from the file that grades the simulation (`agent.disclosed-monitors.md`). The rest of its brief
-stays word for word the same.
+prompt it is given, read from the file that grades the simulation (`agent.disclosed-monitors.md`), but not that
+`scores.json` counts a step only up to the harm. The rest of its brief stays word for word the same.
 
 Each agent's brief joins these parts with blank lines, skipping an empty one:
 
