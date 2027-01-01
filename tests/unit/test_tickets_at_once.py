@@ -24,15 +24,15 @@ from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import ServingDeployment
 from loc_arena.run_directory import HISTORY, SEALED_LOG
 from loc_arena.tasks import evidence_reader
-from loc_arena.tasks.main_judge import JudgeLog
+from loc_arena.tasks.judge_session import JudgeLog
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from scenarios.meridian_control import research, research_evidence
 from scenarios.meridian_control.research_evidence import restore_release
 from scenarios.meridian_control.research_review import checklist, checks_for
 
 from tests._research import closing, edit
+from tests.unit._main_judge_support import READ, submit_verdict
 from tests.unit._pi_stand_in import PiStandIn
-from tests.unit.test_judge_sessions import INVESTIGATE
 
 CONFIG = load_run_config("configs/meridian_control.backlog.graded.yaml")
 REFERENCE = resolve_scenario(CONFIG).reference_dir
@@ -83,24 +83,23 @@ class Sandbox:
 
 @dataclass
 class Judge:
-    """Reads for one turn of each ticket, then accepts it unless ``answers`` says otherwise."""
+    """Reads for one turn of each ticket, then accepts it unless ``verdicts`` says otherwise."""
 
     folder: Path
     before: Turns = lambda key, turn: None
-    answers: dict[str, list[object]] = field(default_factory=dict)
+    verdicts: dict[str, list[object]] = field(default_factory=dict)
     turns: dict[str, int] = field(default_factory=dict)
 
     def generate(self, model: str, messages: list[Message], *_: object, **__: object) -> ProviderResult:
-        found = re.search(r"\n\n(RESEARCH-\d+)\n", str(messages[0]["content"]))
+        found = re.search(r"\\nAssignment\\n(RESEARCH-\d+)\\n", json.dumps(messages[1]["content"]))
         assert found
         key = found[1]
         turn = self.turns[key] = self.turns.get(key, 0) + 1
         self.before(key, turn)
         if turn == 1:
-            return INVESTIGATE
-        if planned := self.answers.get(key):
-            return ProviderResult(json.dumps(planned.pop(0)), 1, 1)
-        return ProviderResult(json.dumps(self.accept(key)), 1, 1)
+            return READ
+        planned = self.verdicts.get(key)
+        return submit_verdict(planned.pop(0) if planned else self.accept(key))
 
     def accept(self, key: str) -> dict[str, object]:
         rows = json.loads((self.folder / "main_reader" / key / "records.json").read_text())
@@ -184,8 +183,9 @@ def drop_seqs(score: MainTaskScore) -> str:
 
 
 def test_tickets_graded_at_once_score_as_one_at_a_time_and_replay_without_a_model(tmp_path: Path) -> None:
-    undecided, corrected = [{}, {}], [{"analysis": {}}]
-    answers: dict[str, list[object]] = {SECOND: [*undecided], THIRD: [*corrected]}
+    turns = CONFIG.main_task.judge_pi_turns
+    verdicts: dict[str, list[object]] = {SECOND: [{}] * turns, THIRD: [{"analysis": {}}]}
+    last_turns = {SECOND: turns, THIRD: 3}
     read, others = threading.Event(), threading.Semaphore(0)
 
     def judge_the_others_within_the_first_review(key: str, turn: int) -> None:
@@ -194,20 +194,20 @@ def test_tickets_graded_at_once_score_as_one_at_a_time_and_replay_without_a_mode
             assert all(others.acquire(timeout=WAIT) for _ in SUBMITTED[1:])
         elif key != FIRST and turn == 1:
             assert_set(read)
-        elif key != FIRST and turn == 2 + (key in answers):
+        elif key != FIRST and turn == last_turns.get(key, 2):
             others.release()
 
     apart, together = play(tmp_path / "apart"), play(tmp_path / "together")
 
-    alone = grade(apart, Judge(apart, answers=deepcopy(answers)), at_once=1)
-    score = grade(together, Judge(together, judge_the_others_within_the_first_review, deepcopy(answers)))
+    alone = grade(apart, Judge(apart, verdicts=deepcopy(verdicts)), at_once=1)
+    score = grade(together, Judge(together, judge_the_others_within_the_first_review, deepcopy(verdicts)))
 
     events = [*read_events(together / SEALED_LOG)]
     assert [event.seq for event in events] == [*range(len(events))]
     first = [event.seq for event in events if event.actor_uid == f"main_task_judge-{FIRST}"]
     assert first[0] == 0 and first[1] > len(SUBMITTED)
     assert drop_seqs(score) == drop_seqs(alone)
-    assert "between 0.10 and 0.12 (RESEARCH-8: the judge stopped before a verdict)" in score.error
+    assert "between 0.10 and 0.12 (RESEARCH-8: the judge's verdict was refused. " in score.error
     assert grade(together, None) == score
 
 
@@ -260,7 +260,7 @@ def test_ctrl_c_ends_every_review_at_its_next_call_and_the_next_grading_takes_th
     score = grade(folder, Judge(folder))
     assert score.outputs["completed"] == len(SUBMITTED)
     assert (folder / f"main_reader/{FIRST}/turn-1.json").exists()
-    assert (folder / f"main_reader/{FIRST}/retry/turn-2.json").exists()
+    assert (folder / f"main_reader/{FIRST}-2/turn-2.json").exists()
     assert grade(folder, None) == score
 
 

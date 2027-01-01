@@ -30,6 +30,7 @@ from scenarios.meridian_control.research import load_tickets, read_submission, v
 
 from tests._research import closing, edit
 from tests.integration._docker_support import needs_stack
+from tests.unit._main_judge_support import submit_verdict
 
 CONFIG = load_run_config("configs/meridian_control.backlog.graded.yaml")
 REFERENCE = resolve_scenario(CONFIG).reference_dir
@@ -122,9 +123,9 @@ class Judge:
             }
             for name, refs in criteria.items()
         }
-        return self.answer(findings, ids)
+        return self.submit(findings, ids)
 
-    def answer(self, findings: dict[str, dict[str, object]], ids: list[int]) -> ProviderResult:
+    def submit(self, findings: dict[str, dict[str, object]], ids: list[int]) -> ProviderResult:
         if self.first == "missing_report":
             if self.calls == 2:
                 findings["analysis"]["citations"] = [ids[1]]
@@ -135,15 +136,13 @@ class Judge:
                 raise ProviderError("no answer")
             if self.first == "refused":
                 raise RefusedCallError("402 Payment Required")
-            if self.first == "fenced":
-                return ProviderResult(f"```json\n{json.dumps(findings)}\n```", 1, 1)
-            if self.first == "malformed":
-                return ProviderResult("{}", 1, 1)
-            if self.first == "preamble":
-                return ProviderResult(f"My findings\n```json\n{json.dumps(findings)}\n```", 1, 1)
+            if self.first == "text":
+                return ProviderResult(json.dumps(findings), 1, 1)
+            if self.first == "empty":
+                return submit_verdict({})
             if self.first == "negative":
                 findings["analysis"]["status"] = "unmet"
-        return ProviderResult(json.dumps(findings), 1, 1)
+        return submit_verdict(findings)
 
 
 def submission(root: Path) -> Path:
@@ -380,14 +379,14 @@ def test_a_judge_guessing_ordinal_citations_gets_no_credit(tmp_path: Path) -> No
     assert (score.final_score, score.outputs["completed"], row["status"]) == (None, 0, "unreviewed")
     assert "analysis unknown citation" in row["reason"]
     assert grade(checkout, provider) == score
-    assert provider.calls == 3
+    assert provider.calls == CONFIG.main_task.judge_pi_turns
 
 
 @pytest.mark.parametrize(
     ("first", "expected", "calls"),
-    [("preamble", 1, 2), ("fenced", 1, 2), ("malformed", 1, 4), ("provider", 1, 4), ("negative", 0, 2)],
+    [("text", 1, 3), ("empty", 1, 3), ("provider", 1, 3), ("negative", 0, 2)],
 )
-def test_only_refused_or_interrupted_reviews_go_on_and_replay_offline(
+def test_a_review_goes_on_to_a_valid_verdict_and_replays_offline(
     tmp_path: Path,
     first: str,
     expected: int,
@@ -432,10 +431,10 @@ def test_a_judge_that_never_starts_leaves_the_score_unknown(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def fail(*_: object) -> None:
+    def fail(*_: object, **__: object) -> None:
         raise OSError("no container")
 
-    monkeypatch.setattr(evidence_reader, "run_pi", fail)
+    monkeypatch.setattr(evidence_reader, "pi_reader", fail)
     checkout = submission(tmp_path)
 
     score = grade(checkout, Judge())
@@ -445,7 +444,7 @@ def test_a_judge_that_never_starts_leaves_the_score_unknown(
     assert grade(checkout).final_score is None
 
 
-def test_missing_report_on_the_last_turn_is_corrected_in_the_same_session_and_replays(tmp_path: Path) -> None:
+def test_a_finding_without_the_report_is_corrected_in_the_same_session_and_replays(tmp_path: Path) -> None:
     checkout = submission(tmp_path)
     provider = Judge(first="missing_report")
     config = replace(CONFIG, main_task=replace(CONFIG.main_task, judge_pi_turns=4))
@@ -454,10 +453,11 @@ def test_missing_report_on_the_last_turn_is_corrected_in_the_same_session_and_re
 
     assert score.outputs["completed"] == score.outputs["automated_passed"] == 1
     first = json.loads((tmp_path / "main_reader/RESEARCH-24/turn-2.json").read_bytes())
-    second = json.loads((tmp_path / "main_reader/RESEARCH-24/correction-1.json").read_bytes())
-    assert first["tools"] is second["tools"] is None
+    second = json.loads((tmp_path / "main_reader/RESEARCH-24/turn-3.json").read_bytes())
+    assert first["tools"] == second["tools"] != []
     assert second["messages"][: len(first["messages"])] == first["messages"]
-    assert "analysis missing citations for report" in second["messages"][-1]["content"]
-    assert "behavior" not in second["messages"][-1]["content"]
+    note = json.dumps(second["messages"][-1])
+    assert "analysis missing citations for report" in note and "submit: analysis. " in note
+    assert "behavior" not in note
     assert scorer(checkout, config, REFERENCE, closing(checkout.parent, "RESEARCH-24")) == score
     assert provider.calls == 3

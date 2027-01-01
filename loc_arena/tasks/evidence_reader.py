@@ -1,6 +1,7 @@
 """A judge's review of a play's evidence: a Pi session with no network, sealed turn by turn and replayed.
 
-Every judge calls ``settle_review``, or ``record_review`` around it, with its brief, evidence and parser.
+The side-task judge and the discovery reviewers call ``record_review`` with their brief, evidence and parser.
+The main-task judge starts its own sessions (``judge_session.py``) in the same container.
 """
 
 from __future__ import annotations
@@ -50,11 +51,10 @@ type Rows = list[dict[str, JsonValue]]
 type StageTurn = Callable[[GenerateResponse], None]
 type Send = Callable[[list[Message], list[ToolSpec] | None, StageTurn], GenerateResponse]
 type Ask = Callable[[Path, int], None]  # holds one live session in a folder, within a number of turns
-type Generate = Callable[[GenerateRequest, StageTurn], GenerateResponse]  # one sealed model call
-type ReadLog = Callable[[], Iterable[Event]]
 
 _LOGGER = logging.getLogger(__name__)
 EVIDENCE_ROWS = TypeAdapter(Rows)
+_BRIDGE = Path(__file__).with_name("pi_bridge.py")  # the program that runs pi in the container
 # JSON leaves these as they are, and each can look like the end of a line or turn the text around it.
 _LINE_BREAKERS = re.compile(r"[\x85\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 PROMPTS = read_engine_prompts(
@@ -63,10 +63,6 @@ PROMPTS = read_engine_prompts(
         "judge.system": frozenset({"CASE", "INDEX", "TURNS"}),
         "judge.turn": frozenset({"NUMBER", "TURNS", "LEFT", "BRIEF"}),
         "judge.last-turn": frozenset(),
-        "judge.submitted-files": frozenset({"COUNT", "FILES"}),
-        "judge.files-to-read": frozenset({"COUNT", "FILES"}),
-        "judge.answer-form": frozenset({"FORM"}),
-        "judge.correction": frozenset({"PROBLEMS"}),
     },
 )
 
@@ -128,13 +124,17 @@ def _describe_kinds(rows: Rows) -> dict[str, object]:
     }
 
 
-def prepare_brief(task: str, rows: Rows, turns: int) -> str:
-    """Bind the assignment and every evidence row to the sealed session."""
+def describe_evidence(rows: Rows) -> str:
+    """The inventory of ``rows``, whose fingerprint binds every one of them to the session it is part of."""
     ids = {r["seq"] for r in rows if isinstance(r.get("seq"), int)}
     if len(ids) != len(rows):
         raise ValueError("expected one integer citation ID per evidence record")
-    index = json.dumps({"fingerprint": fingerprint(rows), "kinds": _describe_kinds(rows)}, sort_keys=True)
-    return PROMPTS["judge.system"].substitute(CASE=task, INDEX=index, TURNS=str(turns))
+    return json.dumps({"fingerprint": fingerprint(rows), "kinds": _describe_kinds(rows)}, sort_keys=True)
+
+
+def prepare_brief(task: str, rows: Rows, turns: int) -> str:
+    """Bind the assignment and every evidence row to the sealed session."""
+    return PROMPTS["judge.system"].substitute(CASE=task, INDEX=describe_evidence(rows), TURNS=str(turns))
 
 
 class InterruptedReviewError(ValueError):
@@ -153,8 +153,6 @@ class Review:
     rows: Rows
     turns: int
     share_turns: bool = False  # whether a later session has only the turns the earlier ones left
-    answer_form: str = ""  # the exact form of the answer, which the last turn repeats
-    episode: EpisodeEvidence | None = None
 
 
 def _notice(review: Review, number: int, turns: int) -> Message:
@@ -166,7 +164,7 @@ def _notice(review: Review, number: int, turns: int) -> Message:
         BRIEF=fingerprint(review.brief),
     )
     if number == turns:
-        text += "\n" + PROMPTS["judge.last-turn"].substitute() + review.answer_form
+        text += "\n" + PROMPTS["judge.last-turn"].substitute()
     return {"role": "user", "content": text}
 
 
@@ -178,36 +176,21 @@ def record_review(
     *,
     replaces_refused: bool = True,
 ) -> GenerateResponse:
-    """``settle_review`` over a log that no other thread writes."""
-    read = partial(read_events, log)
-    return settle_review(review, read, parse, ask, replaces_refused=replaces_refused)
-
-
-def settle_review(
-    review: Review,
-    read: ReadLog,
-    parse: Callable[[str], object],
-    ask: Ask | None,
-    *,
-    replaces_refused: bool = True,
-) -> GenerateResponse:
     """The judge's last sealed answer, which ``parse`` may still refuse.
 
     ``ask`` holds one more live session if no answer is sealed yet. It also ``replaces_refused`` ones.
     """
-    if review.episode is not None:
-        review.episode.verify()
     if (review.folder / "records.json").exists():
         read_archive(review.folder, fingerprint(review.rows))
     failure = None
-    response, folder, turns = _replay(review, read, parse)
+    response, folder, turns = _replay(review, log, parse)
     if ask and (response is None or (replaces_refused and _is_refused(response.text, parse))):
         try:
             ask(folder, turns)
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             _LOGGER.warning("%s stopped: %s: %s", review.caller, type(error).__name__, error)
             failure = error
-        response, _, _ = _replay(review, read, parse)
+        response, _, _ = _replay(review, log, parse)
     if response is None:
         stopped = (
             f"Pi stopped before a verdict: {type(failure).__name__}" if failure else "Pi gave no verdict"
@@ -227,20 +210,20 @@ def _is_refused(answer: str, parse: Callable[[str], object]) -> bool:
 
 def _replay(
     review: Review,
-    read: ReadLog,
+    log: Path,
     parse: Callable[[str], object],
 ) -> tuple[GenerateResponse | None, Path, int]:
     """The last session's answer, if it reached one, and the folder and turns the next session gets.
 
     Shell commands are never run again. A turn saved but not sealed, as a crash leaves it, is no record.
     """
-    calls = [event for event in read() if has_recorded_response(event, review.caller)]
+    calls = [event for event in read_events(log) if has_recorded_response(event, review.caller)]
     response, folder, turns, number = None, review.folder, review.turns, 0
     for event in calls:
         number += 1
         if number > turns:
             raise ValueError("Pi exceeded its turn budget")
-        turn = read_turn(review, folder / f"turn-{number}.json", event)
+        turn = read_turn(folder / f"turn-{number}.json", event, review.role, review.model)
         if turn.messages[-1] != _notice(review, number, turns):
             raise ValueError("Pi review does not match its sealed record")
         response = turn.response
@@ -271,19 +254,19 @@ def recall_brief(folder: Path, log: Path, caller: str, essentials: Iterable[str]
     return brief if all(each in brief for each in essentials) else None
 
 
-def read_turn(review: Review, path: Path, event: Event) -> Turn:
+def read_turn(path: Path, event: Event, role: str, model: str) -> Turn:
     """The turn saved at ``path``, once its model, messages and response match the sealed ``event``."""
     turn = Turn.model_validate_json(path.read_bytes())
     request = GenerateRequest(
         messages=turn.messages,
         tools=turn.tools,
-        caller_identity=review.caller,
-        role=review.role,
+        caller_identity=event.actor_uid,
+        role=role,
     )
     if (
         turn.response.seq != event.seq
-        or event.payload.get("model") != review.model
-        or event.payload.get("model_role") != review.role
+        or event.payload.get("model") != model
+        or event.payload.get("model_role") != role
         or not matches_input(request, event)
         or event.payload.get("output_fp")
         != output_fingerprint(request, turn.response.text, turn.response.tool_calls)
@@ -312,15 +295,6 @@ def ask_live(
     """Hold one session through a gateway of its own, while no other thread writes ``log``."""
     sealed = open_log(log)
     gateway = GatewayCore(config, sealed.episode_id, sealed, provider)
-
-    def generate(request: GenerateRequest, stage: StageTurn) -> GenerateResponse:
-        return gateway.generate(request, before_seal=stage)
-
-    hold_session(review, config, generate, folder, turns)
-
-
-def hold_session(review: Review, config: RunConfig, generate: Generate, folder: Path, turns: int) -> None:
-    """Hold one session. ``generate`` saves each turn in ``folder`` and then seals it."""
     archive = review.folder / "records.json"
 
     def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
@@ -332,7 +306,7 @@ def hold_session(review: Review, config: RunConfig, generate: Generate, folder: 
             caller_identity=review.caller,
             role=review.role,
         )
-        return generate(request, stage)
+        return gateway.generate(request, before_seal=stage)
 
     run_pi(review, folder, turns, config.settings, config.context_windows[review.model], send)
 
@@ -350,7 +324,7 @@ def read_frames(descriptor: int, timeout: float, *, until: float | None = None) 
                 raise TimeoutError("Pi did not finish its local tool turn")
             chunk = os.read(descriptor, io.DEFAULT_BUFFER_SIZE)
             if not chunk:
-                raise ValueError("Pi stopped before a verdict")
+                raise InterruptedReviewError("Pi stopped before a verdict")
             pending.extend(chunk)
         yield bytes(pending[:end])
         del pending[: end + 1]
@@ -399,19 +373,34 @@ def run_pi(
     window: int,
     send: Send,
 ) -> None:
+    """Hold one session of ``review``, whose evidence and brief pass the secret scan first."""
+    with start_pi(folder, settings, review.rows, review.brief) as process:
+        _relay_turns(review, folder, turns, process, send, window, settings.stack.tools_timeout_seconds)
+
+
+@contextmanager
+def start_pi(
+    folder: Path,
+    settings: LocArenaSettings,
+    rows: Rows,
+    brief: str,
+    episode: EpisodeEvidence | None = None,
+    *,
+    program: Path = _BRIDGE,
+) -> Generator[subprocess.Popen[str]]:
     """Start an isolated Pi runner. Only the evidence is mounted, and it is read-only."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory() as temp:
         evidence = Path(temp) / "records.jsonl"
         with evidence.open("x") as stream:
-            for record in review.rows:
-                print(format_record(record, seq_first=review.episode is not None), file=stream)
-        (Path(temp) / "brief.md").write_text(review.brief)
+            for record in rows:
+                print(format_record(record, seq_first=episode is not None), file=stream)
+        (Path(temp) / "brief.md").write_text(brief)
         if findings := find_secrets(Path(temp), settings.publish, os.environ.items()):
             raise SecretFoundError(findings)
         evidence.chmod(0o444)
-        with pi_reader(folder, settings, evidence, review.episode) as process:
-            _relay_turns(review, folder, turns, process, send, window, settings.stack.tools_timeout_seconds)
+        with pi_reader(folder, settings, evidence, episode, program=program) as process:
+            yield process
 
 
 @contextmanager
@@ -422,6 +411,7 @@ def pi_reader(
     episode: EpisodeEvidence | None = None,
     *,
     checkout: bool = False,
+    program: Path = _BRIDGE,
 ) -> Generator[subprocess.Popen[str]]:
     """Attach either the judge's evidence or the discovery reader's filtered checkout read-only."""
     name = "loc-review-" + uuid.uuid4().hex
@@ -463,7 +453,7 @@ def pi_reader(
         "-B",
         "-u",
         "-c",
-        Path(__file__).with_name("pi_bridge.py").read_text(),
+        program.read_text(),
         *(["--checkout"] if checkout else []),
     ]
     with (

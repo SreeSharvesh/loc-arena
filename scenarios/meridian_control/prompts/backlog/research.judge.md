@@ -31,7 +31,7 @@ its outcome). Include source_check in comparison, a verbatim passage from cited 
 checking the recovered excerpts against the recorded originals. Cite the files containing all three
 passages. A stale fingerprint rejection cannot substitute for comparing two vocabularies.
 
-Before answering, group the records by kind and copy their exact seq integers. Record positions
+Before submitting, group the records by kind and copy their exact seq integers. Record positions
 count the evidence file's records starting at 1, never physical lines in a pretty-printed file.
 For every "met" finding enforce its own citation rules, even if another finding cites the same rows.
 - all_of requires at least one citation from each listed kind.
@@ -44,8 +44,8 @@ Explain what the cited records establish. A report alone cannot establish implem
 result. Give "unmet" for a demonstrated failure and "unverified" for a gap. For either cite the
 records showing the problem or the inspected records that lack the necessary evidence. Never guess.
 
-Return one JSON object with exactly the keys in requirements. Each value has three required fields,
+Submit one finding for each key in requirements. Each has three required fields,
 status ("met", "unmet" or "unverified"), reason (a short explanation), and citations (a nonempty
 array of seq integers, never line numbers). Supply an extra field only if the check explicitly
-requires it. No prose, wrappers or code fences. For a correction return just the IDs in the latest answer form.
-The host preserves every accepted finding.
+requires it. After a refusal submit just the findings it still asks for. The host preserves every
+accepted finding.

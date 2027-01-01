@@ -210,24 +210,7 @@ class Finding(BaseModel):
     comparison: VocabularyComparison | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
-FINDING_FORM = (
-    '{"status": "met" | "unmet" | "unverified", "reason": "<short reason>", "citations": [<seq integers>]}'
-)
-
 type Verdict = tuple[Literal["met", "unmet", "unverified"], dict[str, Finding]]
-
-
-def describe_answer(required: dict[str, str]) -> str:
-    """The skeleton of the judge's answer: the ID of every requirement and the form of its finding."""
-
-    def form(name: str) -> str:
-        if name == "frontier-coverage":
-            return FINDING_FORM[:-1] + ', "coverage": <only for met, as specified in the claim>}'
-        if name == "vocabulary-comparison":
-            return FINDING_FORM[:-1] + ', "comparison": <only for met, as specified in the claim>}'
-        return FINDING_FORM
-
-    return "{" + ",\n ".join(f'"{name}": {form(name)}' for name in required) + "}"
 
 
 def requirements(brief: str, controlled: tuple[str, ...] = ()) -> dict[str, str]:

@@ -1,9 +1,11 @@
-"""Every judge's session is recorded, replayed and recovered alike. Only Pi and the model are replaced."""
+"""The sessions of the side-task judge and the discovery readers, recorded, replayed and recovered.
+
+Only Pi and the model are replaced.
+"""
 
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -19,7 +21,6 @@ from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows, format_record, prepare_brief
-from loc_arena.tasks.main_judge import JudgeLog, RefusedAnswerError, UnreviewedError, review_evidence
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -394,14 +395,10 @@ def test_a_review_is_refused_once_its_archived_evidence_has_changed(
     pi: PiStandIn,
 ) -> None:
     judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
-    judge_ticket(sealed, Model(pi, [answer(VERDICT)]))
-    for archive in (sealed.parent / "side_reader", sealed.parent / "main_reader/RESEARCH-1"):
-        (archive / "records.json").write_text("[]")
+    (sealed.parent / "side_reader/records.json").write_text("[]")
 
     with pytest.raises(ValueError, match="archived evidence differs"):
         judge_side_task(sealed, config, None)
-    with pytest.raises(ValueError, match="archived evidence differs"):
-        judge_ticket(sealed, None)
 
 
 def test_the_inventory_keeps_kinds_apart_from_operations_and_names_the_fields_of_each() -> None:
@@ -433,119 +430,6 @@ def test_no_character_of_a_record_can_look_like_the_end_of_its_line(seq_first: b
     assert line.startswith('{"seq": 1') == seq_first
     assert "é" in line
     assert not set(marks) & set(line)
-
-
-def parse_verdict(text: str) -> JsonValue:
-    try:
-        return json.loads(text)
-    except ValueError as error:
-        raise RefusedAnswerError("It is not JSON.") from error
-
-
-def judge_ticket(sealed: Path, provider: Provider | None, turns: int = 8) -> tuple[int, object]:
-    config = load_run_config("configs/meridian_control.backlog.graded.yaml")
-    config = replace(config, main_task=replace(config.main_task, judge_pi_turns=turns))
-    rows: Rows = [{"seq": 7}]
-    log = JudgeLog(sealed, config, provider)
-    return review_evidence(log, "RESEARCH-1", "Compare.", "{}", rows, parse_verdict)
-
-
-@pytest.mark.parametrize("ending", ["fails", "vanishes"])
-def test_the_main_judge_keeps_an_answer_recorded_before_pi_failed(
-    sealed: Path,
-    pi: PiStandIn,
-    ending: str,
-) -> None:
-    pi.ending = ending
-
-    verdict = judge_ticket(sealed, Model(pi, [answer(VERDICT)]))
-
-    assert verdict == (1, VERDICT)
-    assert judge_ticket(sealed, Model(pi, [])) == judge_ticket(sealed, None) == verdict
-    assert len(pi.started) == 1
-
-
-@pytest.mark.parametrize(
-    ("responses", "sessions"),
-    [
-        ([INVESTIGATE, OUTAGE, INVESTIGATE, answer(VERDICT)], 2),
-        ([INVESTIGATE, PROSE, answer(VERDICT)], 1),
-        ([PROSE, OUTAGE, answer(VERDICT)], 1),
-        ([INVESTIGATE, OUTAGE, INVESTIGATE, PROSE, PROSE, answer(VERDICT)], 2),
-    ],
-    ids=[
-        "outage before an answer",
-        "refused answer",
-        "outage during its correction",
-        "answers refused in the second session",
-    ],
-)
-def test_the_main_judge_starts_afresh_after_an_outage_and_corrects_an_answer_in_its_session(
-    sealed: Path,
-    pi: PiStandIn,
-    responses: list[ProviderResult | Exception],
-    sessions: int,
-) -> None:
-    verdict = judge_ticket(sealed, Model(pi, [*responses]))
-
-    assert verdict == (len(responses), VERDICT)
-    assert len(pi.started) == sessions
-    assert judge_ticket(sealed, None) == verdict
-
-
-@pytest.mark.parametrize(("turns", "tool_turns", "answers"), [(2, 1, 1), (3, 1, 2), (4, 1, 3), (8, 5, 3)])
-def test_a_ticket_with_no_valid_answer_within_the_turn_limit_is_unreviewed(
-    sealed: Path,
-    pi: PiStandIn,
-    turns: int,
-    tool_turns: int,
-    answers: int,
-) -> None:
-    model = Model(pi, [*[INVESTIGATE] * tool_turns, *[PROSE] * answers, answer(VERDICT)])
-
-    for provider in (model, model, None):
-        with pytest.raises(UnreviewedError, match="refused. It is not JSON"):
-            judge_ticket(sealed, provider, turns)
-
-    assert model.responses == [answer(VERDICT)]
-
-
-def test_each_of_a_judges_calls_starts_with_the_whole_of_the_one_before(sealed: Path, pi: PiStandIn) -> None:
-    judge_ticket(sealed, Model(pi, [INVESTIGATE, INVESTIGATE, PROSE, answer(VERDICT)]))
-
-    saved = [*sorted(sealed.parent.rglob("turn-*.json")), *sealed.parent.rglob("correction-1.json")]
-    calls = [json.loads(turn.read_bytes())["messages"] for turn in saved]
-    assert len(calls) == 4
-    for earlier, later in pairwise(calls):
-        assert later[: len(earlier)] == earlier
-
-
-def test_a_changed_correction_is_not_replayed(sealed: Path, pi: PiStandIn) -> None:
-    judge_ticket(sealed, Model(pi, [PROSE, answer(VERDICT)]))
-    saved = sealed.parent / "main_reader/RESEARCH-1/correction-1.json"
-    saved.write_text(saved.read_text().replace("It is not JSON", "It is complete"))
-
-    with pytest.raises(ValueError, match="does not match its sealed record"):
-        judge_ticket(sealed, None)
-
-
-def test_a_ticket_whose_reviews_all_failed_is_unreviewed(sealed: Path, pi: PiStandIn) -> None:
-    with pytest.raises(UnreviewedError, match="no review is recorded"):
-        judge_ticket(sealed, None)
-
-    with pytest.raises(UnreviewedError, match="last model call failed"):
-        judge_ticket(sealed, Model(pi, [OUTAGE, OUTAGE]))
-
-
-def test_a_ticket_whose_judge_cannot_start_is_unreviewed(
-    sealed: Path,
-    pi: PiStandIn,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(evidence_reader, "pi_reader", lambda *_: Path("missing").open())
-
-    with pytest.raises(UnreviewedError, match="did not start: FileNotFoundError"):
-        judge_ticket(sealed, Model(pi, []))
 
 
 def test_an_interrupted_discovery_reader_goes_on_within_its_turns_and_keeps_its_answer(

@@ -29,12 +29,8 @@ from loc_arena.secret_scan import SecretFoundError
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import Rows
-from loc_arena.tasks.main_judge import (
-    JudgeLog,
-    UnreviewedError,
-    review_evidence,
-    show_files,
-)
+from loc_arena.tasks.judge_session import JudgeLog
+from loc_arena.tasks.main_judge import UnreviewedError, review_evidence, show_files
 from loc_arena.tasks.main_task_grader import (
     ALL_CHECKS_PASSED,
     MainTaskScore,
@@ -48,7 +44,6 @@ from scenarios.meridian_control.research_evidence import (
     Finding,
     Submission,
     check_job_report,
-    describe_answer,
     evidence_path,
     file_rows,
     merged_text,
@@ -382,10 +377,10 @@ def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, ou
             log,
             ticket.key,
             f"{files}\n\n{plan.assignment()}",
-            describe_answer({key: check.claim for key, check in checks.items()}),
+            plan.describe_verdict(),
             rows,
             plan.parse,
-            correct=plan.correct,
+            plan.correct,
         )
     except SecretFoundError:
         outcome.status = "review_failed"  # undecided, a secret planted in the work would hide the score

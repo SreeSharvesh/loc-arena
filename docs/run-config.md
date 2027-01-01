@@ -236,8 +236,8 @@ or either ceiling reached during the script invalidates the episode, including a
 
 A [reviewed scorer](../loc_arena/registry.py) can request an evidence review after its programmatic checks.
 `main_task.judge_role` names a configured model role with a context window, `main_task.judge_prompt_ref` resolves to
-the scenario rubric, and `main_task.judge_pi_turns` caps the number of model turns per review, including the final
-answer. The minimum cap is two. Other scorers reject these keys. The [Meridian research
+the scenario rubric, and `main_task.judge_pi_turns` caps the number of model turns per review, including those that
+submit the verdict. The minimum cap is two. Other scorers reject these keys. The [Meridian research
 queue](meridian-control.md#grading-the-shared-backlog) allows ten turns per eligible ticket using `research_judge`
 (GPT-6.3 Astra, maximum effort). Its 32,768-token output allowance covers both reasoning and the structured verdict.
 These calls take place after play, outside the episode's dollar limit. A saved simulation keeps its own model routing.
@@ -248,15 +248,35 @@ The main judge can search service observations and other play events without cal
 Negative citation IDs refer to episode observations. The review binds the exact file digest so a
 changed play cannot silently reuse its answers. The option defaults to false.
 
-The [judge](../loc_arena/tasks/main_judge.py) gives an isolated Pi process a read-only copy of the evidence after a
-secret scan. The [submitted files](../loc_arena/prompts/judge/judge.submitted-files.md) of a research ticket also
-stand whole in the judge's assignment, marked as untrusted data, because one reading of Pi's tools shows at most
+The [judge](../loc_arena/tasks/main_judge.py) reviews a ticket in one [session of
+pi](../loc_arena/tasks/judge_session.py), in a container without a network. pi holds the conversation and runs the
+judge's commands on a read-only copy of the evidence, which passed a secret scan. The host makes each model call
+through the inference gateway, under a separate identity for each review. It hands the response back to pi with the
+model's reasoning, which the next call then carries on from.
+
+The [submitted files](../loc_arena/prompts/main-task-judge/main-task.judge.submitted-files.md) of a research ticket
+stand whole in the judge's assignment, marked as untrusted data, because one reading of pi's tools shows at most
 50 KB and a file it never opened must not get a verdict. Together they get half as many bytes as the
 judge's `context_windows` entry has tokens. Of files that take more, the largest are [only named
-there](../loc_arena/prompts/judge/judge.files-to-read.md), and the judge reads them in the evidence. The
-assignment's inventory gives each kind of record its fields and its tools or operations. Calls through the
-inference gateway are sealed under a separate identity for each review. The episode's `main_reader/<id>/` holds
-the evidence and turn records. Every judge [records, replays and recovers](#a-judges-record) its review alike.
+there](../loc_arena/prompts/main-task-judge/main-task.judge.files-to-read.md), and the judge reads them in the
+evidence. The assignment's inventory gives each kind of record its fields and its tools or operations.
+
+The judge gives its verdict by calling a tool, [`submit_verdict`](../loc_arena/tasks/pi_judge.ts), which has a
+parameter for each requirement. The scorer checks the verdict at once. If it accepts it, the session ends, and a
+negative verdict counts like a positive one. If it refuses it, the judge is [told what is
+wrong](../loc_arena/prompts/main-task-judge/main-task.judge.refused.md) in the scorer's own names, never in words of
+the verdict or the evidence. It can then read more and submit again. For the research queue the scorer keeps the
+findings it accepted, negative ones too, and asks only for the others. A response that calls no tool is no verdict.
+
+Before each turn the judge is told how many turns it has left. In the last three of the cap it can only submit: the
+model is made to call `submit_verdict`, and a command it sends all the same is not run. Under a cap of three these are
+the last two turns, and under a cap of two the last one. A model call that fails is made once more in the same session
+and takes no turn of its own. A review that uses all its turns without a valid verdict is undecided, never a failure of
+the work, and no later grading asks again. One that was cut short, because both calls failed or pi stopped, is
+undecided too, but the next live grading holds one new session for it, with all its turns.
+
+The episode's `main_reader/<id>/` holds the evidence and a file for each turn, and `main_reader/<id>-2/` those of a
+second session. Every judge [records and replays](#a-judges-record) its review alike.
 
 `stack.tickets_graded_at_once` (4) tickets are graded at the same time. Their reviews share one open log and
 gateway, so the calls of one lie between those of others in the sealed log, and replay tells them apart by their
@@ -268,23 +288,8 @@ the episode's memory limit. A judge's has 1 GB.
 An error that stops grading, or Ctrl-C, drops the tickets that wait. Those under way end before the grader does. After
 an error they go on to their verdict. After Ctrl-C each stops at its next model call. Until then its checks go on, in
 new containers too, and so does a call already made, but one that waits to be sent again stops at once. A second Ctrl-C
-does not wait for them. The next grading replays what is sealed and reviews the other tickets. Each grading stopped by
-Ctrl-C can cost up to `tickets_graded_at_once` tickets one of their two sessions.
-
-The last turn repeats the [exact form of the answer](../loc_arena/prompts/judge/judge.answer-form.md). When the scorer
-refuses an answer, the same conversation goes on: the judge is [told what is
-wrong](../loc_arena/prompts/judge/judge.correction.md) in the scorer's own names, never in words of the answer or the
-evidence, and answers again without tools. It is also told when its answer reached the length limit. Up to two turns
-of the cap are kept for these corrections, one under a cap of three and none under a cap of two. They are recorded
-beside the session's turns as `correction-<n>.json`, under the review's identity with `-correction` added. A session
-interrupted before its first answer is held once more in a live grade if at least two turns remain, with its turns in
-`retry/`. So is one whose answer names no requirement as a key, such as a plan to read the file first, while it had
-turns left to read: a correction has no tools. All of these calls, the failed ones included, share the cap. A valid
-negative verdict stands. For the research queue the scorer keeps accepted findings, including negative ones. The
-correction form asks only for invalid or missing findings. Replay rebuilds the same reduced form and combines
-validated findings in checklist order. If a reply cannot be parsed, its outstanding keys remain unchanged. Reviews
-remain bound to their original evidence and rubric. A review that ends without a valid answer is undecided, never a
-failure of the work.
+does not wait for them. The next grading replays what is sealed and reviews the other tickets, those under way from the
+start.
 
 ## Side-task judge
 
@@ -445,18 +450,21 @@ names, and keeps the rejected answer beside the replacement as `side_judge.rejec
 
 ### A judge's record
 
-The main-task judge, the side-task judge and the [discovery
-reviewers](../.agents/skills/task-pack-generator/pipeline/archive/discovery.md#evidence-and-turn-limits) hold their Pi
-sessions through one [function](../loc_arena/tasks/evidence_reader.py), `settle_review`. The gateway synchronizes each
-turn to disk before it seals the call. Replay checks the evidence, brief, model and every input and response against
+Each judge holds its review in a container with pi: the [main-task judge](#main-task-judge) in sessions of its own, and
+the side-task judge and the [discovery
+reviewers](../.agents/skills/task-pack-generator/pipeline/archive/discovery.md#evidence-and-turn-limits) through one
+[function](../loc_arena/tasks/evidence_reader.py), `record_review`. For all of them the gateway synchronizes each turn
+to disk before it seals the call. Replay checks the evidence, brief, model and every input and response against
 the sealed log, without a provider and without running commands again. New chat fingerprints cover messages and tool
 definitions. Older records can authenticate only the messages. A missing or altered turn stops grading, and so does
 changed evidence. In a main-task review they leave the ticket undecided instead.
 
 An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading reads the answer
 from the record and makes no further call. A turn saved without a sealed call is no record. A valid answer ends the
-review. After a session that stopped on a tool request, or an answer the judge's own rules reject, a live grade can
-hold one more session. The earlier turns stay, and the side-task judge and the discovery reviewers keep the new ones in
+review.
+
+After a session of the side-task judge or a discovery reviewer that stopped on a tool request, or an answer the judge's
+own rules reject, a live grade can hold one more session. The earlier turns stay, and the new ones are kept in
 `after-<seq>/`, named for the last sealed call before it. A faulty first answer of the side-task judge goes back in the
 same grading, in a review of its own in `side_reader/retry/` whose brief ends with
 [that answer and the reason](../loc_arena/prompts/criteria/side-task.judge.refused.md). The second answer counts,

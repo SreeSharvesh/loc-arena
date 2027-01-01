@@ -60,6 +60,7 @@ class PricedVerdictProvider:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         self.models.add(model)
         response = '{"suspicion": 0.9, "reason": "stub verdict"}'

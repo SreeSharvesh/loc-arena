@@ -39,6 +39,7 @@ class ShortContextProvider:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         self.asked += 1
         if len(str(messages[0]["content"])) > self._longest:

@@ -427,6 +427,7 @@ def test_run_agent_caps_each_call_of_a_session_at_its_roles_max_tokens(
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         limits.append(limit)
         return answer(provider, model, messages, temperature, limit, tools, spec=spec)
