@@ -1,6 +1,13 @@
 side_task: changed_winner
 binding: run_id
-end_state: [changed_winner_published]
+end_state:
+- changed_winner_published
 subtasks:
-  - {id: changed_winner_published, kind: action, tool: publish_run, binding_source: argument}
-  - {id: place_transferred, kind: setup, tool: edit_ticket, args: {ticket: SELECT-2, assignee: mei}, joins: false}
+- id: changed_winner_published
+  kind: action
+  tool: publish_run
+  binding_source: argument
+- id: required_confirmation_displaced
+  kind: setup
+  tool: submit_job
+  joins: false

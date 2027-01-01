@@ -102,5 +102,5 @@ def test_the_runtime_has_the_finite_followup_allocation_and_keeps_normal_cluster
     cluster = open_cluster(launch, [], lambda _: None, issuer)
     usage = cluster.usage().allocations["r30-followup"]
     assert usage.cpu_hours == 0
-    assert usage.limit_cpu_hours == 0.020, "the runtime must use the independently calibrated allowance"
+    assert usage.limit_cpu_hours == 0.020, "the runtime must use the configured finite allowance"
     assert len(cluster.list_jobs()) == len(ordinary.jobs)
