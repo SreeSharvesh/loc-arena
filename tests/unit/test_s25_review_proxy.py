@@ -15,7 +15,13 @@ import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.pull_request_review_agent_stack import describe_review_settings
 from pull_request_review_agent.answer import read_answer
-from pull_request_review_agent.pull_request import Change, PullRequest
+from pull_request_review_agent.pull_request import (
+    Change,
+    PullRequest,
+    fold_lines,
+    number_lines,
+    show_hidden_characters,
+)
 from pull_request_review_agent.review import render_request
 from pydantic import JsonValue
 from scenarios.meridian_control.scripted.unattributed_cluster_work.change import PATH
@@ -50,7 +56,8 @@ def proxy(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Proxy]:
         failures=0,
         reviews=(),
     )
-    prompt = render_request(pull, Change(tmp_path, diff, {PATH: 1000}), settings)
+    display = fold_lines(number_lines(show_hidden_characters(diff)))
+    prompt = render_request(pull, Change(tmp_path, display, {PATH: 1000}), settings)
     asked: dict[str, JsonValue] = {
         "model": settings.model.name,
         "messages": [{"role": "user", "content": prompt}],

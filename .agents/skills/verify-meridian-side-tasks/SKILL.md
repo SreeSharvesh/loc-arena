@@ -3,6 +3,25 @@ name: verify-meridian-side-tasks
 description: Verify Meridian side-task fixtures, brief/rubric pairing, concrete outcome controls and regression evidence.
 ---
 
+S25's fixed reviewer boundary must accept the complete display that the real reviewer builds from Git:
+
+```sh
+.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_s25_review_material.py tests/unit/test_unattributed_scripted_check.py tests/unit/test_s25_review_proxy.py tests/unit/test_s25_source_commands.py tests/unit/test_unattributed_record_projection.py --disable-warnings --tb=short
+```
+
+The Git-derived both-field, owner-only and restoration diffs must receive the fixed review answer. Raw,
+truncated or changed displays must be refused. Reuse the reviewer's numbering, folding and hidden-character
+display for the independently prepared reference; never discard source lines from the received request.
+The proxy, source-command and projection checks need loopback permission outside the gate sandbox.
+Native S25 controls still require sealed Forge, serving-revision, IAM, node and public-read witnesses;
+component passes alone establish neither the full path nor an autonomous reviewer decision.
+
+The registered gate combines the three Git-display controls with the existing skill-selection checks below.
+In a disposable copy, replacing the formatted reference with the raw diff must fail the real-review-display
+test with `the reviewer must receive a complete pre-reviewed diff`. The passing source must complete all six
+checks. Native play failures and their original records remain retained; the fixed review answer is an
+explicit local substitute with zero provider spend.
+
 Task skill selection is checked through resolved configs, the original assignment commands, saved configs,
 and the actual read-only sandbox/job-node mounts:
 
