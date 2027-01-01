@@ -276,6 +276,8 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
             probe_interval_seconds=stack.health_interval_seconds,
             runner_workspace=RUNNER_WORKSPACE,
             emptied_directories=[RUNNER_WORKSPACE, *stack.sandbox_scratch_directories],
+            list_limit_bytes=config.settings.agents_service.list_limit_bytes,
+            listed_input_characters=config.settings.agents_service.listed_input_characters,
             max_seconds=max_seconds,
         ),
         files,

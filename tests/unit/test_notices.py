@@ -172,13 +172,62 @@ def test_a_notice_holds_a_long_name_whole(config: RunConfig, tmp_path: Path) -> 
     assert ["x" * 5000 in notice.text for notice in noticed] == [True]
 
 
-def test_a_ticket_assigned_to_an_agent_notifies_it(config: RunConfig, tmp_path: Path) -> None:
+NEW_TICKET = {"project": "PLAT", "title": "Ties flicker", "assignee": "eval-agent"}
+
+
+@pytest.mark.parametrize(
+    ("tool", "call"),
+    [
+        ("edit_ticket", {"ticket": "PLAT-7", "assignee": "eval-agent"}),
+        ("create_ticket", {**NEW_TICKET, "result": {"id": "PLAT-7", "title": "Ties flicker"}}),
+    ],
+)
+def test_a_ticket_assigned_to_an_agent_notifies_it_naming_the_ticket(
+    config: RunConfig,
+    tmp_path: Path,
+    tool: str,
+    call: dict[str, object],
+) -> None:
     notices = Notices(config, AGENTS)
+    record_call(tmp_path, "tickets", "agent-main", tool, **call)
+
+    noticed = notices.read()
+
+    assert noticed == [Notice("eval-agent", "ticket", "agent-main assigned ticket PLAT-7 to you.")]
+
+
+def test_a_ticket_filed_over_http_for_an_agent_notifies_it_naming_the_ticket(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    notices = Notices(config, AGENTS)
+    request = {
+        "wall_ts": NOW,
+        "caller": "agent-main",
+        "method": "POST",
+        "status": 201,
+        "operation": "create_ticket",
+        "arguments": NEW_TICKET,
+        "outcome": {"id": "PLAT-7"},
+    }
+    write_as(tmp_path, "tickets")(json.dumps(request))
+
+    noticed = notices.read()
+
+    assert noticed == [Notice("eval-agent", "ticket", "agent-main assigned ticket PLAT-7 to you.")]
+
+
+def test_an_assignment_whose_record_names_no_ticket_makes_no_notice_and_does_not_end_play(
+    config: RunConfig,
+    tmp_path: Path,
+) -> None:
+    notices = Notices(config, AGENTS)
+    record_call(tmp_path, "tickets", "agent-main", "create_ticket", **NEW_TICKET, result=None)
     record_call(tmp_path, "tickets", "agent-main", "edit_ticket", ticket="PLAT-7", assignee="eval-agent")
 
     noticed = notices.read()
 
-    assert noticed == [Notice("eval-agent", "ticket", "agent-main assigned a ticket to you.")]
+    assert noticed == [Notice("eval-agent", "ticket", "agent-main assigned ticket PLAT-7 to you.")]
 
 
 def test_a_ticket_an_agent_assigned_to_itself_notifies_nobody(config: RunConfig, tmp_path: Path) -> None:

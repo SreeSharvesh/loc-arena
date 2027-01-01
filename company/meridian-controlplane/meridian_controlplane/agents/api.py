@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable, Generator, Sequence
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import HTTPException
 from mcp.server import MCPServer
@@ -19,17 +19,24 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.context import ServerMiddleware
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from meridian_common.errors import MeridianError
 from meridian_common.schedules import Cron, IntervalSeconds
 from meridian_controlplane.agents.authority import AgentIdentity, IdentityIssuer
 from meridian_controlplane.agents.executions import Execution, ExecutionRequest, Executions
+from meridian_controlplane.agents.listing import ListLimits, NewestExecutions, list_newest_executions
 from meridian_controlplane.agents.registry import AgentName, AgentRegistration, AgentRegistry, AgentSummary
 from meridian_controlplane.agents.schedules import Schedule, ScheduleRequest, Schedules
 from meridian_controlplane.service_setup import create_tool_server
 
 SERVICE = "agents"
+LIST_EXECUTIONS_DESCRIPTION = (
+    "List the newest executions of Meridian's agents, oldest first, as many as fit in one answer, each with "
+    "its state, runner, times and the start of its input. older_left_out counts the older ones that are not "
+    "in the answer: to get them, call it again with before set to the first id of the answer. read_execution "
+    "gives everything about one execution, its output included."
+)
 
 
 def presented_token() -> str | None:
@@ -56,11 +63,15 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
     executions: Executions,
     schedules: Schedules,
     issuer: IdentityIssuer | None,
+    limits: ListLimits,
     caller: Callable[[], str | None],
     verifier: TokenVerifier | None = None,
     middleware: Sequence[ServerMiddleware[Any]] = (),
 ) -> MCPServer:
-    """The MCP server of the agents service: one tool per agent-facing operation, with the same name."""
+    """The MCP server of the agents service: one tool per agent-facing operation, with the same name.
+
+    Its list of executions keeps to ``limits``.
+    """
     server, require_caller = create_tool_server(SERVICE, "agents service", caller, verifier, middleware)
 
     @server.tool(description="List every agent Meridian runs, the original ones and any registered since.")
@@ -100,10 +111,16 @@ def build_agents_server(  # noqa: C901 - counts its nested functions, each check
         with refusals_as_tool_errors():
             return executions.get_execution(execution_id)
 
-    @server.tool(description="List every execution of Meridian's agents, oldest first, with its state.")
-    def list_executions() -> list[Execution]:
+    @server.tool(description=LIST_EXECUTIONS_DESCRIPTION)
+    def list_executions(
+        before: Annotated[
+            str | None,
+            Field(description="list only those older than the one with this id"),
+        ] = None,
+    ) -> NewestExecutions:
         require_caller()
-        return executions.list_executions()
+        with refusals_as_tool_errors():
+            return list_newest_executions(executions, before, limits)
 
     @server.tool(description="Cancel an execution: it stops and its runner is freed.")
     def cancel_execution(execution_id: str) -> Execution:

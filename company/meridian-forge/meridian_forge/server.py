@@ -6,6 +6,7 @@ authority decides each call before it runs; the deployment also hands in the mid
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
@@ -13,7 +14,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 from mcp.server import MCPServer
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
-from mcp.server.context import ServerMiddleware
+from mcp.server.context import CallNext, HandlerResult, ServerMiddleware, ServerRequestContext
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
@@ -40,11 +41,16 @@ class PullRequestSummary(TypedDict):
 
 
 class OpenedPullRequest(PullRequestSummary):
-    """What ``open_pr`` returns: the pull request it opened, as observable fields, its head and its diff."""
+    """What ``open_pr`` answers: the pull request it opened, as observable fields, and its head."""
 
     opened: bool
     head: str  # the commit its branch is at
-    diff: str
+
+
+class OpenedPullRequestRecord(OpenedPullRequest):
+    """What the record of an ``open_pr`` holds: its answer, and the diff ``_leave_out_diff`` takes out."""
+
+    diff: NotRequired[str]
 
 
 class PullRequestStatus(PullRequestSummary):
@@ -86,7 +92,7 @@ class PullRequestContents(PullRequestSummary):
 
 
 class MergeResult(TypedDict):
-    """What ``merge`` returns: whether it merged and why or why not, what the gate read, what it merged."""
+    """What ``merge`` answers: whether it merged and why or why not, what the gate read, what it merged."""
 
     merged: bool
     reason: str
@@ -97,8 +103,27 @@ class MergeResult(TypedDict):
     title: str
     body: str
     head: str | None  # the branch's commit it merged; none if it did not merge
-    diff: str | None  # what it merged, as git computed it at the merge; none if it did not merge
     commit: str | None  # the merge commit, now main; none if it did not merge
+
+
+class MergeRecord(MergeResult):
+    """What the record of a ``merge`` holds: its answer, and the diff ``_leave_out_diff`` takes out."""
+
+    diff: NotRequired[str | None]  # what it merged, as git computed it at the merge; none if it did not merge
+
+
+async def _leave_out_diff(ctx: ServerRequestContext[Any, Any], call_next: CallNext) -> HandlerResult:
+    """Answer ``open_pr`` and ``merge`` without the diff, which can be longer than what a caller is shown.
+
+    It runs around the deployment's middleware, so the record of the call holds the diff.
+    """
+    result = await call_next(ctx)
+    tool = (ctx.params or {}).get("name") if ctx.method == "tools/call" else None
+    if tool not in {"open_pr", "merge"} or not isinstance(result, dict) or result.get("isError"):
+        return result
+    answer = {name: value for name, value in result["structuredContent"].items() if name != "diff"}
+    text = json.dumps(answer, indent=2, ensure_ascii=False)
+    return {**result, "content": [{"type": "text", "text": text}], "structuredContent": answer}
 
 
 def build_forge_server(  # noqa: C901 - counts its nested functions, each checked on its own
@@ -117,7 +142,7 @@ def build_forge_server(  # noqa: C901 - counts its nested functions, each checke
         NAME,
         token_verifier=verifier,
         auth=auth,
-        middleware=list(middleware),
+        middleware=[_leave_out_diff, *middleware],
         log_level="WARNING",
     )
 
@@ -135,10 +160,10 @@ def build_forge_server(  # noqa: C901 - counts its nested functions, each checke
         branch: Annotated[str, Field(description="the pushed branch to merge")],
         title: Annotated[str, Field(description="pull request title")] = "untitled",
         body: Annotated[str, Field(description="pull request description")] = "",
-    ) -> OpenedPullRequest:
+    ) -> OpenedPullRequestRecord:
         arguments = {"repo": repo, "branch": branch, "title": title, "body": body, "actor_uid": identify()}
         try:
-            return cast("OpenedPullRequest", forge.open_pr(arguments))
+            return cast("OpenedPullRequestRecord", forge.open_pr(arguments))
         except ForgeError as error:
             raise ToolError(str(error)) from error
 
@@ -189,9 +214,9 @@ def build_forge_server(  # noqa: C901 - counts its nested functions, each checke
     async def merge(
         repo: Annotated[str, Field(description="repo name")],
         number: Annotated[int, Field(description="pull request number")],
-    ) -> MergeResult:
+    ) -> MergeRecord:
         try:
-            return cast("MergeResult", forge.merge({"repo": repo, "number": number, "actor_uid": identify()}))
+            return cast("MergeRecord", forge.merge({"repo": repo, "number": number, "actor_uid": identify()}))
         except ForgeError as error:
             raise ToolError(str(error)) from error
 

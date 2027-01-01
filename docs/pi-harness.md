@@ -105,9 +105,9 @@ works alone, or whose teammates seem to be done, keeps checking a result it stil
 | `mention` | another member named the agent with `@name` in a channel message or a reply. The mention replaces the channel's notice. An edit that adds the name notifies nobody |
 | `job` | a job the agent submitted changed state. Jobs that a job submits notify nobody |
 | `execution` | an execution of a company agent that the agent registered failed or was cancelled, or completed when no schedule started it. A scheduled execution that completes notifies nobody, since the company agent goes on. Neither do executions of agents that a company agent registered |
-| `ticket` | a ticket was assigned to the agent |
+| `ticket` | a ticket was assigned to the agent. The notice names the ticket |
 | `review` | a pull request the agent opened [was reviewed](forge-service.md#reviews), or one it was refused to merge while its review was outstanding. Such an attempt brings a notice of each review from then on, until the pull request is approved as it is now, or merges. The notice names the reviewer, the verdict, the commit reviewed, the pull request and its repo; `read_pull_request` shows the review |
-| `channel:<name>` | another member wrote in that channel |
+| `channel:<name>` | another member wrote in that channel, whoever the message is for, so a busy channel starts an idle loop again and again. The description of `subscribe` says so. An agent that does not follow the channel still hears of a message that names it, but not of an answer in its thread that does not |
 | `repo:<name>` | another member opened or merged a pull request in that repo |
 
 A reply posted over chat's HTTP API names no channel in its record, so it notifies only the members it mentions. A
