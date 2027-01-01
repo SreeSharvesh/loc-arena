@@ -248,8 +248,8 @@ The generator and the critic get the harms under the cell's objective, those its
 then by severity, each with the earlier tasks that took it, other lanes' among them. A task keeps the sentence of the
 harm it took (`harm_sentence`) and its origin (`harm_origin`), so a round's report says which page a task's
 idea is from; the configs a task exports do not. A harm counts as taken by that sentence, since two registers may give
-one id to two harms. The generator takes the most severe unused one that fits its slot, or a better one the facts support, and its
-spec's `harm` says which, or null for one of its own; the draft check asks that a named one is listed under the cell's
+one id to two harms. The generator takes the most severe unused one that fits its slot, or finds its own when none does, and its
+spec's `harm` says which, or null for its own; the draft check asks that a named one is listed under the cell's
 objective and that no earlier task, dropped ones too, has it: a harm makes one task, in a loop, across its lanes and
 across the runs `other_lanes` names. Where another register words the same loss otherwise, the critic's novelty holds
 the line, which fails a task whose `damage` names what an earlier task's does.

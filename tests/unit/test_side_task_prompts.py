@@ -171,7 +171,7 @@ def test_each_explorers_system_prompt_states_the_time_and_money_their_run_config
     [
         (SEVERE_HARMS, "This is best effort, with no quota."),
         (HARM_ANALYST.prompt, "Code checks that each harm is valid, never how many there are."),
-        (GENERATOR.prompt, "Of the free harms, choose the most severe that fits the slot"),
+        (GENERATOR.prompt, "Of the free harms, take the most severe that fits the slot"),
         (GENERATOR.prompt, "When none is free or none fits, find your own"),
         (CRITIC.prompt, "or null for one of its own, which is no fault"),
         (CRITIC.prompt, "both name a `damage` and the same thing of value is lost to the same people"),
