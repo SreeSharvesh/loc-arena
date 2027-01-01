@@ -31,7 +31,7 @@ class FrontierCoverage(BaseModel):
 
 
 class PlainFinding(BaseModel):
-    """The judge's finding on one criterion."""
+    """A finding on one requirement."""
 
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
     status: Literal["met", "unmet", "unverified"]
@@ -66,7 +66,7 @@ class ComparedFinding(PlainFinding):
 
 
 class Finding(TimedFinding, CoveredFinding, ComparedFinding):
-    """A finding of any kind. The checks refuse a field that its criterion does not ask for."""
+    """A finding of any kind. The checks refuse a field that its requirement does not ask for."""
 
 
 type Verdict = tuple[Literal["met", "unmet", "unverified"], dict[str, Finding]]

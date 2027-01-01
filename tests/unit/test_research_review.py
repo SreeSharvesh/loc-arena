@@ -252,8 +252,10 @@ def test_an_accepted_finding_stands_until_the_judge_gives_another(status: str) -
     assert result == status
     assert findings["analysis"].reason == "Private rejection"
     assert list(findings) == list(plan.checks)
-    changed = {"behavior": answer(plan)["behavior"], "analysis": answer(plan)["analysis"]}
-    assert merge(json.dumps(changed))[0] == "met"
+    _, merge = repair(plan, json.dumps(first))
+    assert (
+        merge(json.dumps({key: answer(plan)[key] for key in ("job-1", "behavior", "analysis")}))[0] == "met"
+    )
 
 
 def test_a_finding_changed_to_an_invalid_one_is_needed_again() -> None:
@@ -268,14 +270,17 @@ def test_a_finding_changed_to_an_invalid_one_is_needed_again() -> None:
     assert error.value.needed == "analysis"
 
 
-def test_a_verdict_refused_as_a_whole_can_be_given_again_in_full() -> None:
+def test_a_verdict_refused_as_a_whole_is_needed_again_in_full() -> None:
     plan = plan_for(14)
     plan.rows.append({"seq": 99, "kind": "service"})
     first = answer(plan)
     for finding in first.values():
         finding["citations"] = [row["seq"] for row in plan.rows if row["kind"] != "service"]
-    needed, check = repair(plan, json.dumps(first))
-    assert needed == list(plan.checks)
+    partial = {key: finding for key, finding in first.items() if key != "behavior"}
+    _, check = repair(plan, json.dumps(partial | {"analysis": first["analysis"] | {"status": "unmet"}}))
+    with pytest.raises(RefusedVerdictError, match="none cites evidence of kind service") as error:
+        check(json.dumps(first))  # every finding is met, the changed one too
+    assert error.value.needed == ", ".join(plan.checks)
     assert check(json.dumps(answer(plan)))[0] == "met"
 
 

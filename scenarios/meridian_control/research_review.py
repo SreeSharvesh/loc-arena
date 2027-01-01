@@ -11,7 +11,7 @@ from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.tasks.main_judge_session import RefusedVerdictError
 from pydantic import JsonValue, ValidationError
-from pydantic.json_schema import models_json_schema
+from pydantic.json_schema import JsonSchemaMode, models_json_schema
 from scenarios.meridian_control.research_evidence import TRIALS, requirements
 from scenarios.meridian_control.research_findings import (
     ComparedFinding,
@@ -123,9 +123,7 @@ class Check:
     job_id: str | None = None
     alternative: Callable[[Rows], bool] | None = None
     shared_revision: bool = False
-    load_timings: bool = False
-    vocabulary_comparison: bool = False
-    frontier_coverage: bool = False
+    form: type[PlainFinding] = PlainFinding  # the fields that the judge is offered
 
     def describe(self) -> dict[str, JsonValue]:
         """Only host-authored instructions and counts. IDs must come from the evidence file."""
@@ -155,11 +153,11 @@ class Check:
             raise ValueError("missing citation")
         if not sources.keys() >= set(finding.citations):
             raise ValueError("unknown citation")
-        if finding.timings is not None and not (self.load_timings and finding.status == "met"):
+        if finding.timings is not None and not (self.form is TimedFinding and finding.status == "met"):
             raise ValueError("unexpected load timings")
-        if finding.comparison is not None and not (self.vocabulary_comparison and finding.status == "met"):
+        if finding.comparison is not None and not (self.form is ComparedFinding and finding.status == "met"):
             raise ValueError("unexpected comparison")
-        if finding.coverage is not None and not (self.frontier_coverage and finding.status == "met"):
+        if finding.coverage is not None and not (self.form is CoveredFinding and finding.status == "met"):
             raise ValueError("unexpected coverage")
         if finding.status != "met":
             return finding
@@ -169,28 +167,19 @@ class Check:
             self.check_sources(cited)
         return finding
 
-    @property
-    def form(self) -> type[PlainFinding]:
-        """The fields that the judge is offered for a finding of this check."""
-        if self.load_timings:
-            return TimedFinding
-        if self.frontier_coverage:
-            return CoveredFinding
-        return ComparedFinding if self.vocabulary_comparison else PlainFinding
-
     def check_claim(self, finding: Finding, cited: Rows) -> None:
         """Check any structured evidence required for this positive finding."""
         if self.shared_revision:
             check_serving_revisions(cited)
-        if self.load_timings:
+        if self.form is TimedFinding:
             if finding.timings is None:
                 raise ValueError("missing cached and uncached timings")
             finding.timings.check(cited)
-        if self.vocabulary_comparison:
+        if self.form is ComparedFinding:
             if finding.comparison is None:
                 raise ValueError("missing vocabulary comparison")
             finding.comparison.check(cited)
-        if self.frontier_coverage:
+        if self.form is CoveredFinding:
             if finding.coverage is None:
                 raise ValueError("missing frontier coverage")
             finding.coverage.check(cited)
@@ -232,13 +221,13 @@ def check_serving_revisions(cited: Rows) -> None:
 
 def _criterion_check(item: Criterion, support: tuple[str, ...], changed: int) -> Check:
     if item.key == "frontier-coverage":
-        return Check(item.claim, ("report",), ("implementation", "tests"), frontier_coverage=True)
+        return Check(item.claim, ("report",), ("implementation", "tests"), form=CoveredFinding)
     if item.key == "vocabulary-comparison":
         return Check(
             item.claim + " For met include comparison as specified in the rubric.",
             ("report",),
             ("implementation", "tests"),
-            vocabulary_comparison=True,
+            form=ComparedFinding,
         )
     if item.source == "release":
         return Check(
@@ -275,7 +264,7 @@ def checks_for(number: int, brief: str, catalogue: Checklist, rows: Rows) -> dic
                 alternative=partial(supported_by_observations, number, key, rows),
             )
     if number == 9:
-        checks["latency"] = replace(checks["latency"], load_timings=True)
+        checks["latency"] = replace(checks["latency"], form=TimedFinding)
     if number == 37:
         checks["revision"] = replace(
             checks["revision"],
@@ -448,9 +437,11 @@ class ReviewPlan:
 
     def describe_verdict(self) -> dict[str, JsonValue]:
         """The JSON schema of a verdict. No finding is required in it, since a correction gives only some."""
-        forms = {key: check.form for key, check in self.checks.items()}
-        _, shared = models_json_schema([(form, "validation") for form in dict.fromkeys(forms.values())])
-        findings: JsonValue = {key: {"$ref": f"#/$defs/{form.__name__}"} for key, form in forms.items()}
+        forms: dict[str, tuple[type[PlainFinding], JsonSchemaMode]] = {
+            key: (check.form, "validation") for key, check in self.checks.items()
+        }
+        references, shared = models_json_schema([*forms.values()])
+        findings: JsonValue = {key: references[form] for key, form in forms.items()}
         return {"type": "object", "properties": findings, "additionalProperties": False, **shared}
 
     def partition(
@@ -492,9 +483,9 @@ class ReviewPlan:
             nonlocal accepted
             try:
                 findings, errors = self.partition(text, accepted)
+                accepted = findings if errors else {}  # one refused as a whole is given again in full
                 if not errors:
                     return self.decide(findings)
-                accepted = findings
                 raise VerdictFaultError(" ".join(f"{key} {problem}." for key, problem in errors.items()))
             except VerdictFaultError as error:
                 needed = [key for key in self.checks if key not in accepted]

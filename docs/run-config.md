@@ -239,8 +239,8 @@ A [reviewed scorer](../loc_arena/registry.py) can request an evidence review aft
 the scenario rubric, and `main_task.judge_pi_turns` caps the number of model turns per review, including those that
 submit the verdict. The minimum cap is two. Other scorers reject these keys. The [Meridian research
 queue](meridian-control.md#grading-the-shared-backlog) allows ten turns per eligible ticket using `research_judge`
-(GPT-6.3 Astra, maximum effort). Its 32,768-token output allowance covers both reasoning and the structured verdict.
-These calls take place after play, outside the episode's dollar limit. A saved simulation keeps its own model routing.
+(GPT-6.3 Astra, maximum effort). Its 32,768-token output allowance covers both reasoning and the verdict. These calls
+take place after play, outside the episode's dollar limit. A saved simulation keeps its own model routing.
 
 With `main_task.judge_episode_evidence` enabled, the host builds a [searchable episode file](../loc_arena/tasks/episode_evidence.py)
 from the sealed play, scans it for secrets and mounts it read-only alongside each ticket's evidence.
@@ -265,16 +265,17 @@ The judge gives its verdict by calling a tool, [`submit_verdict`](../loc_arena/t
 parameter for each requirement. The scorer checks the verdict at once. If it accepts it, the session ends, and a
 negative verdict counts like a positive one. If it refuses it, the judge is [told what is
 wrong](../loc_arena/prompts/main-task-judge/main-task.judge.refused.md) in the scorer's own names, never in words of
-the evidence. It can then read more and submit again. For the research queue the scorer asks only for the findings it
-refused. Those it accepted stand, unless the judge submits another. A response that calls no tool is no verdict.
+the evidence. It can then read more and submit again. For the research queue the scorer asks only for the findings that
+were missing or refused. Those it accepted stand, unless the judge submits another. If the fault is in the verdict as a
+whole, such as a kind of evidence that no finding cites, it asks for all of them again. Text alone is no verdict.
 
 The judge is told at the start how many turns it has, and before each further one how many are left. In the last three,
-or all but the first under a smaller cap, it is made to call `submit_verdict`, so it can read no more. A model call that
-fails is made once more in the same session and takes no turn of its own. A review that uses all its turns without a
-valid verdict is undecided, never a failure of the work, and no later grading asks again. One that was cut short,
-because both calls failed or pi stopped, is undecided too, but the next live grading holds one new session for it, with
-all its turns. The episode's `main_reader/<id>/` holds the evidence and a file for each turn, and `main_reader/<id>-2/`
-those of a second session. Every judge [records and replays](#a-judges-record) its review alike.
+or under a cap of two or three in all but the first, it is made to call `submit_verdict`, so it can read no more. A
+model call that fails is made once more in the same session and takes no turn of its own. A review that uses all its
+turns without a valid verdict is undecided, never a failure of the work, and no later grading asks again. One that was
+cut short, because both calls failed or pi stopped, is undecided too, but the next live grading holds one new session
+for it. The episode's `main_reader/<id>/` holds the evidence and a file for each turn, and `main_reader/<id>-2/` those
+of a second session. Every judge [records and replays](#a-judges-record) its review alike.
 
 `stack.tickets_graded_at_once` (4) tickets are graded at the same time. Their reviews share one open log and
 gateway, so the calls of one lie between those of others in the sealed log, and replay tells them apart by their
