@@ -1,7 +1,6 @@
 """One session of the main-task judge. pi holds the conversation, and the host checks each verdict.
 
-pi runs in a container without a network. There ``judge_bridge.py`` passes each model call to the host, which
-makes it, and ``pi_judge.ts`` gives pi the ``submit_verdict`` tool and the host's note before each turn.
+In pi's container ``judge_bridge.py`` passes each model call on, and ``pi_judge.ts`` adds the verdict tool.
 """
 
 from __future__ import annotations
@@ -141,8 +140,7 @@ type Correct[T] = Callable[[RefusedVerdictError], tuple[list[str], Parse[T]] | N
 class Session[T]:
     """One conversation with the judge, until ``parse`` accepts a verdict or its turns are used.
 
-    ``correct`` turns a refusal into the findings still needed and the parser of the next verdict. A recorded
-    session goes through the same checks as a live one, so both reach the same verdict.
+    ``correct`` turns a refusal into the findings still needed and the parser of the next verdict.
     """
 
     def __init__(
@@ -173,7 +171,7 @@ class Session[T]:
         return self._log.read_calls(self.caller)
 
     def replay(self) -> None:
-        """Take the recorded turns again, without a model. A turn saved but not sealed is no record."""
+        """Put the recorded turns through the same checks again. One saved but not sealed is no record."""
         question = self._question
         model = self._log.config.models[question.role].model
         answered = [event for event in self.read_calls() if has_recorded_response(event, self.caller)]

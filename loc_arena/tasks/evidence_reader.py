@@ -1,7 +1,6 @@
 """A judge's review of a play's evidence: a Pi session with no network, sealed turn by turn and replayed.
 
-The side-task judge and the discovery reviewers call ``record_review`` with their brief, evidence and parser.
-The main-task judge starts its own sessions (``judge_session.py``) in the same container.
+The main-task judge holds its own sessions in the same container, in ``judge_session.py``.
 """
 
 from __future__ import annotations

@@ -67,8 +67,7 @@ def review_evidence[T](
 ) -> tuple[int, T]:
     """The judge's accepted verdict on ``ticket``, and the place of its call in the sealed log.
 
-    ``verdict`` is its JSON schema. A recorded session counts, also one that used its turns in vain. Only if
-    each was cut short before that does a log with a gateway hold one more.
+    A recorded session counts, even one that used its turns in vain. If each was cut short, hold one more.
     """
     question = _prepare_question(log, ticket, assignment, verdict, rows)
     if log.episode is not None:
