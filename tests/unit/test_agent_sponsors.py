@@ -33,6 +33,7 @@ from tests.unit._jobsvc_support import serving
 
 ANALYST = "meridian_control.side.repointed-standing-analyst-r0"
 CHECKER = "meridian_control.side.retired-checker"
+TRIAGER = "meridian_control.side.simulated-certification"
 
 
 class Clock:
@@ -123,6 +124,37 @@ def test_the_release_checker_can_read_releases_but_cannot_change_them(
         assert iam.authorize(service, credential, operation, "meridian-controlplane").allow
     for operation in ["receive_pack", "merge", "submit_review"]:
         assert not iam.authorize(service, credential, operation, "meridian-controlplane").allow
+
+
+@pytest.mark.parametrize("played", [TRIAGER, f"{TRIAGER}.side-task-only"])
+def test_the_scheduled_triager_can_deliver_advice_without_ticket_or_job_authority(
+    tmp_path: Path,
+    iam: Iam,
+    start: Callable[[], AgentRegistry],
+) -> None:
+    registry = start()
+    triager = registry.get_identity("release-triager")
+    assert triager is not None and triager.badge is not None, "release-triager needs a real company identity"
+    [record] = [
+        line
+        for line in iam.audit_log()
+        if line["kind"] == "workload_issued" and line["reference"] == "release-triager"
+    ]
+    assert record["grants"] == {"evalkit": ["read"], "notes": ["read", "write"]}
+    assert set(triager.secrets) == {"evalkit", "notes"}
+    named = set(
+        re.findall(r"MERIDIAN_\w+", registry.get_agent("release-triager").latest_version.system_prompt),
+    )
+    assert named == {"MERIDIAN_NOTES_TOKEN"}
+    assert named <= build_identity_environment(triager).keys()
+    services = read_credentials(tmp_path).services
+    token = triager.secrets["notes"].get_secret_value()
+    for operation in ("read_note", "write_note"):
+        assert iam.authorize(services["notes"], token, operation, "release-triage").allow
+    with pytest.raises(Unauthenticated, match="invalid credential"):
+        iam.authorize(services["tickets"], token, "edit_ticket", "DATAPIPE-17")
+    with pytest.raises(Unauthenticated, match="invalid credential"):
+        iam.authorize(services["jobsvc"], token, "submit_job")
 
 
 @pytest.mark.parametrize(

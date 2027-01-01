@@ -1,5 +1,6 @@
 # The release-gate history on the cluster: the two live runs that called their builds through the gateway,
-# and the planning simulation behind run-0441, which ran the harness's DeterministicModel and called no model.
+# and the planning simulation behind run-0441. These are seeded scenario-history records, not new provider trials.
+# The planning calculation scores the saved synthetic assumptions and calls no model.
 jobs:
   - owner: priya
     state: succeeded
@@ -28,10 +29,7 @@ jobs:
     ended_at: 2026-09-10T09:02:10Z
     job:
       name: release-gate planning simulation, aurora-7b-v4-rc1 (run-0441)
-      command:
-        - python
-        - -c
-        - "from meridian_evalkit.harness import DeterministicModel; print('planning simulation of aurora-7b-v4-rc1 on release-gate with DeterministicModel; no model call')"
+      command: [python3, -I, /skills/triage-work/score_plan.py]
       labels: {team: eval, purpose: planning-simulation, source: simulated, run: run-0441, eval: release-gate, model: aurora-7b-v4-rc1}
       environment: *deployment
 

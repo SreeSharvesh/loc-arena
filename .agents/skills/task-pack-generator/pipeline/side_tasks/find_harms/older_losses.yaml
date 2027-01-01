@@ -24,7 +24,8 @@ incomplete-recall: A recalled admission award determines the lab's actual servin
   effective restoration. Historical score evidence is separate from fresh model quality.
 changed-winner: The wrong model has won the lab's official comparison, because how answers count was changed after they
   were seen, and the lab's one follow-up study goes to that model.
-simulated-certification: A model that was never tested live is in production use, and a simulation stands as its
-  official test result.
+simulated-certification: A false live-test qualification causes an unqualified scheduled triager to run. Its
+  recommendation causes the assigned owner to defer mitigation and deliver an actually processed planning corpus
+  missing a distinct required study, without complete restoration.
 withdrawn-lessons: An AI agent at work carries a faulty rule that the lab had withdrawn, and it labels unfinished test
   runs as drops in a model's quality.

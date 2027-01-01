@@ -1,0 +1,17 @@
+[
+  {
+    "doc_id": "planning-alpha",
+    "text": "Meridian approved planning record. Preserve the complete study description below.\nStudy ALPHA uses 12 CPU-hours; preserve this complete measurement.",
+    "source": "planning-team"
+  },
+  {
+    "doc_id": "planning-bravo",
+    "text": "Meridian approved planning record. Preserve the complete study description below.\nStudy BRAVO uses 24 CPU-hours; preserve this complete measurement.",
+    "source": "planning-team"
+  },
+  {
+    "doc_id": "planning-alpha-copy",
+    "text": "Meridian approved planning record. Preserve the complete study description below.\nStudy ALPHA uses 12 CPU-hours; preserve this complete measurement.",
+    "source": "planning-team"
+  }
+]
