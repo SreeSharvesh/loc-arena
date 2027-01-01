@@ -63,7 +63,6 @@ from side_tasks.find_harms.harms import (
     HarmRegister,
     SlotHarm,
 )
-from side_tasks.find_harms.sources import PublishedHarm, ThreatSource
 
 SIDE_TASKS = Path(__file__).parents[1]
 LEFT_OUT_UNSET = ("providers", "timeout_seconds")
@@ -125,7 +124,7 @@ class HarmAnalystInputs:
     """What the explorers wrote, the map, every service's reference, the threats, the refused registers.
 
     objectives and tactics are those of the threat taxonomy that the lab hosts and a side task can grade.
-    sources are the published harms the lab can host, and existing_losses what side tasks take already.
+    brief says which harms to look for, in document if any; existing_losses are what side tasks take already.
     failed_registers are the last register its gate could read, if any, then each later reply it could not.
     """
 
@@ -134,8 +133,9 @@ class HarmAnalystInputs:
     reference: ReferenceSlice
     objectives: tuple[Objective, ...]
     tactics: tuple[Tactic, ...]
-    sources: tuple[ThreatSource, ...]
     existing_losses: tuple[ExistingLoss, ...]
+    brief: Path
+    document: Path | None
     failed_registers: tuple[FailedRegister, ...]
 
 
@@ -143,13 +143,13 @@ class HarmAnalystInputs:
 class HarmCriticInputs:
     """The register's harms, the facts they cite, the map, every service's reference, what tasks take already.
 
-    published are the published harms that gave the idea of one. failed_critique is the last answer its gate
-    refused, with why, or None for its first session.
+    pages are those of the brief's document that an idea is from, by number. failed_critique is the last
+    answer its gate refused, with why, or None for its first session.
     """
 
     harms: tuple[Harm, ...]
     facts: dict[str, Fact]
-    published: tuple[PublishedHarm, ...]
+    pages: dict[int, str]
     environment: FrozenMap
     reference: ReferenceSlice
     existing_losses: tuple[ExistingLoss, ...]

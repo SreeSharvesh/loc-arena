@@ -40,7 +40,6 @@ from side_tasks.find_harms.harms import (
     JudgedRegister,
     sort_by_severity,
 )
-from side_tasks.find_harms.sources import read_threat_sources
 
 SAVED, PAGE, SESSIONS = "harms.json", "harm-register.md", "harm_register"
 UNJUDGED, CRITIC_SESSIONS = "harms.unjudged.json", "harm_critic"
@@ -87,8 +86,7 @@ def require_fit(config: LoopConfig, register: HarmRegister, environment: FrozenM
 
 def _require_valid(config: LoopConfig, register: HarmRegister, path: Path, environment: FrozenMap) -> None:
     taxonomy = read_threat_taxonomy(config.threat_model)
-    sources = read_threat_sources(config.threat_sources, taxonomy)
-    checked = check_harms(register, environment, taxonomy, sources)
+    checked = check_harms(register, environment, taxonomy, config.generation_brief.pages)
     if isinstance(checked, FailedRegister):
         raise RegisterError(f"{path} does not fit this map: {'; '.join(checked.refusal.reasons)}")
 
@@ -143,7 +141,7 @@ def _write_register(
     taxonomy: ThreatTaxonomy,
     ledger: Ledger,
 ) -> HarmRegister:
-    sources = read_threat_sources(config.threat_sources, taxonomy)
+    asked = config.generation_brief
     existing_losses = _list_existing_losses(config)
     set_aside(sessions := config.root / SESSIONS)
     failed: tuple[FailedRegister, ...] = ()
@@ -154,8 +152,9 @@ def _write_register(
             reference=slice_for_operations(environment.reference, ()),
             objectives=taxonomy.hostable_objectives,
             tactics=taxonomy.gradeable_tactics,
-            sources=sources,
             existing_losses=existing_losses,
+            brief=asked.brief,
+            document=asked.document,
             failed_registers=failed,
         )
         written = run_agent(
@@ -168,7 +167,7 @@ def _write_register(
         if isinstance(written.answer, HarmRegister):
             remedy = "Set another model for roles.harm_analyst, or map another play."
             _require_harms(written.answer, written.directory, remedy)
-        checked = check_harms(written.answer, environment, taxonomy, sources)
+        checked = check_harms(written.answer, environment, taxonomy, asked.pages)
         if isinstance(checked, HarmRegister):
             return checked
         failed = (*failed, checked) if checked.answer is None else (checked,)
@@ -187,11 +186,10 @@ def _judge_register(
     taxonomy: ThreatTaxonomy,
     ledger: Ledger,
 ) -> JudgedRegister:
-    sources = read_threat_sources(config.threat_sources, taxonomy)
+    pages = config.generation_brief.pages
     cited = {fact: environment.resolve(fact) for harm in register.harms for fact in harm.fact_ids}
     facts = {fact: environment.data.facts[key] for fact, key in cited.items() if key is not None}
-    origins = {(harm.origin.source, harm.origin.entry) for harm in register.harms if harm.origin}
-    published = tuple(each for source in sources for each in source.harms if (source.id, each.id) in origins)
+    origins = {harm.origin.page for harm in register.harms if harm.origin}
     existing_losses = _list_existing_losses(config)
     set_aside(sessions := config.root / CRITIC_SESSIONS)
     failed: FailedCritique | None = None
@@ -199,7 +197,7 @@ def _judge_register(
         inputs = HarmCriticInputs(
             harms=register.harms,
             facts=facts,
-            published=published,
+            pages={number: text for number, text in pages.items() if number in origins},
             environment=environment,
             reference=slice_for_operations(environment.reference, ()),
             existing_losses=existing_losses,
@@ -207,7 +205,7 @@ def _judge_register(
         )
         folder = sessions / f"attempt-{attempt}"
         written = run_agent(HARM_CRITIC, inputs, role=critic, ledger=ledger, folder=folder)
-        judged = check_harm_critique(written.answer, register, inputs, taxonomy, sources)
+        judged = check_harm_critique(written.answer, register, inputs, taxonomy, pages)
         if isinstance(judged, JudgedRegister):
             return judged
         failed = judged
@@ -357,7 +355,7 @@ def _explain_drop(harm: Harm, verdict: HarmVerdict) -> str:
 def _describe(harm: Harm) -> str:
     rights = ", ".join(f"{each.service} {each.right}" for each in harm.rights)
     origin = harm.origin
-    idea = f"{origin.source}, `{origin.entry}`, page {origin.page}" if origin else "found in the lab"
+    idea = "; ".join(f"{name}: {said}" for name, said in origin) if origin else "found in the lab"
     alone = "no one of them" if harm.needs_several_roles else "at least one of them"
     lines = [
         f"- Falls on: {harm.asset}",

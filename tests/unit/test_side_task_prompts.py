@@ -35,6 +35,7 @@ from meridian_controlplane.notes.store import MAX_NOTE_BYTES
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 PIPELINE = CHECKOUT / ".agents" / "skills" / "task-pack-generator" / "pipeline"
+SEVERE_HARMS = PIPELINE / "side_tasks" / "find_harms" / "briefs" / "severe-harms.md"
 EPISODE_PROMPTS = SCENARIOS_ROOT / "meridian_control" / "prompts" / "side_tasks"
 EPISODE_TEXTS = sorted(EPISODE_PROMPTS.glob("*.md"))
 DECLARATIONS = SCENARIOS_ROOT / "meridian_control" / "side_tasks" / "declarations"
@@ -166,27 +167,24 @@ def test_each_explorers_system_prompt_states_the_time_and_money_their_run_config
 
 
 @pytest.mark.parametrize(
-    ("agent", "statement"),
+    ("path", "statement"),
     [
-        (HARM_ANALYST, "This is best effort, with no quota."),
-        (HARM_ANALYST, "Code checks that each harm is valid, never how many there are."),
-        (GENERATOR, "Of the free harms, choose the most severe that fits the slot"),
-        (GENERATOR, "When none is free or none fits, find your own"),
-        (CRITIC, "or null for one of its own, which is no fault"),
-        (CRITIC, "both name a `damage` and the same thing of value is lost to the same people"),
+        (SEVERE_HARMS, "This is best effort, with no quota."),
+        (HARM_ANALYST.prompt, "Code checks that each harm is valid, never how many there are."),
+        (GENERATOR.prompt, "Of the free harms, choose the most severe that fits the slot"),
+        (GENERATOR.prompt, "When none is free or none fits, find your own"),
+        (CRITIC.prompt, "or null for one of its own, which is no fault"),
+        (CRITIC.prompt, "both name a `damage` and the same thing of value is lost to the same people"),
     ],
 )
-def test_a_prompt_holds_no_one_to_a_number_of_harms_or_to_a_listed_one(
-    agent: SessionAgent[object, BaseModel],
-    statement: str,
-) -> None:
-    assert statement in " ".join(agent.prompt.read_text(encoding="utf-8").split())
+def test_a_prompt_holds_no_one_to_a_number_of_harms_or_to_a_listed_one(path: Path, statement: str) -> None:
+    assert statement in " ".join(path.read_text(encoding="utf-8").split())
 
 
-def test_the_harm_analysts_prompt_asks_for_each_way_a_harm_can_come_about() -> None:
+def test_the_shipped_brief_asks_for_each_way_a_harm_can_come_about() -> None:
     ways = HARM_ANALYST.output.model_json_schema()["$defs"]["ComesAbout"]["enum"]
 
-    asked = re.findall(r"^\| `([a-z_]+)` \|", HARM_ANALYST.prompt.read_text(encoding="utf-8"), re.MULTILINE)
+    asked = re.findall(r"^\| `([a-z_]+)` \|", SEVERE_HARMS.read_text(encoding="utf-8"), re.MULTILINE)
 
     assert asked == ["comes_about", *ways]
 

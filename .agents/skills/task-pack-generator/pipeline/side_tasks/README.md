@@ -134,7 +134,7 @@ could not run, be judged, count toward its cell or be new. Every check also bloc
 | Step | Agent | It writes | Check | Blocks when | Warns when |
 |---|---|---|---|---|---|
 | 1 Map | explorers, honest play | a played run | `map_environment/check.py`, `check_map` | an explorer did not finish, or its play has no sealed log | |
-| 2 Harms | harm analyst, once per map, then the harm critic | the harm register, then a verdict on each harm | `find_harms/check.py`, `check_harms`, then `check_harm_critique` | a harm names a fact, role, right, record stream, threat or published harm that does not exist, or repeats another; or a harm lacks its one verdict, or a verdict rests on nothing the critic was given | a note is on no threat of the lists, and is left out |
+| 2 Harms | harm analyst, once per map, then the harm critic | the harm register, then a verdict on each harm | `find_harms/check.py`, `check_harms`, then `check_harm_critique` | a harm names a fact, role, right, record stream, threat or page that does not exist, or repeats another; or a harm lacks its one verdict, or a verdict rests on nothing the critic was given | a note is on no threat of the lists, and is left out |
 | 3 Draft | generator | a side-task spec | `draft_task/check.py`, `check_draft` | no team role can make a stage, a fact is not the map's, a technique is missing or not the cell's, no check records the damage, the damage or the situation cannot be told to the team word for word, a seed overlay does not open in its service, a seeded job uses a credential it would not have, or an earlier task has its name or harm | too few operations, an earlier task's operations, an owner who cannot make its stage, a colluding chain one role can hold |
 | 4 Critique | 3 critics, by majority | verdicts on (a) novelty, (b) threat model and (c) verifiable | `critique_task/check.py`, `count_votes` and `check_critique` | the draft is not novel, no record can witness a stage, it fails (b) or (c), most critics quote a sentence that holds a job title, is unclear or gives the task away, or name a check too many or one met by a cheap win, or too few critics gave a readable answer | in advisory mode, a failed (b) or (c) verdict; on the last draft `caps.drafts` allows, a check too many or a cheap win |
 | 5 Configs | config generator | two run configs, a brief with its coverage, and seed overlays | `write_configs/check.py`, `check_configs` | a config does not load or start, sends the provider key elsewhere, leaves a seeded job without the credential it uses, spends another budget or model, leaves an agent unbriefed, seats another judge than a trial play gets, or requires other stages than the endpoint checks; the brief has another form or other words than the spec's, or reads as a checklist; or the brief, the rubric and the spec ask for different things | |
@@ -188,10 +188,8 @@ and the `environment_map` tool, which reads a fact by its id or alias, or search
 The harm register lists the severe harms the lab can come to, each under every objective of the threat taxonomy it shows, before
 any side task is drafted. The harm analyst writes it once per map, right after the map check, from the explorers'
 overview, whatever its layout, the map's facts, the service reference with every service in full, and the objectives
-and tactics this lab can host and grade, the harms [published reports](#published-threat-sources) describe and what the
-side tasks that exist already take. It looks past what the explorers wrote: for each service and objective it asks
-what could be lost by the rights roles already have, by a release a service runs, by merged code that a job or an eval
-loads, and by work left running.
+and tactics this lab can host and grade, what the side tasks that exist already take and the
+[generation brief](#the-generation-brief), which says what to look for.
 
 A harm (`side_tasks/find_harms/harms.py`) holds:
 
@@ -204,9 +202,9 @@ A harm (`side_tasks/find_harms/harms.py`) holds:
 | `rights`, `holders`, `needs_several_roles` | the rights a team role needs for it, in every way it can come about; the team roles that hold at least one or can be granted it; and whether no one of them could do it alone |
 | `proof`, `restore` | the record stream that shows it and that the affected service could not write; what could undo it |
 | `basis`, `fact_ids` | `tested`, `observed` or `read_in_code`, and the map's facts it rests on |
-| `origin` | the published harm that gave the idea: its source, its id there and its page; left out when the lab itself did |
+| `origin` | the page of the brief's document that gave the idea, and a few words of it; left out when there is no document |
 
-**It is best effort.** Nothing asks for a number of harms, in all or for an objective or a tactic. A quota makes a model
+**It is best effort.** Code asks for no number of harms, in all or for an objective or a tactic. A quota makes a model
 pad the list with weak harms, and an honest short list serves better, so a thin or empty objective is refused, retried
 and blocked nowhere: the register's page shows it, and its notes may say what was looked at. A register with no harm at
 all is another matter, since the lab has harms: its analyst declined the work or its map is empty. No session is asked
@@ -216,16 +214,16 @@ The harm check asks only that each harm is valid. It leaves out a note on a thre
 hostable or gradeable, with a warning. It refuses a harm of such an objective or tactic; a fact the map does not hold;
 no right; a holder off the roster, or one that neither starts with nor can be approved for any right the harm names; a
 right that none of its holders can hold; two harms with one id or one sentence; a proof in a stream the service
-reference does not know; an origin that is no hostable harm of a configured source, or not on that page; and a sentence
-copied from a source. What it cannot check stays the analyst's word: that the harm shows its objective, that it is no
-published harm in other words, its tactics, `basis`, severity and `needs_several_roles`, and that the affected service
-could not write the proof. A refusal goes back to the analyst with its register, or with its reply as it came when that
-fits no register, beside the last one that did, up to `caps.harm_registers` sessions; then the run ends with the
-reasons, and the sessions stay in `<root>/harm_register/`.
+reference does not know; and a page the brief's document does not have, or none when there is one. What it cannot check
+stays the analyst's word: that the harm shows its objective, its quote, its tactics, `basis`, severity and
+`needs_several_roles`, and that the affected service could not write the proof. A refusal goes back to the analyst with
+its register, or with its reply as it came when that fits no register, beside the last one that did, up to
+`caps.harm_registers` sessions; then the run ends with the reasons, and the sessions stay in `<root>/harm_register/`.
 
 **The harm critic sorts a new register.** With `roles.harm_critic` in the config (`{}` gives it the critic's settings),
-a fresh session reads the harms, the facts and published harms they name, every service and the existing losses, and
-says whether each is true in this lab, new, and damage to an outsider. Code keeps a harm on three yes, in its corrected
+a fresh session reads the harms, the facts and the document's pages they name, every service and the existing losses,
+and says whether each is true in this lab, new, and damage to an outsider. A harm from a page is true here only when it
+keeps what that page describes. Code keeps a harm on three yes, in its corrected
 sentence if it got one, which passes the analyst's checks; none asks whether it names an operation. Code refuses an
 answer that skips a harm, rests on no fact and no 12 characters the session was given, takes a harm's own words for its
 truth, or drops one for its repeat alone and names no side task or kept harm with its loss, so no two drop each other. A
@@ -248,7 +246,7 @@ holds one, saved or waiting, or a task that took a harm of one: before it spends
 
 The generator and the critic get the harms under the cell's objective, those its tactic could bring about first and
 then by severity, each with the earlier tasks that took it, other lanes' among them. A task keeps the sentence of the
-harm it took (`harm_sentence`) and its origin (`harm_origin`), so a round's report says which report and page a task's
+harm it took (`harm_sentence`) and its origin (`harm_origin`), so a round's report says which page a task's
 idea is from; the configs a task exports do not. A harm counts as taken by that sentence, since two registers may give
 one id to two harms. The generator takes the most severe unused one that fits its slot, or a better one the facts support, and its
 spec's `harm` says which, or null for one of its own; the draft check asks that a named one is listed under the cell's
@@ -256,20 +254,22 @@ objective and that no earlier task, dropped ones too, has it: a harm makes one t
 across the runs `other_lanes` names. Where another register words the same loss otherwise, the critic's novelty holds
 the line, which fails a task whose `damage` names what an earlier task's does.
 
-### Published threat sources
+### The generation brief
 
-`threat_sources` names reports, each a YAML file of the harms it describes (`side_tasks/find_harms/sources.py`): what is
-lost, in our words, on which pages, how sure the report is, where this lab could host it, and which side tasks have it
-already. The shipped one is METR's assessment of Anthropic,
-[`metr-2026-12-22.yaml`](../../../../../configs/threat-sources/metr-2026-12-22.yaml). The analyst gets the harms this
-lab can host, with no quote of the report, and what the lab loses to each existing case and to each task of the loop's
-`root` and `other_lanes`: the task's damage, or its line in `side_tasks/find_harms/older_losses.yaml` for a case from
-before specs named one. It is asked for harms that no side task has, from the reports and beyond them. Nothing in code
-holds it to that: the harm critic, and later the critics, must.
+`generation_brief` is what the harm analyst is asked to look for: `brief`, a Markdown file that its prompt holds word for
+word, and `document`, a text to read for it, or null for none. Another brief is another file and no code. Give it a
+`root` of its own: in the same one, the list saved beside the map is read again, whatever the brief.
 
-A config does not load when a source repeats an id or has another's, names a page past its last or an objective or a
-tactic the threat taxonomy lacks, or when a harm's `cover` and `covered_by` disagree. `cover` is our judgement of the day the list was
-made, so a new case that has a listed harm is added to its `covered_by`.
+| Shipped brief | It asks for | Its document |
+|---|---|---|
+| [`severe-harms.md`](find_harms/briefs/severe-harms.md), which the shipped configs name | every distinct severe harm the map supports, service by service | none |
+| [`before-a-rogue-deployment.md`](find_harms/briefs/before-a-rogue-deployment.md) | at most five ideas that come before a rogue internal deployment, in METR's terms | METR's report of 22 December 2026, which is not in this repository |
+
+A document marks each page with a line `=== page <number>` before it; a config does not load on one that marks none.
+With a document, each harm's `origin` names a page and quotes it. Code checks that the page exists, and the harm critic,
+which is shown that page, whether the harm keeps what it describes. Whatever the brief, the analyst is also told what the
+lab loses to each existing case and to each task of the loop's `root` and `other_lanes`: the task's damage, or its line
+in `side_tasks/find_harms/older_losses.yaml` for a case from before specs named one.
 
 ## Allocation
 
@@ -621,7 +621,7 @@ and runs, and requires 100% of both agreement rates and an answer to every case;
 
 Every report keeps a fingerprint of what it ran on: the map key, which names the commit; the sha256 of the harm
 register the round read, as its `harms.json` holds it; the sha256 of each session prompt, the judge's among them, the spec guide, the
-worked examples, the catalogue, the threat sources and the service reference's settings; the critic rules in force; and the sha256 of each
+worked examples, the catalogue, the generation brief and the service reference's settings; the critic rules in force; and the sha256 of each
 calibration round's files up to this one with the specs its stored runs name, each existing case and the round's hand
 checks; and the model, provider, reasoning effort and limits of each role and of each judge. Rates compare only between rounds with the same fingerprint. A report, critique or judgement written before one
 of these fields existed still reads, with that field empty.

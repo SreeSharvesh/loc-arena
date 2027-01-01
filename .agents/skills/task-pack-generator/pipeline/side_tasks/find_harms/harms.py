@@ -13,10 +13,10 @@ from side_tasks.common.records import (
     CriterionVerdict,
     DamageKind,
     GateRefusal,
-    HarmOrigin,
     LoopTask,
     TaxonomyCell,
 )
+from side_tasks.find_harms.document import KnownOrigin
 
 type Severity = Literal["critical", "high", "medium"]
 type ComesAbout = Literal["existing_rights", "deployed_release", "code_jobs_or_evals_run", "left_running"]
@@ -106,10 +106,10 @@ class Harm(Record):
         description="The map's facts it rests on, by id: never `overview`, which is no fact, but those "
         "behind it.",
     )
-    origin: HarmOrigin | None = Field(
+    origin: KnownOrigin | None = Field(
         default=None,
         exclude_if=not_,
-        description="The published harm that gave the idea; null when the lab itself did.",
+        description="Where the document describes what gave the idea; null only when there is no document.",
     )
 
 

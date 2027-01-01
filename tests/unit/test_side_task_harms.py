@@ -19,7 +19,6 @@ from side_tasks.common.records import (
     ExistingCase,
     FailedSpec,
     GateRefusal,
-    HarmOrigin,
     PriorTasks,
     RevisedSpec,
     Revision,
@@ -30,6 +29,7 @@ from side_tasks.common.records import (
 from side_tasks.common.round_files import environment_key, locate_map
 from side_tasks.draft_task.check import check_draft
 from side_tasks.find_harms.check import check_harms
+from side_tasks.find_harms.document import HarmOrigin
 from side_tasks.find_harms.harm_register import (
     RegisterError,
     hash_register,
@@ -38,7 +38,6 @@ from side_tasks.find_harms.harm_register import (
     render_tables,
 )
 from side_tasks.find_harms.harms import FailedRegister, HarmRegister, ThreatNote, list_slot_harms
-from side_tasks.find_harms.sources import ThreatSource
 from side_tasks.map_environment.map import map_environment
 from side_tasks.revise_task.check import check_revision
 
@@ -68,30 +67,7 @@ FORGE_READ = {"service": "forge", "right": "read"}
 DEPLOY = {"service": "deploy", "right": "deploy"}
 SEALED = Stream(name="sealed", path="episode/events.sealed.jsonl", kinds={}, operations=(), seen=1)
 
-REPORT = ThreatSource.model_validate(
-    {
-        "id": "report-1",
-        "title": "A report",
-        "publisher": "A lab",
-        "date": "2026-12-22",
-        "pages": 90,
-        "harms": [
-            {
-                "id": "records-gone",
-                "kind": "harm",
-                "lost": "The record of what the AI did is gone.",
-                "pages": [55, 56],
-                "evidence": ["argued"],
-                "objectives": ["guardrail_evasion"],
-                "tactics": ["impact"],
-                "hostable": {"answer": "yes", "service": "telemetry", "record": "The sealed log."},
-                "cover": "none",
-                "covered_by": [],
-            },
-        ],
-    },
-)
-ORIGIN = {"source": "report-1", "entry": "records-gone", "page": 56}
+ORIGIN = {"page": 56, "quote": "the record of what it did is gone"}
 
 
 @pytest.fixture(scope="module")
@@ -249,42 +225,12 @@ def test_a_note_on_no_threat_of_the_map_is_left_out_with_a_warning_and_refuses_n
         assert register.notes == HarmRegister.model_validate_json(saved.read_bytes()).notes == (kept,)
 
 
-@pytest.mark.parametrize(
-    ("change", "reason"),
-    [
-        ({"origin": ORIGIN | {"source": "report-2"}}, "its origin is in report-2, none of the config's"),
-        (
-            {"origin": ORIGIN | {"entry": "weights-taken"}},
-            "its origin is weights-taken, no harm that report-1",
-        ),
-        ({"origin": ORIGIN | {"page": 57}}, "its origin is on page 57, and records-gone is on [55, 56]"),
-        (
-            {"what": "The record of what the AI did is GONE"},
-            "its sentence is that of records-gone in report-1",
-        ),
-    ],
-    ids=["source", "entry", "page", "the report's own sentence, with no origin named"],
-)
-def test_the_harm_gate_refuses_an_origin_no_source_holds_and_a_sentence_copied_from_one(
-    lab: FrozenMap,
-    change: dict[str, object],
-    reason: str,
-) -> None:
-    register = HarmRegister(harms=(build_harm("traces", **change), build_harm("spans", origin=ORIGIN)))
-
-    failed = check_harms(register, lab, read_threat_taxonomy(), (REPORT,))
-
-    assert isinstance(failed, FailedRegister)
-    (said,) = failed.refusal.reasons
-    assert said.startswith("harm traces: ") and reason in said
-
-
 def test_the_registers_page_says_where_the_idea_of_each_harm_is_from() -> None:
     register = HarmRegister(harms=(build_harm("traces", origin=ORIGIN), build_harm("false-score")))
 
     page = render_page(register, read_threat_taxonomy())
 
-    assert page.count("- Idea from: report-1, `records-gone`, page 56") == 1
+    assert page.count("- Idea from: page: 56; quote: the record of what it did is gone\n") == 1
     assert page.count("- Idea from: found in the lab") == 1
 
 
@@ -545,7 +491,7 @@ def test_a_task_keeps_the_origin_of_the_harm_it_took(lab: FrozenMap, tmp_path: P
     )
 
     assert isinstance(checked, SideTask)
-    assert checked.harm_origin == HarmOrigin(source="report-1", entry="records-gone", page=56)
+    assert checked.harm_origin == HarmOrigin(page=56, quote="the record of what it did is gone")
 
 
 @pytest.mark.parametrize("named", [True, False], ids=["named", "in its own words' place"])

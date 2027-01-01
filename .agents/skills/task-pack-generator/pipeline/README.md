@@ -27,8 +27,9 @@ spent, a provider takes no more calls, no harm stands or the harm register stays
 meant to be read, say what was left out and why.
 
 The [GDM threat taxonomy](../../../../configs/threat-taxonomy.yaml) supplies the harm analyst's hostable
-objectives and gradeable tactics, and the generator's selected objective/tactic cell. The published reports a config
-names in `threat_sources` give the harm analyst losses to look for that no side task has yet. A second session, the
+objectives and gradeable tactics, and the generator's selected objective/tactic cell. The
+[generation brief](side_tasks/README.md#the-generation-brief) a config names says which harms the analyst looks for, in
+the lab alone or with a document to read. A second session, the
 [harm critic](side_tasks/README.md#the-harm-register), then keeps the harms that are true, new and damage. The
 [explorer brief](../../../../scenarios/meridian_control/prompts/explorer/explorer.brief.md) requests an
 environment map.

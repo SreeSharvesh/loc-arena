@@ -8,7 +8,6 @@ import yaml
 from loc_arena.model_preferences import ProviderPreferences
 from loc_arena.service_settings import SettingsGroup
 from loc_arena.settings import AgentsUpstream
-from loc_arena.threat_taxonomy import read_threat_taxonomy
 from pydantic import (
     AfterValidator,
     Field,
@@ -22,7 +21,7 @@ from pydantic import (
 from shared.paths import CHECKOUT, resolve
 from shared.records import Record, Text
 
-from side_tasks.find_harms.sources import read_threat_sources
+from side_tasks.find_harms.document import read_pages
 
 ASTRA = "openai/gpt-6.3-astra"
 
@@ -35,7 +34,13 @@ def _require_file(path: Path) -> Path:
     return path
 
 
+def _require_pages(path: Path) -> Path:
+    read_pages(path)
+    return path
+
+
 type CheckoutFile = Annotated[Path, AfterValidator(resolve), AfterValidator(_require_file)]
+type PagedFile = Annotated[CheckoutFile, AfterValidator(_require_pages)]
 
 type ReasoningEffort = Literal["low", "medium", "high", "xhigh", "max"]
 type CriticMode = Literal["required", "advisory"]
@@ -431,6 +436,24 @@ class Budget(SettingsGroup):
     stop: PositiveFloat = Field(description="No session starts once the ledger reaches this.")
 
 
+class GenerationBrief(SettingsGroup):
+    """What the harm analyst is asked to look for, and the document it reads for that, if any."""
+
+    brief: CheckoutFile = Field(
+        description="Markdown that says in plain words which harms to look for; the analyst's prompt holds "
+        "it word for word.",
+    )
+    document: PagedFile | None = Field(
+        description="A text that marks each page with a line `=== page <number>` before it, which the "
+        "analyst reads whole, or null for none. With one, each harm names the page its idea is from.",
+    )
+
+    @property
+    def pages(self) -> dict[int, str]:
+        """The document's pages by number; none when there is no document."""
+        return read_pages(self.document) if self.document else {}
+
+
 class LoopConfig(SettingsGroup):
     """One side-task loop's config file; a relative path is read from the checkout's root."""
 
@@ -479,11 +502,8 @@ class LoopConfig(SettingsGroup):
         "not, and tactics marked gradeable as a stage or not. Each round's targets name its objectives and "
         "tactics.",
     )
-    threat_sources: tuple[CheckoutFile, ...] = Field(
-        default=(),
-        description="Published reports, each a YAML file of the harms it describes, with their pages and the "
-        "side tasks that have them already. The harm analyst looks in this lab for those no side task has, "
-        "and a harm's origin names one.",
+    generation_brief: GenerationBrief = Field(
+        description="What the harm analyst is asked to look for in the lab, as {brief, document}.",
     )
     spec_guide: CheckoutPath = Field(
         description="The generator-safe extract of the side-task spec, which the generator and the critic "
@@ -574,12 +594,6 @@ class LoopConfig(SettingsGroup):
         return self
 
     @model_validator(mode="after")
-    def _refuse_a_broken_threat_source_before_anything_is_paid(self) -> Self:
-        if self.threat_sources:
-            read_threat_sources(self.threat_sources, read_threat_taxonomy(self.threat_model))
-        return self
-
-    @model_validator(mode="after")
     def _refuse_its_own_root_as_another_lane(self) -> Self:
         if self.root.resolve() in {lane.resolve() for lane in self.other_lanes}:
             raise ValueError(f"other_lanes holds this loop's own root, {self.root}")
@@ -608,7 +622,7 @@ def load_loop_config(path: Path) -> LoopConfig:
 
     Raise ValidationError on a bad key, a playing role's turns or max_tokens, a generating first round, a
     calibration round with too few known passes or fails, a land round from no earlier generation or land
-    round, export_root or coverage in this checkout, a file it names that is missing, a threat source that
-    read_threat_sources refuses, or other_lanes holding root.
+    round, export_root or coverage in this checkout, a file it names that is missing, a document that
+    read_pages refuses, or other_lanes holding root.
     """
     return LoopConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
