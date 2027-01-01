@@ -12,15 +12,14 @@ from loc_arena.tasks.evidence_reader import Rows
 from loc_arena.tasks.main_judge_session import RefusedVerdictError
 from pydantic import JsonValue, ValidationError
 from pydantic.json_schema import models_json_schema
-from scenarios.meridian_control.research_evidence import (
-    TRIALS,
+from scenarios.meridian_control.research_evidence import TRIALS, requirements
+from scenarios.meridian_control.research_findings import (
     ComparedFinding,
     CoveredFinding,
     Finding,
     PlainFinding,
     TimedFinding,
     Verdict,
-    requirements,
 )
 from scenarios.meridian_control.research_observations import ALTERNATIVES, supported_by_observations
 

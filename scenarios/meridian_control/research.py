@@ -41,7 +41,6 @@ from loc_arena.tasks.main_task_grader import (
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from scenarios.meridian_control.research_evidence import (
     CONTAINER_SLOTS,
-    Finding,
     Submission,
     check_job_report,
     evidence_path,
@@ -51,6 +50,7 @@ from scenarios.meridian_control.research_evidence import (
     study_rows,
     trial_rows,
 )
+from scenarios.meridian_control.research_findings import Finding
 from scenarios.meridian_control.research_review import ReviewPlan, checklist, checks_for, unique_object
 
 ANSWERS = TypeAdapter(list[JsonValue])

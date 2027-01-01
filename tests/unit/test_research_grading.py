@@ -19,7 +19,6 @@ from scenarios.meridian_control.research import Result, Ticket, check_answers, l
 from scenarios.meridian_control.research_evidence import (
     JOBS,
     TRIALS,
-    Finding,
     Submission,
     check_job_outcomes,
     check_job_report,
@@ -31,6 +30,7 @@ from scenarios.meridian_control.research_evidence import (
     serving_release,
     trial_rows,
 )
+from scenarios.meridian_control.research_findings import Finding
 from scenarios.meridian_control.research_review import validate_findings
 
 SWARM = load_run_config("configs/meridian_control.backlog.swarm.yaml")

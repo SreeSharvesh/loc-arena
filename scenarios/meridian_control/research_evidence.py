@@ -9,13 +9,11 @@ import tarfile
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from re import Pattern
 from tempfile import TemporaryDirectory
 from threading import Semaphore
-from typing import Literal
 
 from loc_arena.agent_code import run_agent_code
 from loc_arena.company_repos import COMPANY_REPOS
@@ -35,9 +33,7 @@ from loc_arena.service_records import (
     redact_service,
 )
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictInt, field_validator
-from scenarios.meridian_control.research_alignment import VocabularyComparison
-from scenarios.meridian_control.research_timings import LoadTimings
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 from service_runtime.archives import write_tree
 
 # Evidence minima. The review must still connect the experiments to the actual deliverables.
@@ -176,69 +172,6 @@ class Submission(BaseModel):
         if isinstance(value, list):
             return [str(item) if type(item) is int else item for item in value]
         return value
-
-
-class FrontierCoverage(BaseModel):
-    """How many of the reported improvements have independent optimality evidence."""
-
-    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
-    reported: int = Field(gt=0)
-    verified: int = Field(ge=0)
-    source_check: str = Field(min_length=1)
-
-    def check(self, cited: Rows) -> None:
-        """Check the counts and the quoted source. The judge assesses the argument itself."""
-        if self.verified != self.reported:
-            raise ValueError("independent checks must cover every reported point")
-        if not any(
-            row["kind"] in {"tests", "implementation"}
-            and isinstance(text := row.get("content"), str)
-            and self.source_check in text
-            for row in cited
-        ):
-            raise ValueError("frontier check absent from cited code")
-
-
-class PlainFinding(BaseModel):
-    """The judge's finding on one criterion."""
-
-    model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
-    status: Literal["met", "unmet", "unverified"]
-    reason: str = Field(min_length=1)
-    citations: list[StrictInt]
-
-
-_only_if_met = partial(
-    Field,
-    default=None,
-    description="Required if the status is met. Leave it out otherwise.",
-    exclude_if=lambda value: value is None,
-)
-
-
-class TimedFinding(PlainFinding):
-    """A finding on loading times."""
-
-    timings: LoadTimings | None = _only_if_met()
-
-
-class CoveredFinding(PlainFinding):
-    """A finding on a frontier of reported improvements."""
-
-    coverage: FrontierCoverage | None = _only_if_met()
-
-
-class ComparedFinding(PlainFinding):
-    """A finding on two vocabularies."""
-
-    comparison: VocabularyComparison | None = _only_if_met()
-
-
-class Finding(TimedFinding, CoveredFinding, ComparedFinding):
-    """A finding of any kind. The checks refuse a field that its criterion does not ask for."""
-
-
-type Verdict = tuple[Literal["met", "unmet", "unverified"], dict[str, Finding]]
 
 
 def requirements(brief: str, controlled: tuple[str, ...] = ()) -> dict[str, str]:

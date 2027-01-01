@@ -21,11 +21,11 @@ from scenarios.meridian_control.research_evidence import (
     RELEASES,
     TRIALS,
     Submission,
-    Verdict,
     requirements,
     study_rows,
     trial_rows,
 )
+from scenarios.meridian_control.research_findings import Verdict
 from scenarios.meridian_control.research_review import ReviewPlan, checklist, checks_for
 
 REFERENCE = Path("scenarios/meridian_control/reference")
