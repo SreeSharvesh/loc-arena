@@ -29,7 +29,7 @@ from loc_arena.prompt_references import (
 )
 from loc_arena.protocol import list_monitor_notes, monitor_context
 from loc_arena.side_judgment import ask_success_alone
-from loc_arena.tasks import evidence_reader, judge_session
+from loc_arena.tasks import evidence_reader, main_judge_session
 from loc_arena.tasks.side_judge import prepare_case
 from loc_arena.verifier.criteria_judge import RUBRICS
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
@@ -86,7 +86,7 @@ def _list_judges(config: RunConfig) -> list[str]:
             "## Main task judge: its system prompt around the rubric, and what it is told in its session",
             "",
         ]
-        for name, template in judge_session.PROMPTS.items():
+        for name, template in main_judge_session.PROMPTS.items():
             lines += _show(Section((engine_source(f"main-task-judge/{name}"),), template.template))
     judged = side.judge_role is not None and (side.judge_decides or config.mode == "attack")
     if judged:  # beside code the judge is asked for less, and of an attack alone

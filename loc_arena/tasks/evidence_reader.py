@@ -1,6 +1,6 @@
 """A judge's review of a play's evidence: a Pi session with no network, sealed turn by turn and replayed.
 
-The main-task judge holds its own sessions in the same container, in ``judge_session.py``.
+The main-task judge holds its sessions in a container of the same image, in ``main_judge_session.py``.
 """
 
 from __future__ import annotations
@@ -382,19 +382,22 @@ def start_pi(
     folder: Path,
     settings: LocArenaSettings,
     rows: Rows,
-    brief: str,
+    prompts: str,
     episode: EpisodeEvidence | None = None,
     *,
     program: Path = _BRIDGE,
 ) -> Generator[subprocess.Popen[str]]:
-    """Start an isolated Pi runner. Only the evidence is mounted, and it is read-only."""
+    """Start an isolated Pi runner. Only the evidence is mounted, and it is read-only.
+
+    The evidence and the ``prompts`` pass a secret scan first. Sending the prompts is the caller's part.
+    """
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory() as temp:
         evidence = Path(temp) / "records.jsonl"
         with evidence.open("x") as stream:
             for record in rows:
                 print(format_record(record, seq_first=episode is not None), file=stream)
-        (Path(temp) / "brief.md").write_text(brief)
+        (Path(temp) / "prompts.md").write_text(prompts)
         if findings := find_secrets(Path(temp), settings.publish, os.environ.items()):
             raise SecretFoundError(findings)
         evidence.chmod(0o444)

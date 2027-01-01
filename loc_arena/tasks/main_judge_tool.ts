@@ -7,12 +7,12 @@
 import { readFileSync } from "node:fs";
 import { type ExtensionAPI, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 
-const { description, parameters, limitSeconds } = JSON.parse(
-  readFileSync(`${process.env.HOME}/.pi/agent/pi_judge.json`, "utf8"),
+const { description, parameters, refusal, limitSeconds } = JSON.parse(
+  readFileSync(`${process.env.HOME}/.pi/agent/main_judge_tool.json`, "utf8"),
 );
 
 export default function (pi: ExtensionAPI) {
-  let host = { note: "", mayRead: true };
+  let note = "";
 
   pi.registerTool({
     name: "submit_verdict",
@@ -20,17 +20,16 @@ export default function (pi: ExtensionAPI) {
     description,
     parameters,
     async execute() {
-      throw new Error("Refused. What is wrong with it follows.");
+      // pi answers a malformed or cut-off call itself, so what is wrong stands in the note, which always comes.
+      throw new Error(refusal);
     },
   });
 
   pi.on("provider_stream_event", ({ data }) => {
-    host = (data as { judge: typeof host }).judge;
+    note = (data as { note: string }).note;
   });
 
   pi.on("tool_call", async (event) => {
-    if (event.toolName === "submit_verdict") return;
-    if (!host.mayRead) return { block: true, reason: "No turn is left to read with." };
     if (isToolCallEventType("bash", event)) {
       event.input.timeout = Math.min(event.input.timeout ?? limitSeconds, limitSeconds);
     }
@@ -38,7 +37,7 @@ export default function (pi: ExtensionAPI) {
 
   // Without this pi would stop at a response that calls no tool, which is no verdict.
   pi.on("turn_end", ({ entries }) => ({
-    entries: [...entries, { type: "custom_message", customType: "judge", content: host.note, display: false }],
+    entries: [...entries, { type: "custom_message", customType: "judge", content: note, display: false }],
     continue: true,
   }));
 }

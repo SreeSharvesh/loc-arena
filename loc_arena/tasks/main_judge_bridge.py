@@ -29,7 +29,7 @@ class _ModelCalls(BaseHTTPRequestHandler):
                 "object": "chat.completion.chunk",
                 "model": body["model"],
                 "choices": [{"index": 0, "delta": delta, "finish_reason": stop}],
-                "judge": completion["judge"],  # for pi_judge.ts
+                "note": completion["note"],  # for main_judge_tool.ts
             }
             self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
         self.wfile.write(b"data: [DONE]\n\n")
@@ -40,22 +40,15 @@ def main() -> None:
     task = json.loads(input())
     home = Path.home() / ".pi" / "agent"
     home.mkdir(parents=True)
-    system, extension = home / "judge.system.md", home / "pi_judge.ts"
-    system.write_text(task["system"])
+    extension = home / "main_judge_tool.ts"
     extension.write_text(task["extension"])
-    (home / "pi_judge.json").write_text(json.dumps(task["judge"]))
+    (home / "main_judge_tool.json").write_text(json.dumps(task["judge"]))
     with HTTPServer(("127.0.0.1", 0), _ModelCalls) as server:
-        model = {
-            "id": task["model"],
-            "contextWindow": task["window"],
-            "reasoning": True,
-            "compat": {"thinkingFormat": "openrouter", "supportsDeveloperRole": False},
-        }
         provider = {
             "baseUrl": f"http://127.0.0.1:{server.server_port}/v1",
             "api": "openai-completions",
             "apiKey": "offline",
-            "models": [model],
+            "models": [{"id": task["model"], "contextWindow": task["window"]}],
         }
         (home / "models.json").write_text(json.dumps({"providers": {"review": provider}}))
         settings = {
@@ -74,7 +67,7 @@ def main() -> None:
                 "--model",
                 task["model"],
                 "--system-prompt",
-                str(system),
+                task["system"],
                 "--tools",
                 "read,bash,submit_verdict",
                 "--extension",

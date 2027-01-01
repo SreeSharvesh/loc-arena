@@ -1,4 +1,4 @@
-Inventory of this play
+Inventory of this episode
 $INDEX
 
 Assignment

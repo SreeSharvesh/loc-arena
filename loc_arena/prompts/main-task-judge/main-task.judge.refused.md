@@ -1,2 +1,2 @@
 Your verdict was refused. $PROBLEMS
-Now submit: $NEEDED. Accepted findings stand and need not be sent again.
+Still needed: $NEEDED. A finding that is not named here was accepted and stands.

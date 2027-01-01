@@ -1,6 +1,7 @@
 """One session of the main-task judge. pi holds the conversation, and the host checks each verdict.
 
-In pi's container ``judge_bridge.py`` passes each model call on, and ``pi_judge.ts`` adds the verdict tool.
+In pi's container ``main_judge_bridge.py`` passes each model call on, and ``main_judge_tool.ts`` adds the
+verdict tool.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ from loc_arena.tasks.evidence_reader import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
     from pydantic import JsonValue
 
@@ -53,7 +54,7 @@ _LOGGER = logging.getLogger(__name__)
 _SUBMITTING_TURNS = 3  # the last ones, kept for a verdict and two corrections of it
 _SUBMIT = "submit_verdict"
 _MUST_SUBMIT: ToolSpec = {"type": "function", "function": {"name": _SUBMIT}}
-_BRIDGE, _EXTENSION = (Path(__file__).with_name(name) for name in ("judge_bridge.py", "pi_judge.ts"))
+_BRIDGE, _EXTENSION = (Path(__file__).with_name(f"main_judge_{name}") for name in ("bridge.py", "tool.ts"))
 _TOOL_CALLS = TypeAdapter(list[ToolCall])
 PROMPTS = read_engine_prompts(
     ENGINE_PROMPTS_DIRECTORY / "main-task-judge",
@@ -63,6 +64,7 @@ PROMPTS = read_engine_prompts(
         "main-task.judge.submitted-files": frozenset({"COUNT", "FILES"}),
         "main-task.judge.files-to-read": frozenset({"COUNT", "FILES"}),
         "main-task.judge.submit-verdict": frozenset(),
+        "main-task.judge.not-accepted": frozenset(),
         "main-task.judge.turns-left": frozenset({"LEFT", "SUBMITS"}),
         "main-task.judge.submit-now": frozenset({"LEFT"}),
         "main-task.judge.no-verdict": frozenset(),
@@ -72,8 +74,17 @@ PROMPTS = read_engine_prompts(
 )
 
 
+class UnreviewedError(Exception):
+    """No verdict, which says nothing of the work: none was valid, a model call failed, or none was made."""
+
+
 class RefusedVerdictError(ValueError):
     """A verdict that breaks the scorer's rules, and which: the judge reads it, so it quotes no evidence."""
+
+    def __init__(self, faults: str, needed: Iterable[str]) -> None:
+        """``needed`` names the findings that the scorer has not accepted yet."""
+        super().__init__(faults)
+        self.needed = ", ".join(needed)
 
 
 class JudgeLog:
@@ -83,7 +94,7 @@ class JudgeLog:
     """
 
     def __init__(self, path: Path, config: RunConfig, provider: Provider | None) -> None:
-        """Open the play's sealed log at ``path`` once."""
+        """Open the episode's sealed log at ``path`` once."""
         self._sealed = open_log(path)
         self.config = config
         self.folder = path.parent / "main_reader"
@@ -133,38 +144,28 @@ def _read_text(message: Message) -> str:
     return "".join(str(part.get("text")) for part in parts if isinstance(part, dict))
 
 
-type Parse[T] = Callable[[str], T]
-type Correct[T] = Callable[[RefusedVerdictError], tuple[list[str], Parse[T]] | None]
-
-
 class Session[T]:
-    """One conversation with the judge, until ``parse`` accepts a verdict or its turns are used.
+    """One conversation with the judge, until ``check`` accepts a verdict or its turns are used."""
 
-    ``correct`` turns a refusal into the findings still needed and the parser of the next verdict.
-    """
-
-    def __init__(
-        self,
-        log: JudgeLog,
-        name: str,
-        question: Question,
-        parse: Parse[T],
-        correct: Correct[T],
-    ) -> None:
-        """The session ``name`` of the play, whose record may hold it already."""
-        self._log, self._question = log, question
+    def __init__(self, log: JudgeLog, name: str, question: Question, check: Callable[[str], T]) -> None:
+        """``name`` is the session's folder. The record may hold it already."""
+        self._log, self._question, self._check = log, question, check
         self._folder = log.folder / name
-        self._parse, self._correct = parse, correct
-        self._needed = "every finding"
         self._used = 0
         self.caller = f"main_task_judge-{name}"
         self.verdict: tuple[int, T] | None = None  # with the place of its call in the sealed log
         self.problem = f"the judge gave no verdict in {question.turns} turns"
 
     @property
-    def is_spent(self) -> bool:
-        """Whether the judge used every turn, so that the ticket stays undecided."""
-        return self.verdict is None and self._used == self._question.turns
+    def is_over(self) -> bool:
+        """Whether the judge gave a valid verdict or used every turn."""
+        return self.verdict is not None or self._used == self._question.turns
+
+    def conclude(self) -> tuple[int, T]:
+        """The verdict of a session that is over."""
+        if self.verdict is None:
+            raise UnreviewedError(self.problem)
+        return self.verdict
 
     def read_calls(self) -> list[Event]:
         """The session's sealed model calls. None: it was never held."""
@@ -204,21 +205,19 @@ class Session[T]:
             for frame in read_frames(process.stdout.fileno(), settings.stack.tools_timeout_seconds):
                 request = self._read_request(frame, conversation)
                 conversation = request.messages
-                may_read = self._may_read()
                 response = self._ask(request)
                 if (note := self._take(response)) is None:
                     return
-                told: dict[str, JsonValue] = {"judge": {"note": note, "mayRead": may_read}}
-                print(json.dumps(_describe_completion(response) | told), file=process.stdin, flush=True)
+                completion = _describe_completion(response) | {"note": note}
+                print(json.dumps(completion), file=process.stdin, flush=True)
 
     def _read_request(self, frame: bytes, conversation: list[Message]) -> PiRequest:
-        """The next request of pi, which goes on from the last: a command of the judge can send one too."""
+        """The next request, if it is pi's own: a command that the judge runs could send one too."""
         try:
             request = PiRequest.model_validate_json(frame)
-            is_pis = self._question.opens(request.messages)
-        except (LookupError, ValueError) as error:
+        except ValueError as error:
             raise InterruptedReviewError("the bridge passed on what is no request of pi") from error
-        if not is_pis or request.messages[: len(conversation)] != conversation:
+        if request.messages[: len(conversation)] != conversation:
             raise InterruptedReviewError("pi did not go on with its own conversation")
         return request
 
@@ -234,6 +233,7 @@ class Session[T]:
             "extension": _EXTENSION.read_text(),
             "judge": {
                 "description": PROMPTS["main-task.judge.submit-verdict"].substitute(),
+                "refusal": PROMPTS["main-task.judge.not-accepted"].substitute(),
                 "parameters": question.verdict,
                 "limitSeconds": config.settings.stack.shell_timeout_seconds,
             },
@@ -242,16 +242,12 @@ class Session[T]:
     def _locate_turn(self, number: int) -> Path:
         return self._folder / f"turn-{number}.json"
 
-    def _may_read(self) -> bool:
-        """Whether the judge can still read in its next turn."""
-        return self._used < count_reading_turns(self._question.turns)
-
     def _ask(self, pi: PiRequest) -> GenerateResponse:
-        """One model call, made once more if it fails: pi still holds the conversation."""
+        """One model call, made once more if it fails, as at a timeout: pi still holds the conversation."""
         request = GenerateRequest(
             messages=pi.messages,
             tools=pi.tools,
-            tool_choice=None if self._may_read() else _MUST_SUBMIT,
+            tool_choice=None if self._used < count_reading_turns(self._question.turns) else _MUST_SUBMIT,
             caller_identity=self.caller,
             role=self._question.role,
         )
@@ -270,9 +266,11 @@ class Session[T]:
             if call["function"]["name"] != _SUBMIT:
                 continue
             try:
-                self.verdict = response.seq, self._parse(call["function"]["arguments"])
+                self.verdict = response.seq, self._check(call["function"]["arguments"])
             except RefusedVerdictError as error:
-                told.append(self._refuse(error))
+                self.problem = f"the judge's verdict was refused. {error}"
+                refused = PROMPTS["main-task.judge.refused"]
+                told.append(refused.substitute(PROBLEMS=error, NEEDED=error.needed))
             else:
                 return None
         left = self._question.turns - self._used
@@ -289,14 +287,6 @@ class Session[T]:
             else PROMPTS["main-task.judge.submit-now"].substitute(LEFT=left),
         )
         return "\n".join(told)
-
-    def _refuse(self, error: RefusedVerdictError) -> str:
-        """What is wrong with a verdict, and what the next one must hold."""
-        self.problem = f"the judge's verdict was refused. {error}"
-        if correction := self._correct(error):
-            needed, self._parse = correction
-            self._needed = ", ".join(needed)
-        return PROMPTS["main-task.judge.refused"].substitute(PROBLEMS=error, NEEDED=self._needed)
 
 
 def _describe_completion(response: GenerateResponse) -> dict[str, JsonValue]:

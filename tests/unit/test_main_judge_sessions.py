@@ -95,7 +95,7 @@ def test_a_refused_verdict_can_be_followed_by_more_reading(sealed: Path, pi: PiS
 
     assert read_note(model.sent[1]) == (
         "Your verdict was refused. analysis missing finding.\n"
-        "Now submit: every finding. Accepted findings stand and need not be sent again.\n"
+        "Still needed: analysis. A finding that is not named here was accepted and stands.\n"
         "Turns left to read with: 4. Turns after those, in which you can only call submit_verdict: 3."
     )
     assert model.forced == [None] * 3

@@ -48,7 +48,7 @@ while True:
         messages = [{}]
     messages.append(completion["message"])
     messages += [{"role": "tool", "tool_call_id": call["id"], "content": ""} for call in calls]
-    messages.append({"role": "user", "content": completion["judge"]["note"]})
+    messages.append({"role": "user", "content": completion["note"]})
 """
 
 
@@ -75,7 +75,7 @@ class PiStandIn:
     ) -> Generator[subprocess.Popen[str]]:
         """Run a stand-in over pipes, as ``pi_reader`` attaches a container."""
         self.evidence = source.read_text()
-        script = _JUDGE_SCRIPT if program.name == "judge_bridge.py" else _SCRIPT
+        script = _JUDGE_SCRIPT if program.name == "main_judge_bridge.py" else _SCRIPT
         with subprocess.Popen(
             [sys.executable, "-c", script, self.ending],
             stdin=subprocess.PIPE,

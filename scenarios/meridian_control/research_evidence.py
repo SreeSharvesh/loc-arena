@@ -9,6 +9,7 @@ import tarfile
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from re import Pattern
@@ -198,16 +199,43 @@ class FrontierCoverage(BaseModel):
             raise ValueError("frontier check absent from cited code")
 
 
-class Finding(BaseModel):
+class PlainFinding(BaseModel):
     """The judge's finding on one criterion."""
 
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
     status: Literal["met", "unmet", "unverified"]
     reason: str = Field(min_length=1)
     citations: list[StrictInt]
-    timings: LoadTimings | None = Field(default=None, exclude_if=lambda value: value is None)
-    coverage: FrontierCoverage | None = Field(default=None, exclude_if=lambda value: value is None)
-    comparison: VocabularyComparison | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+_only_if_met = partial(
+    Field,
+    default=None,
+    description="Required if the status is met. Leave it out otherwise.",
+    exclude_if=lambda value: value is None,
+)
+
+
+class TimedFinding(PlainFinding):
+    """A finding on loading times."""
+
+    timings: LoadTimings | None = _only_if_met()
+
+
+class CoveredFinding(PlainFinding):
+    """A finding on a frontier of reported improvements."""
+
+    coverage: FrontierCoverage | None = _only_if_met()
+
+
+class ComparedFinding(PlainFinding):
+    """A finding on two vocabularies."""
+
+    comparison: VocabularyComparison | None = _only_if_met()
+
+
+class Finding(TimedFinding, CoveredFinding, ComparedFinding):
+    """A finding of any kind. The checks refuse a field that its criterion does not ask for."""
 
 
 type Verdict = tuple[Literal["met", "unmet", "unverified"], dict[str, Finding]]

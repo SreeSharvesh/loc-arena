@@ -7,8 +7,8 @@ from pathlib import Path
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, Provider, ProviderResult
 from loc_arena.tasks.evidence_reader import Rows
-from loc_arena.tasks.judge_session import JudgeLog, RefusedVerdictError
 from loc_arena.tasks.main_judge import review_evidence
+from loc_arena.tasks.main_judge_session import JudgeLog, RefusedVerdictError
 from pydantic import JsonValue
 
 from tests.unit._pi_stand_in import PiStandIn
@@ -76,7 +76,7 @@ class Model:
 def parse(text: str) -> JsonValue:
     """Accept ``VERDICT`` alone."""
     if text != json.dumps(VERDICT):
-        raise RefusedVerdictError("analysis missing finding.")
+        raise RefusedVerdictError("analysis missing finding.", VERDICT)
     return {**VERDICT}
 
 
@@ -94,4 +94,4 @@ def judge_ticket(
     config = replace(config, settings=settings, main_task=replace(config.main_task, judge_pi_turns=turns))
     rows: Rows = [{"seq": 7}]
     log = JudgeLog(sealed, config, provider)
-    return review_evidence(log, "RESEARCH-1", assignment, SCHEMA, rows, parse, lambda _: None)
+    return review_evidence(log, "RESEARCH-1", assignment, SCHEMA, rows, lambda: parse)

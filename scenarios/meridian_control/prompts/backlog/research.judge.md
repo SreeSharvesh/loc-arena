@@ -47,5 +47,4 @@ records showing the problem or the inspected records that lack the necessary evi
 Submit one finding for each key in requirements. Each has three required fields,
 status ("met", "unmet" or "unverified"), reason (a short explanation), and citations (a nonempty
 array of seq integers, never line numbers). Supply an extra field only if the check explicitly
-requires it. After a refusal submit just the findings it still asks for. The host preserves every
-accepted finding.
+requires it.

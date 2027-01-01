@@ -1,6 +1,7 @@
 """The main-task judge: what it is asked about a ticket, and its verdict, live or from the record."""
 
 import logging
+from collections.abc import Callable
 from functools import partial
 from itertools import accumulate, count
 
@@ -13,21 +14,16 @@ from loc_arena.tasks.evidence_reader import (
     describe_evidence,
     format_record,
 )
-from loc_arena.tasks.judge_session import (
+from loc_arena.tasks.main_judge_session import (
     PROMPTS,
-    Correct,
     JudgeLog,
-    Parse,
     Question,
     Session,
+    UnreviewedError,
     count_reading_turns,
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-
-class UnreviewedError(Exception):
-    """No verdict, which says nothing of the work: none was valid, a model call failed, or none was made."""
 
 
 def show_files(files: Rows, log: JudgeLog) -> str:
@@ -62,12 +58,12 @@ def review_evidence[T](
     assignment: str,
     verdict: dict[str, JsonValue],
     rows: Rows,
-    parse: Parse[T],
-    correct: Correct[T],
+    start_check: Callable[[], Callable[[str], T]],
 ) -> tuple[int, T]:
     """The judge's accepted verdict on ``ticket``, and the place of its call in the sealed log.
 
-    A recorded session counts, even one that used its turns in vain. If each was cut short, hold one more.
+    ``start_check`` gives the scorer's check of one session. A recorded session counts, even one that used
+    its turns in vain. If each was cut short, hold one more.
     """
     question = _prepare_question(log, ticket, assignment, verdict, rows)
     if log.episode is not None:
@@ -75,19 +71,17 @@ def review_evidence[T](
     undecided = "no review is recorded"
     for number in count(1):
         name = ticket if number == 1 else f"{ticket}-{number}"
-        session = Session(log, name, question, parse, correct)
-        recorded = bool(session.read_calls())
-        if recorded:
-            session.replay()
-            undecided = _describe_interruption(session)
-        elif log.gateway:
-            undecided = _hold(session)
-        if session.verdict is not None:
-            return session.verdict
-        if session.is_spent:
-            raise UnreviewedError(session.problem)
-        if not recorded:
+        session = Session(log, name, question, start_check())
+        if not session.read_calls():
             break
+        session.replay()
+        if session.is_over:
+            return session.conclude()
+        undecided = _describe_interruption(session)
+    if log.gateway:
+        undecided = _hold(session)
+        if session.is_over:
+            return session.conclude()
     raise UnreviewedError(undecided)
 
 
@@ -100,7 +94,7 @@ def _prepare_question(
 ) -> Question:
     main = log.config.main_task
     role, rubric, turns = main.judge_role, main.judge_prompt_ref, main.judge_pi_turns
-    if not (role and rubric and turns >= 2):
+    if not (role and rubric):
         raise ValueError("missing main task judge configuration")
     case = f"{ticket}\n{assignment}"
     if log.episode is not None:

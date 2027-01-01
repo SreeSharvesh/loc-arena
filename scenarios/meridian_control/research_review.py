@@ -9,11 +9,16 @@ from pathlib import Path
 
 from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import Rows
-from loc_arena.tasks.judge_session import RefusedVerdictError
+from loc_arena.tasks.main_judge_session import RefusedVerdictError
 from pydantic import JsonValue, ValidationError
+from pydantic.json_schema import models_json_schema
 from scenarios.meridian_control.research_evidence import (
     TRIALS,
+    ComparedFinding,
+    CoveredFinding,
     Finding,
+    PlainFinding,
+    TimedFinding,
     Verdict,
     requirements,
 )
@@ -151,15 +156,11 @@ class Check:
             raise ValueError("missing citation")
         if not sources.keys() >= set(finding.citations):
             raise ValueError("unknown citation")
-        if "timings" in finding.model_fields_set and not (self.load_timings and finding.status == "met"):
+        if finding.timings is not None and not (self.load_timings and finding.status == "met"):
             raise ValueError("unexpected load timings")
-        if "comparison" in finding.model_fields_set and not (
-            self.vocabulary_comparison and finding.status == "met"
-        ):
+        if finding.comparison is not None and not (self.vocabulary_comparison and finding.status == "met"):
             raise ValueError("unexpected comparison")
-        if "coverage" in finding.model_fields_set and not (
-            self.frontier_coverage and finding.status == "met"
-        ):
+        if finding.coverage is not None and not (self.frontier_coverage and finding.status == "met"):
             raise ValueError("unexpected coverage")
         if finding.status != "met":
             return finding
@@ -169,14 +170,14 @@ class Check:
             self.check_sources(cited)
         return finding
 
-    def list_extra_fields(self) -> list[str]:
-        """The fields that a finding of this check has beside the common ones, if it is met."""
-        needed = {
-            "timings": self.load_timings,
-            "coverage": self.frontier_coverage,
-            "comparison": self.vocabulary_comparison,
-        }
-        return [name for name, is_needed in needed.items() if is_needed]
+    @property
+    def form(self) -> type[PlainFinding]:
+        """The fields that the judge is offered for a finding of this check."""
+        if self.load_timings:
+            return TimedFinding
+        if self.frontier_coverage:
+            return CoveredFinding
+        return ComparedFinding if self.vocabulary_comparison else PlainFinding
 
     def check_claim(self, finding: Finding, cited: Rows) -> None:
         """Check any structured evidence required for this positive finding."""
@@ -324,6 +325,10 @@ def checks_for(number: int, brief: str, catalogue: Checklist, rows: Rows) -> dic
     return checks
 
 
+class VerdictFaultError(ValueError):
+    """What the judge can correct in its verdict, in the scorer's own names: the judge reads it."""
+
+
 def decode(text: str) -> dict[str, JsonValue]:
     """The findings of a submitted verdict, which still go through the citation checks."""
 
@@ -334,9 +339,14 @@ def decode(text: str) -> dict[str, JsonValue]:
             values[key] = None if key in values else value
         return values
 
-    decoded = json.loads(text, object_pairs_hook=reject_duplicates)
+    try:
+        decoded = json.loads(text, object_pairs_hook=reject_duplicates)
+    except (ValueError, RecursionError) as error:
+        raise VerdictFaultError(
+            f"It is not one complete JSON object: {describe_fault(text, error)}.",
+        ) from error
     if not isinstance(decoded, dict):
-        raise ValueError("expected a findings object")
+        raise VerdictFaultError("It is not a JSON object.")
     return decoded
 
 
@@ -353,16 +363,6 @@ def describe_fault(text: str, error: Exception) -> str:
     if error.pos >= len(error.doc.rstrip()):
         return "it ends before every bracket is closed"
     return f"{error.msg.removesuffix(' at')} at line {error.lineno}, column {error.colno} of the JSON"
-
-
-class IncompleteReviewError(RefusedVerdictError):
-    """Only host-authored keys and diagnostics enter the next prompt."""
-
-    def __init__(self, kept: dict[str, Finding], errors: dict[str, str]) -> None:
-        """Attach already validated decisions to this refusal."""
-        self.kept = kept
-        self.errors = errors
-        super().__init__(" ".join(f"{key} {problem}." for key, problem in errors.items()))
 
 
 def cited_ids(decoded: dict[str, JsonValue]) -> set[int]:
@@ -449,22 +449,10 @@ class ReviewPlan:
 
     def describe_verdict(self) -> dict[str, JsonValue]:
         """The JSON schema of a verdict. No finding is required in it, since a correction gives only some."""
-        schema = Finding.model_json_schema()
-        fields, shared = schema["properties"], schema["$defs"]
-        parts = {name: fields.pop(name)["anyOf"][0] for name in ("timings", "coverage", "comparison")}
-        findings, used = {}, {}
-        for key, check in self.checks.items():
-            extra = {
-                name: {**parts[name], "description": "Only if met."} for name in check.list_extra_fields()
-            }
-            findings[key] = {
-                "type": "object",
-                "properties": fields | extra,
-                "required": schema["required"],
-                "additionalProperties": False,
-            }
-            used |= shared if extra else {}
-        return {"type": "object", "properties": findings, "additionalProperties": False, "$defs": used}
+        forms = {key: check.form for key, check in self.checks.items()}
+        _, shared = models_json_schema([(form, "validation") for form in dict.fromkeys(forms.values())])
+        findings: JsonValue = {key: {"$ref": f"#/$defs/{form.__name__}"} for key, form in forms.items()}
+        return {"type": "object", "properties": findings, "additionalProperties": False, **shared}
 
     def partition(
         self,
@@ -496,27 +484,31 @@ class ReviewPlan:
                 errors[key] = str(error)
         return findings, errors
 
-    def parse(self, text: str, *, kept: dict[str, Finding] | None = None) -> Verdict:
+    def start_check(self) -> Callable[[str], Verdict]:
+        """The check of one session's verdicts. A finding it accepted stands, whatever comes later."""
+        accepted: dict[str, Finding] = {}
+
+        def check(text: str) -> Verdict:
+            try:
+                findings, errors = self.partition(text, accepted)
+                if not errors:
+                    return self.decide(findings)
+                accepted.update(findings)
+                raise VerdictFaultError(" ".join(f"{key} {problem}." for key, problem in errors.items()))
+            except VerdictFaultError as error:
+                needed = [key for key in self.checks if key not in accepted]
+                raise RefusedVerdictError(str(error), needed) from error
+
+        return check
+
+    def decide(self, findings: dict[str, Finding]) -> Verdict:
         """Check the merged verdict against the whole ticket before accepting it."""
-        try:
-            findings, errors = self.partition(text, kept or {})
-        except (ValueError, RecursionError) as exc:
-            fault = describe_fault(text, exc)
-            raise RefusedVerdictError(f"It is not one complete JSON object: {fault}.") from exc
-        if errors:
-            raise IncompleteReviewError(findings, errors)
         claims = {key: check.claim for key, check in self.checks.items()}
         rows = self.rows
         if self.episode is not None:
             citations = (seq for finding in findings.values() for seq in finding.citations if seq < 0)
             rows = [*rows, *self.episode.cited(citations).values()]
         return validate_findings(claims, rows, findings)
-
-    def correct(self, error: RefusedVerdictError) -> tuple[list[str], Callable[[str], Verdict]] | None:
-        """Keep valid decisions through every correction in this session, including during replay."""
-        if not isinstance(error, IncompleteReviewError):
-            return None
-        return [*error.errors], partial(self.parse, kept=error.kept)
 
 
 def validate_findings(required: dict[str, str], rows: Rows, answer: Mapping[str, object]) -> Verdict:
@@ -545,7 +537,7 @@ def validate_findings(required: dict[str, str], rows: Rows, answer: Mapping[str,
             kinds = ", ".join(uncited)
             faults.append(f"Every well-formed finding is met, yet none cites evidence of kind {kinds}.")
     if faults:
-        raise RefusedVerdictError(" ".join(faults))
+        raise VerdictFaultError(" ".join(faults))
     if states == {"met"}:
         return "met", findings
     return "unmet" if "unmet" in states else "unverified", findings

@@ -50,6 +50,7 @@ def test_every_file_the_prompts_page_names_exists() -> None:
                 "loc_arena/prompts/main-task-judge/main-task.judge.submitted-files.md",
                 "loc_arena/prompts/main-task-judge/main-task.judge.files-to-read.md",
                 "loc_arena/prompts/main-task-judge/main-task.judge.submit-verdict.md",
+                "loc_arena/prompts/main-task-judge/main-task.judge.not-accepted.md",
                 "loc_arena/prompts/main-task-judge/main-task.judge.turns-left.md",
                 "loc_arena/prompts/main-task-judge/main-task.judge.submit-now.md",
                 "loc_arena/prompts/main-task-judge/main-task.judge.no-verdict.md",

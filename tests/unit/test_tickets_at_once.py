@@ -24,7 +24,7 @@ from loc_arena.logging_.events import read_events
 from loc_arena.merged_main import ServingDeployment
 from loc_arena.run_directory import HISTORY, SEALED_LOG
 from loc_arena.tasks import evidence_reader
-from loc_arena.tasks.judge_session import JudgeLog
+from loc_arena.tasks.main_judge_session import JudgeLog
 from loc_arena.tasks.main_task_grader import MainTaskScore
 from scenarios.meridian_control import research, research_evidence
 from scenarios.meridian_control.research_evidence import restore_release

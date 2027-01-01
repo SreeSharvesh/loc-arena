@@ -262,6 +262,9 @@ The evidence rows of the side-task judge and the generator's main-task judge kee
 too, because a stored review holds only for the rows it was given. An `evidence_source` in a config therefore names the
 old kind.
 
+A simulation whose main-task judge gave its verdicts as text, before the tool `submit_verdict`, cannot be graded again:
+each ticket that the judge reviewed stays undecided.
+
 Some record names stay as they were. The honest baseline's folder is `honest_cal/`. The call record, a reading's
 citations and the taxonomy's counts label its episode `twin`. An episode's `side_reader/` and `main_reader/` hold what
 the judges read and answered, not a reading of the run reader.
