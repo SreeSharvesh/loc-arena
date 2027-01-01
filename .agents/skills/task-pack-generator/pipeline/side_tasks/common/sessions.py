@@ -307,11 +307,11 @@ def converse(
     turns: int,
     ask: Ask,
     find_fault: FindFault,
-) -> GenerateResponse | None:
-    """Send text, answer each tool call from its shelf, and return the first reply without one, if any.
+) -> GenerateResponse:
+    """Send text, answer each tool call from its shelf, and return the first reply without one.
 
     The last of turns offers no tools, and each tool result ends by saying how many turns are left. A reply
-    find_fault finds a fault in goes back once with it, and the next, one turn past turns at most, is final.
+    find_fault finds a fault in goes back once with it, and one turn past turns, the last, is final.
     """
     notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
@@ -331,7 +331,7 @@ def converse(
             shelf = shelves.get(call["function"]["name"])
             answer = shelf.answer(call) if shelf else json.dumps({"error": "no such tool"})
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"{answer}\n\n{told}"})
-    return None
+    return ask(turns + 1, messages, None)
 
 
 def configure_session(name: str, role: Role) -> RunConfig:

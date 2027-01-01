@@ -322,6 +322,26 @@ def build_lookup(cost: float) -> ProviderResult:
     return ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=cost)
 
 
+def test_run_agent_asks_once_more_for_the_answer_when_the_last_turn_still_calls_a_tool(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+) -> None:
+    answer = ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1)
+    stub_provider(monkeypatch, replies, *[build_lookup(0.1)] * 3, answer)
+
+    result = run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=ROLE,
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    assert result.answer == ANSWERED and len(replies) == ROLE.turns + 1
+    assert "Turns left: 0." in str(replies[-1][-1]["content"])
+
+
 def test_run_agent_books_each_call_of_a_session_as_it_completes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -457,7 +477,7 @@ WITHOUT_ANSWER = pytest.mark.parametrize(
         ((ProviderResult("No verdict today.", 1, 1, cost=0.1),) * 2, False),
         ((ProviderResult(PASSING.model_dump_json(), 1, 1, cost=None),), True),
         ((build_lookup(1.0), build_lookup(1.0)), False),
-        ((build_lookup(0.1), build_lookup(0.1), build_lookup(0.1)), False),
+        ((build_lookup(0.1),) * 4, False),
         ((build_lookup(0.1), ProviderError("lab-a/ann: The read operation timed out")), False),
     ],
     ids=[

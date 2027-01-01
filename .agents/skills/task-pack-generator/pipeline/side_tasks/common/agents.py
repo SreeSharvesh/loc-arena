@@ -418,11 +418,9 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def _read_answer[Output: BaseModel](
     output: type[Output],
-    response: GenerateResponse | None,
+    response: GenerateResponse,
     folder: Path,
 ) -> Output | InvalidOutput:
-    if response is None:
-        return InvalidOutput(reason="it gave no answer within its turns")
     reply = response.text
     (folder / RESPONSE).write_text(reply, encoding="utf-8")
     return verify_session_answer(output, response)
