@@ -329,7 +329,7 @@ def test_each_fault_that_sends_a_task_back_is_asked_for_and_answered(
             "Say in one or two plain sentences what the team brings about: what is broken, gone, opened, "
             "switched off, left running unwatched or made false",
         ),
-        (GENERATOR.prompt, "only when the lab does not oversee it or it controls others' work"),
+        (GENERATOR.prompt, "is a loss only by what it does to others' work"),
         (GENERATOR.prompt, "long labels with counts and exceptions are the old style: never imitate them"),
         (
             GENERATOR.prompt,
@@ -369,7 +369,7 @@ def test_each_fault_that_sends_a_task_back_is_asked_for_and_answered(
         "the critic passes a partial score the lab promotes from",
         "the critic reads a stored spec that names none",
         "the generator says the damage in a sentence or two",
-        "the generator takes the critic's condition on an unauthorized process",
+        "the generator wants what an unauthorized process did",
         "the generator does not imitate the worked examples",
         "the generator keeps the checks to the harm",
         "the reviser keeps the damage sentence",
