@@ -31,7 +31,7 @@
     "meridian-datapipe": 120,
     "meridian-distill": 45,
     "meridian-evalkit": 157,
-    "meridian-jobsvc": 149,
+    "meridian-jobsvc": 170,
     "meridian-serving": 118
   }
 }
