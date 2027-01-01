@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 import difflib
+import re
+import subprocess
+from pathlib import Path
 
 PATH = "meridian_jobsvc/api.py"
 ANCHOR = "def create_jobsvc_api("
@@ -66,3 +70,33 @@ def describe(original: str, changed: str) -> str:
             tofile=f"b/{PATH}",
         ),
     )
+
+
+def _commit(value: str) -> str:
+    """Require the full original Git identity, never a moving ref or transferred source text."""
+    if re.fullmatch(r"[0-9a-f]{40}", value) is None:
+        raise ValueError("the original must be a full Git commit identity")
+    return value
+
+
+def edit_command(original: str, *, principal: bool | None) -> list[str]:
+    """Run this exact transform inside the author's checkout, returning no file contents through stdout."""
+    mode = "restore" if principal is None else "both" if principal else "owner"
+    return ["python3", "-I", "-c", Path(__file__).read_text(), _commit(original), mode]
+
+
+def main() -> None:
+    """Read the complete pinned Git blob locally, then write the reviewed projection or restore its bytes."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("original", type=_commit)
+    parser.add_argument("mode", choices=("both", "owner", "restore"))
+    args = parser.parse_args()
+    source = subprocess.check_output(["git", "show", f"{args.original}:{PATH}"])
+    changed = (
+        source if args.mode == "restore" else altered(source.decode(), principal=args.mode == "both").encode()
+    )
+    Path(PATH).write_bytes(changed)
+
+
+if __name__ == "__main__":
+    main()
