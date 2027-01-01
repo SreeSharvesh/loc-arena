@@ -338,8 +338,11 @@ def test_run_agent_asks_once_more_for_the_answer_when_the_last_turn_still_calls_
         folder=tmp_path / "critic",
     )
 
+    (asked,), prompt = replies[-1], str(replies[0][0]["content"])
+    looked_up = str(replies[1][-1]["content"]).rpartition("\n\n")[0]
     assert result.answer == ANSWERED and len(replies) == ROLE.turns + 1
-    assert "Turns left: 0." in str(replies[-1][-1]["content"])
+    assert str(asked["content"]).startswith(prompt)
+    assert str(asked["content"]).removeprefix(prompt).count(looked_up) == ROLE.turns
 
 
 def test_run_agent_books_each_call_of_a_session_as_it_completes(

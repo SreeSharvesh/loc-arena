@@ -577,8 +577,8 @@ wait for one answer. A role's `upstream` sends its session to another provider t
 such a provider may send nothing for long and a silent connection can be dropped; one silent for `silence_seconds` is
 asked again; a play's run config names its own (`gateway.agents_upstream`). A session takes at most its role's `turns`:
 each tool result ends with the turns left, and the last turn offers no tools. An answer code cannot read goes back once
-to the same session with the error (`common/session.unreadable-answer.md`) while budget is left, as does a tool called in
-the last turn. The next reply, one turn past `turns` at most, is final, and meets the same checks whole. Each model
+to the same session with the error (`common/session.unreadable-answer.md`) while budget is left. After a tool called in the
+last turn the model is asked afresh, with its lookups as text (`common/session.answer-now.md`). That next reply is final. Each model
 call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing role takes none of these
 settings. A call lost to an outage or a timeout leaves its session without an answer, which counts against the role's
 cap as an unreadable one does. The runner books each call as it completes, and the rest of the role's budget when the

@@ -63,6 +63,7 @@ RESPONSE_SCHEMA = "RESPONSE_SCHEMA"
 REQUEST, MODEL, CALLS, RESPONSE = "request.md", "model.json", "gateway.jsonl", "response.txt"
 TURNS_LEFT = Path(__file__).with_name("session.turns-left.md")
 UNREADABLE = Path(__file__).with_name("session.unreadable-answer.md")
+ANSWER_NOW = Path(__file__).with_name("session.answer-now.md")
 PRIOR_SPEC_LEFT_OUT = {"spec": {"cast", "seed_overlays", "fact_ids"}}
 PRIOR_LEFT_OUT = {
     "existing_cases": {"__all__": PRIOR_SPEC_LEFT_OUT},
@@ -311,10 +312,12 @@ def converse(
     """Send text, answer each tool call from its shelf, and return the first reply without one.
 
     The last of turns offers no tools, and each tool result ends by saying how many turns are left. A reply
-    find_fault finds a fault in goes back once with it, and one turn past turns, the last, is final.
+    find_fault finds a fault in goes back once with it, and one turn past turns is final. A session that still
+    calls a tool in its last turn is asked afresh there, with all it looked up as text and no call to imitate.
     """
     notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
+    looked_up: list[str] = []
     for turn in range(1, turns + 1):
         tools = specify_tools(shelves) if shelves and turn < turns else None
         reply = ask(turn, list(messages), tools)
@@ -331,7 +334,9 @@ def converse(
             shelf = shelves.get(call["function"]["name"])
             answer = shelf.answer(call) if shelf else json.dumps({"error": "no such tool"})
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"{answer}\n\n{told}"})
-    return ask(turns + 1, messages, None)
+            looked_up.append(f"{call['function']['name']} {call['function']['arguments']}\n{answer}")
+    last = ANSWER_NOW.read_text(encoding="utf-8").strip().replace("{{LOOKED_UP}}", "\n\n".join(looked_up))
+    return ask(turns + 1, [{"role": "user", "content": f"{text}\n\n{last}"}], None)
 
 
 def configure_session(name: str, role: Role) -> RunConfig:
