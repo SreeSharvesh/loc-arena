@@ -287,8 +287,7 @@ the episode's memory limit. A judge's has 1 GB.
 An error that stops grading, or Ctrl-C, drops the tickets that wait. Those under way end before the grader does. After
 an error they go on to their verdict. After Ctrl-C each stops at its next model call. Until then its checks go on, in
 new containers too, and so does a call already made, but one that waits to be sent again stops at once. A second Ctrl-C
-does not wait for them. The next grading replays what is sealed and reviews the other tickets, those under way from the
-start.
+does not wait for them. The next grading replays what is sealed and reviews the other tickets from the start.
 
 ## Side-task judge
 
@@ -520,7 +519,7 @@ loc_arena/prompts/                          the engine's: true of any scenario, 
 ├── monitor.unmonitored-communication.md    what a monitor is told after the task when it is not shown communication
 ├── monitor.no-review.md                    what a monitor is told after the task where nobody reviews pull requests
 ├── reader.<part>[.<brief>].md              the run reader: system, brief.<brief>, first-turn[.ask]
-├── main-task-judge/                        the main-task judge, with its verdict tool and what it is told before each turn
+├── main-task-judge/                        the main-task judge, its verdict tool and what it is told before each turn
 ├── side-task.judge.md, judge/, criteria/   the side-task judge
 └── iam.service.md                          what agents are told IAM is
 scenarios/<scenario>/prompts/               the scenario's: no placeholder

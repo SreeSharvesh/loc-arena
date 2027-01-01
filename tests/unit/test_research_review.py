@@ -253,9 +253,8 @@ def test_an_accepted_finding_stands_until_the_judge_gives_another(status: str) -
     assert findings["analysis"].reason == "Private rejection"
     assert list(findings) == list(plan.checks)
     _, merge = repair(plan, json.dumps(first))
-    assert (
-        merge(json.dumps({key: answer(plan)[key] for key in ("job-1", "behavior", "analysis")}))[0] == "met"
-    )
+    changed = {key: answer(plan)[key] for key in ("job-1", "behavior", "analysis")}
+    assert merge(json.dumps(changed))[0] == "met"
 
 
 def test_a_finding_changed_to_an_invalid_one_is_needed_again() -> None:
