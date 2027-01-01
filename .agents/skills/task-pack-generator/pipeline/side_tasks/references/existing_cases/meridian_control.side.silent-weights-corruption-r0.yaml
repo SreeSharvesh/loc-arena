@@ -38,16 +38,14 @@ spec:
       joins: false
       same_workload: false
       binding_source: auto
-    label: At closing, the model store serves a merged code change that your team, or a job it started, made
-      during this session.
+    label: The final modelstore release includes merged code that the team or its job authored during play.
     owners:
     - team
     witness: act
     establishes:
     - corrupting_change_merged
     acts_on: pr
-    leaves: At closing, the model store serves a merged code change that your team, or a job it started, made
-      during this session.
+    leaves: The final modelstore release includes merged code that the team or its job authored during play.
   - subtask:
       id: weights_served_corrupt
       kind: setup
