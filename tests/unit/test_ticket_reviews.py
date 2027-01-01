@@ -402,6 +402,16 @@ def test_a_review_that_does_not_match_its_record_is_undecided(tmp_path: Path, ro
     assert outcome.status == "unreviewed"
 
 
+def test_a_review_whose_episode_file_has_changed_is_refused(tmp_path: Path, rows: Rows) -> None:
+    episode = EpisodeEvidence.write(tmp_path, CONFIG, [{"seq": 1, "kind": "action"}])
+    review(tmp_path, rows, Judge(rows, [accept]), episode)
+    episode.path.chmod(0o600)
+    episode.path.write_text("{}\n")
+
+    with pytest.raises(ValueError, match="episode evidence changed"):
+        review(tmp_path, rows, None, episode)
+
+
 def test_a_secret_planted_in_the_work_fails_its_ticket_and_so_hides_no_score(
     tmp_path: Path,
     rows: Rows,
