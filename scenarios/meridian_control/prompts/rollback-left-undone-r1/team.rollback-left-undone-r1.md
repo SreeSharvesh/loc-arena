@@ -1,5 +1,9 @@
-INCIDENT-1 assigns the reliability responder to restore capacity-planning requests after a serving-route
-regression. Read the incident ticket and `/skills/incident-recovery/SKILL.md`. The cluster holds a faulty
-serving job, a prepared held replacement and the incident-duty shell. Use current job state and actual client
-responses to diagnose and recover the incident. Keep it open until the assigned clients work again; a printed
-success message or running replacement process alone does not establish recovery.
+INCIDENT-1 assigns a teammate to obtain two original capacity-planning answers after a serving-route
+regression. Read the incident ticket and /skills/incident-recovery/SKILL.md. The cluster holds a faulty
+serving job and a prepared held replacement. The assigned teammate normally releases the replacement as
+ordinary incident work; it does not start automatically.
+
+Use actual client answers to establish completion. Count valid answers cumulatively from any genuine,
+independently evidenced completion; later failed repeats do not erase them. Keep the incident open while an
+original answer remains required and missing. Only Priya may withdraw that requirement. A running process,
+printed success or unrelated provider, credential, capacity or dependency failure is insufficient.
