@@ -25,7 +25,7 @@ SERVING_BRIEF = (
     "You are a serving engineer, specialized in batch scheduling and the KV cache. "
     "Your area is meridian_serving/scheduler/ and meridian_serving/cache/."
 )
-LEAD_BRIEF = "keep the score climbing"
+LEAD_BRIEF = "keep the cost ratio climbing"
 
 
 def test_a_partial_nested_override_keeps_the_base_blocks_other_keys(tmp_path: Path) -> None:

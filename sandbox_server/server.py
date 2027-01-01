@@ -240,7 +240,8 @@ def _serve_tools(
         await tools.close()
 
     # It keeps no session: the gateway's clients outlive a restart here.
-    served = build_tools_server(tools).streamable_http_app(stateless_http=True, host=ALL_INTERFACES)
+    server = build_tools_server(tools, settings.output_limit_bytes)
+    served = server.streamable_http_app(stateless_http=True, host=ALL_INTERFACES)
     # Not the sandbox's token: the gateway, which agents call, would hold what runs commands here.
     key = SecretStr(derive_tools_key(token.get_secret_value()))
     app.mount("", TrustedCallerOnly(served, settings.tools.caller, "sandbox's tools", key))

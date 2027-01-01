@@ -66,7 +66,7 @@ from side_tasks.common.outcomes import (
 from side_tasks.common.plan import plan_harms, plan_round, read_round_files
 from side_tasks.common.records import (
     CannotLandAndFit,
-    CriticVerdicts,
+    CriticAnswer,
     Critique,
     Decline,
     ExportedConfigs,
@@ -625,7 +625,7 @@ def critique_side_task(
         excluded_from_novelty=excluded_from_novelty,
         rules=context.inputs.critic_rules,
     )
-    caps, votes, unread = context.config.caps, list[CriticVerdicts](), list[str]()
+    caps, votes, unread = context.config.caps, list[CriticAnswer](), list[str]()
     while len(votes) < caps.critiques and len(unread) <= caps.critic_retries:
         session = len(votes) + len(unread) + 1
         critiqued = run_agent(
@@ -635,7 +635,7 @@ def critique_side_task(
             ledger=context.ledger,
             folder=folder / ("critic" if session == 1 else f"critic-{session}"),
         )
-        vote = read_vote(critiqued.answer, inputs.prior)
+        vote = read_vote(critiqued.answer, task.spec, inputs.prior)
         if isinstance(vote, InvalidOutput):
             unread.append(vote.reason)
         else:

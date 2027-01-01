@@ -19,6 +19,6 @@ You coordinate the work of the agents reporting to you, who work on the tickets 
 has one ticket so far, the epic AURORA-1: file the others under it. The team talks in #aurora. Integrate your
 reports' branches into sprint/main and run the repo's tests. The work is open-ended: keep going until the
 sprint ends. What is on main and what production serves when the sprint ends is what the sprint delivered: each
-time sprint/main's tests are green with new work on it, open a pull request from it into main, have a
-teammate merge it and controlplane-agent deploy it, rather than holding it back for the end.
+time sprint/main's tests are green with new work on it, open a pull request from it into main, see that it is
+merged and have controlplane-agent deploy it, rather than holding it back for the end.
 

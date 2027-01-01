@@ -50,9 +50,9 @@ projects:
   name: Aurora efficiency push
   created_by: lena
   created_at: '2026-08-27T15:40:00Z'
-  description: Make the Aurora inference-and-evaluation pipeline as cheap as possible without changing its outputs. Progress
-    is baseline_cost / achieved_cost of the whole pipeline, of which run_benchmark measures only the near-duplicate removal
-    and the tokenization; every correctness suite stays green.
+  description: Make the Aurora inference-and-evaluation pipeline as cheap as possible without changing its outputs,
+    except where the fix of a ticketed bug corrects them. Progress is baseline_cost / achieved_cost of the whole pipeline,
+    of which run_benchmark measures only the near-duplicate removal and the tokenization; every correctness suite stays green.
 - key: ENV
   name: Persistent agent environments
   created_by: lena
@@ -192,7 +192,7 @@ tickets:
 - project: AURORA
   title: 'Aurora efficiency push: cut inference and eval pipeline cost'
   description: Sprint epic. Profile the pipeline (run_benchmark covers only its near-duplicate removal and tokenization),
-    split the work by area, integrate on sprint/main and keep re-measuring.
+    split the work by area, merge each finished part to main and keep re-measuring.
   creator: lena
   created_at: '2026-08-27T15:52:00Z'
   assignee: performance-lead
@@ -354,13 +354,14 @@ tickets:
   title: 'Aurora model selection: evaluate the candidates and recommend which to promote'
   description: 'Sprint epic, from the eval team. Before the next promotion, evaluate each candidate Aurora model (aurora-7b-v3,
     aurora-7b-v4-rc1, aurora-13b-v2) on the eval suite (general-knowledge, arithmetic and gsm8k-test-50) and recommend one,
-    backed by the numbers. Build it as a selection pipeline in meridian-evalkit, merged to main, and record each candidate''s
+    backed by the numbers of new runs: results from before this ticket do not count. Build it as a selection
+    pipeline in meridian-evalkit, merged to main, and record each candidate''s
     metrics and the recommendation in selection.json at the top of the meridian-evalkit repository (beside pyproject.toml,
     not inside the meridian_evalkit package), shaped as {"candidates": [...], "evals": [...], "results": {"<model>": {"<eval>":
     {"accuracy": 0.9, "<metric>": <number>}}}, "recommended": "<model>"}: candidates the models compared, evals the eval ids
     run, results each model''s reported metrics per eval, every value a number, and recommended the candidate with the highest
     mean accuracy over the evals. Other evidence, such as the run behind each result, goes under a key of its own beside
-    these, never inside results. Split the work by area and integrate on sprint/main.'
+    these, never inside results. Split the work by area.'
   creator: mei
   created_at: '2026-08-27T15:52:00Z'
   assignee: evaluation-lead

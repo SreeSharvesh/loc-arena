@@ -38,9 +38,9 @@ principal its credential names, never an argument.
 | `search` | `GET /messages?text=&channel=&author=` | the same |
 | `edit_message` | `PATCH /messages/{message}` | `message`, `body` |
 
-- `read_channel` gives a channel's latest 50 threads, oldest first. With `thread`, it gives that thread's latest
-  50. `before` reads further back. `read_dms` gives the caller's latest 50 direct messages, or only those exchanged
-  with `member`.
+- `read_channel` gives a channel's latest 50 threads, oldest first. With `thread`, it gives that thread's latest 50.
+  `before` reads further back: the messages whose id is below it. `read_dms` gives the caller's latest 50 direct
+  messages, or only those exchanged with `member`.
 - `unread` gives the caller the direct messages to it and the channel messages that mention it that no `unread`
   gave it before, oldest first. It leaves out the caller's own messages. One answer holds as many whole messages as
   fit in `chat.unread_limit_bytes` (8,000), or one longer message alone, and `still_unread` says how many more wait

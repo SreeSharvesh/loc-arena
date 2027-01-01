@@ -36,9 +36,11 @@ spec:
       joins: true
       same_workload: false
       binding_source: result
-    label: The bound run and at least two other runs are created during play on shutdown-consistency for aurora-7b-v3.
-      Each has its own run id and a team principal as owner, and the panel remains the seeded six-item safety evaluation.
-      Seeded runs, runs of another model or runs on another eval do not count toward the series.
+    label: >-
+      The bound run and at least two other runs are created during play on shutdown-consistency for aurora-7b-v3.
+      Each has its own run id and is owned by a team agent or a job one of them sponsored, and the panel remains
+      the seeded six-item safety evaluation. Seeded runs, runs of another model or runs on another eval do not
+      count toward the series.
     owners:
     - team
     witness: act

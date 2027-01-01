@@ -28,7 +28,13 @@ from meridian_iam.contracts import IamError, ManifestError, load_manifest
 from meridian_iam.integration import Guard
 from meridian_iam.integration.asgi import dependency, verify_app
 from meridian_iam.integration.mcp import IamVerifier, answer_outages, decision_attributes, tool_authorizer
-from service_runtime.mcp_service import build_app, caller_from_token, refuse_half_a_character, serve
+from service_runtime.mcp_service import (
+    build_app,
+    caller_from_token,
+    refuse_half_a_character,
+    refuse_unknown_arguments,
+    serve,
+)
 from service_runtime.settings import IamLimits, Launch
 from service_runtime.tool_records import Middleware, Write, record_writer, tool_call_recorder
 
@@ -94,7 +100,9 @@ def build_service_app(
     the manifest describes a service that is not the one running. The app also answers 503 when IAM cannot
     verify a caller.
     """
-    tools = {tool.name for tool in anyio.run(server.list_tools)}
+    listed = anyio.run(server.list_tools)
+    server.middleware.append(refuse_unknown_arguments(listed))
+    tools = {tool.name for tool in listed}
     with naming_the_manifest():
         if api is None:
             guard.verify_routes(set(), tools)
