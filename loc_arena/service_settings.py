@@ -149,7 +149,7 @@ class AgentsServiceSettings(SettingsGroup):
 
 
 class ChatSettings(SettingsGroup):
-    """The chat service (the run config's ``chat:`` block): its database and what one ``unread`` gives."""
+    """The chat service (the run config's ``chat:`` block): its database and how much one answer gives."""
 
     database: Path = _place_database("chat/chat.db", "the scenario's chat seed")
     seed_overlay: Path | None = Field(
@@ -163,6 +163,13 @@ class ChatSettings(SettingsGroup):
         "next, and a longer message is given alone. unread never gives a message twice, so one that is cut "
         "out of its answer is lost: pi cuts the middle out of a tool result of more than 20 KB, and an "
         "agent's shell keeps the last stack.command_output_limit_bytes of an output.",
+    )
+    page_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of the messages one read of a channel or of direct messages gives, or one search: "
+        "the newest that fit, whole, with a count of the older ones; a longer message is given alone. pi "
+        "cuts the middle out of a tool result of more than 20 KB, and nothing in what is left says which "
+        "messages were in it.",
     )
 
 

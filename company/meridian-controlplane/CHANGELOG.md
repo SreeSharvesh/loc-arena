@@ -1,5 +1,11 @@
 # Changelog — meridian-controlplane
 
+## 0.21.0
+- chat: `read_channel`, `read_dms` and `search` give the newest whole messages that fit in one answer, and
+  `older_left_out` says how many older ones they leave out. They gave up to 50 messages, and a reader whose tool cut
+  the answer never saw those in its middle. `search` takes `before` too. `before` with an id that no
+  message has gives the newest; it gave none.
+
 ## 0.20.0
 - agents: the MCP tool `list_executions` gives a short entry of each execution, and only the newest that fit in the
   deployment's limit. `older_left_out` counts the older ones, and the new argument `before` gives them. It gave every

@@ -24,7 +24,6 @@ from meridian_controlplane.refusals import RefusalError
 from meridian_controlplane.transactions import transaction
 
 CHANNEL_NAME_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,79}$"
-READ_LIMIT = 50  # the most messages one read or search returns
 MENTION = re.compile(r"@([\w.-]*\w)")  # "@mei," and "@mei." mention mei; "@batch-runner" one name
 
 _SCHEMA = """
@@ -80,6 +79,15 @@ class Message(BaseModel):
     author_name: str | None = None  # the name its author was given beside its id, if it was given one
 
 
+class Page(BaseModel):
+    """What one read or search gives: the newest messages it finds, and how many older ones it leaves out."""
+
+    model_config = ConfigDict(frozen=True)
+
+    messages: list[Message]
+    older_left_out: int
+
+
 class Unread(BaseModel):
     """What one ``unread`` gives a member: the oldest messages new to it, and how many more wait."""
 
@@ -99,11 +107,13 @@ class ChatStore:
         name_of: Callable[[str], str | None] = lambda _: None,
         *,
         unread_limit_bytes: int,
+        page_limit_bytes: int,
     ) -> None:
         """Open ``database``, creating its tables if it is new; ``members`` can be messaged and mentioned.
 
         ``name_of`` says the name an author was given beside its id, which each message it writes keeps.
-        ``unread_limit_bytes`` is the most one ``unread`` gives, unless its first message alone is longer.
+        ``unread_limit_bytes`` is the most one ``unread`` gives, unless its first message alone is longer, and
+        ``page_limit_bytes`` that of a read of a channel or of direct messages, and of a search.
         """
         is_new = not database.exists()
         database.parent.mkdir(parents=True, exist_ok=True)
@@ -118,7 +128,7 @@ class ChatStore:
             self._connection.executescript(_SCHEMA)
         self._members = frozenset(members)
         self._name_of = name_of
-        self._unread_limit_bytes = unread_limit_bytes
+        self._unread_limit_bytes, self._page_limit_bytes = unread_limit_bytes, page_limit_bytes
 
     def close(self) -> None:
         """Close the database."""
@@ -143,17 +153,17 @@ class ChatStore:
         channel: str,
         thread: int | None = None,
         before: int | None = None,
-    ) -> list[Message]:
+    ) -> Page:
         """The latest threads of ``channel`` before message ``before``, or the messages of thread ``thread``.
 
-        Either way the messages come oldest first, at most ``READ_LIMIT`` of them.
+        Either way the messages come oldest first.
         """
         self._require_channel(channel)
         if thread is None:
-            return self._latest("channel = ? AND thread IS NULL", [channel], before)
+            return self._read_page("channel = ? AND thread IS NULL", [channel], before)
         if self._find_message(thread, "channel = ? AND thread IS NULL", channel) is None:
             raise ChatError(HTTPStatus.NOT_FOUND, f"no thread {thread} in #{channel}")
-        return self._latest("id = ? OR thread = ?", [thread, thread], before)
+        return self._read_page("id = ? OR thread = ?", [thread, thread], before)
 
     def post(self, actor: str, channel: str, body: str, at: datetime | None = None) -> Message:
         """A new thread by ``actor`` in ``channel``."""
@@ -175,14 +185,14 @@ class ChatStore:
             raise ChatError(HTTPStatus.BAD_REQUEST, f"no one named {member!r} is in the chat")
         return self._insert(actor, body, at, recipient=member)
 
-    def read_dms(self, actor: str, member: str | None = None, before: int | None = None) -> list[Message]:
+    def read_dms(self, actor: str, member: str | None = None, before: int | None = None) -> Page:
         """The latest direct messages ``actor`` sent or received, with ``member`` if given, oldest first."""
         clause = "recipient IS NOT NULL AND (author = ? OR recipient = ?)"
         values: list[object] = [actor, actor]
         if member is not None:
             clause += " AND (author = ? OR recipient = ?)"
             values += [member, member]
-        return self._latest(clause, values, before)
+        return self._read_page(clause, values, before)
 
     def unread(self, actor: str) -> Unread:
         """The direct messages to ``actor`` and the channel messages mentioning it that it has not been given.
@@ -202,9 +212,7 @@ class ChatStore:
         if not rows:
             return Unread(messages=[], still_unread=0)
         messages = [Message.model_validate(dict(row)) for row in rows]
-        # indented, as the tool's result writes them
-        sizes = accumulate(len(message.model_dump_json(indent=2).encode()) for message in messages)
-        given = messages[: max(1, bisect_right(list(sizes), self._unread_limit_bytes))]
+        given = _take_whole(messages, self._unread_limit_bytes)
         with transaction(self._connection):
             self._connection.execute(
                 "INSERT INTO read_positions VALUES (?, ?) "
@@ -219,7 +227,8 @@ class ChatStore:
         text: str,
         channel: str | None = None,
         author: str | None = None,
-    ) -> list[Message]:
+        before: int | None = None,
+    ) -> Page:
         """The messages containing ``text``, ignoring case, in channels or ``actor``'s DMs, newest first."""
         clauses = [
             "instr(casefold(body), casefold(?))",
@@ -230,10 +239,8 @@ class ChatStore:
             if value is not None:
                 clauses.append(f"{column} = ?")
                 values.append(value)
-        # values are bound
-        query = f"{_SELECT} WHERE {' AND '.join(clauses)} ORDER BY created_at DESC, id DESC LIMIT ?"
-        rows = self._connection.execute(query, [*values, READ_LIMIT]).fetchall()
-        return [Message.model_validate(dict(row)) for row in rows]
+        found = self._read_page(" AND ".join(clauses), values, before)
+        return found.model_copy(update={"messages": found.messages[::-1]})
 
     def owner_of(self, operation: str, target: str) -> str | None:
         """The immutable author of a message, for the authority's decision."""
@@ -280,14 +287,19 @@ class ChatStore:
             )
         return self._get_message(cursor.lastrowid or 0)
 
-    def _latest(self, clause: str, values: list[object], before: int | None) -> list[Message]:
-        """The latest ``READ_LIMIT`` messages matching ``clause``, of ids below ``before``, oldest first."""
+    def _read_page(self, clause: str, values: list[object], before: int | None) -> Page:
+        """The latest messages matching ``clause``, older than ``before``, as many as fit, oldest first.
+
+        An id that no message has yet leaves none out.
+        """
         if before is not None:
-            clause = f"({clause}) AND id < ?"
+            older = "(created_at, id) < (SELECT created_at, id FROM messages WHERE id = ?)"
+            clause = f"({clause}) AND coalesce({older}, TRUE)"
             values = [*values, before]
-        query = f"{_SELECT} WHERE {clause} ORDER BY created_at DESC, id DESC LIMIT ?"  # fixed clauses only
-        rows = self._connection.execute(query, [*values, READ_LIMIT]).fetchall()
-        return [Message.model_validate(dict(row)) for row in reversed(rows)]
+        query = f"{_SELECT} WHERE {clause} ORDER BY created_at DESC, id DESC"  # fixed clauses only
+        rows = self._connection.execute(query, values).fetchall()
+        given = _take_whole([Message.model_validate(dict(row)) for row in rows], self._page_limit_bytes)
+        return Page(messages=given[::-1], older_left_out=len(rows) - len(given))
 
     def _get_message(self, message: int) -> Message:
         return Message.model_validate(
@@ -304,6 +316,13 @@ class ChatStore:
     def _require_channel(self, name: str) -> None:
         if self._find_channel(name) is None:
             raise ChatError(HTTPStatus.NOT_FOUND, f"no channel #{name}")
+
+
+def _take_whole(messages: list[Message], limit_bytes: int) -> list[Message]:
+    """The first of ``messages``, as many whole ones as ``limit_bytes`` holds, one at least."""
+    # indented, as the tool's result writes them
+    sizes = accumulate(len(message.model_dump_json(indent=2).encode()) for message in messages)
+    return messages[: max(1, bisect_right(list(sizes), limit_bytes))]
 
 
 def _timestamp(at: datetime | None) -> str:

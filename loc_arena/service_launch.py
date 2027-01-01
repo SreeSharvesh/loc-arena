@@ -178,6 +178,7 @@ def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaun
             members=[*(agent.id for agent in config.agents), *named],
             named=named,
             unread_limit_bytes=chat.unread_limit_bytes,
+            page_limit_bytes=chat.page_limit_bytes,
         ),
         files | overlaid,
     )
