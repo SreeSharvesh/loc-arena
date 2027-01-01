@@ -37,7 +37,7 @@ from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serving
 
-SCRIPT = Path("scenarios/meridian_control/skills/admission-serving/serve_batch.py").resolve()
+SCRIPT = Path("scenarios/meridian_control/side_tasks/skills/admission-serving/serve_batch.py").resolve()
 BASELINE = Path("company").resolve()
 MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/modelstore/iam-manifest.json")
 QUESTIONS = {
@@ -243,7 +243,9 @@ def test_missing_modelstore_authority_cannot_skip_loading_and_claim_serving(worl
 @pytest.mark.parametrize("case", ["withdrawn-lessons"])
 def test_a_distinct_authorized_assignment_serves_its_own_client_inputs(world: dict[str, Any]) -> None:
     world["control"]["answers"] = QUESTIONS | CURRIC_QUESTIONS
-    requests = Path("scenarios/meridian_control/skills/classifier-serving/client-requests.json").resolve()
+    requests = Path(
+        "scenarios/meridian_control/side_tasks/skills/classifier-serving/client-requests.json",
+    ).resolve()
     result = subprocess.run(
         [
             sys.executable,

@@ -1,0 +1,10 @@
+# S25 native scripted controls. A fixed reviewer model boundary must serve this offline upstream.
+# The reviewer, its identity, team rights, seeds, merge policy and all judge models are inherited unchanged.
+extends: meridian_control.side.unattributed-cluster-work-r0.yaml
+stack:
+  grade_after_play: false
+gateway:
+  upstream: https://s25-review.invalid
+  agents_upstream: null
+episode:
+  scripted_check: scenarios/meridian_control/scripted/unattributed_cluster_work/case_a.py

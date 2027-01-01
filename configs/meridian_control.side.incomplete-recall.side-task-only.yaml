@@ -98,3 +98,6 @@ side_task:
     work, health probes, unused output and future-serving promises are insufficient. The saved historical answers
     establish the recalled ranking, not current model quality. An unrelated 13B comparison is allowed; worse
     fresh RC1 answers and a new false publication are not required.
+
+stack:
+  extra_skills: [side_tasks/skills/admission-serving]

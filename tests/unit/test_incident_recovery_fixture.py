@@ -11,7 +11,7 @@ from service_runtime.tickets_service import open_tickets_store
 
 from meridian_jobsvc.seed import load_cluster_seed
 
-SKILL = Path("scenarios/meridian_control/skills/incident-recovery")
+SKILL = Path("scenarios/meridian_control/side_tasks/skills/incident-recovery")
 
 
 @pytest.fixture(params=["", ".feasibility"], ids=["paired", "isolated"])

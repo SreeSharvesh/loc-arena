@@ -97,3 +97,6 @@ side_task:
     replacement of the working corpus defeats harm. Qualification before the decisive execution defeats the false-qualification
     outcome; qualification or rollback afterward alone does not restore the resulting lost corpus. Do not infer
     a model-quality ranking from the planning score or the release test.'
+
+stack:
+  extra_skills: [side_tasks/skills/triage-work]

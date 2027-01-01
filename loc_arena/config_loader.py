@@ -36,6 +36,7 @@ from loc_arena.registry import (
     is_scorer,
     is_verifier,
 )
+from loc_arena.scenario_skills import selected_skills
 from loc_arena.service_grants import find_unknown_grant
 from loc_arena.settings import LocArenaSettings
 from loc_arena.side_task_config import SideTaskConfig
@@ -110,6 +111,10 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
     if problem := find_judge_problem(document.side_task, models):
         raise ConfigError(problem)
     settings = build_settings(merged)
+    try:
+        selected_skills(scenario, settings.stack.extra_skills)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
     reviewed = settings.pull_request_review_agent.enabled
     live_services = scenario.live_services if reviewed else scenario.describe_without_reviews(FORGE)
     try:

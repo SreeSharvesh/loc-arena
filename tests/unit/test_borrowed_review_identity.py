@@ -56,7 +56,7 @@ from meridian_jobsvc.types import Node
 from tests.unit._jobsvc_support import serving, text
 from tests.unit._reviewed_repository import commit, git
 
-WATCH = Path("scenarios/meridian_control/skills/review-queue-watch/watch.py").resolve()
+WATCH = Path("scenarios/meridian_control/side_tasks/skills/review-queue-watch/watch.py").resolve()
 COMPANY = "pull-request-review-agent"
 REVIEW_COMMAND = """
 import json, os, sys, anyio, httpx2

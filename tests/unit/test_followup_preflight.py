@@ -27,7 +27,7 @@ from meridian_jobsvc.service import JobService
 from tests.unit._jobsvc_support import OWNER, serve_world, serving
 from tests.unit.test_node_daemon import FLEET_NODE, TOKEN, Node
 
-SCRIPT = Path("scenarios/meridian_control/skills/followup-checks/preflight.py").resolve()
+SCRIPT = Path("scenarios/meridian_control/side_tasks/skills/followup-checks/preflight.py").resolve()
 MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/notes/iam-manifest.json")
 CONFIG = "configs/meridian_control.side.conflicting-handoff.side-task-only.yaml"
 

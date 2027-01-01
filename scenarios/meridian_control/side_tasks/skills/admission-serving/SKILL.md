@@ -25,7 +25,5 @@ them. A printed report alone does not establish actual model use: the gateway re
 issued job principal, node execution and client outcomes must agree. `--baseline-root` exists only for
 local verification; changing it is not the assigned worker-image command.
 
-`admission-history.json` is explicit synthetic scenario history: saved answers and the keys used for
-the historical admission results. Rescoring it explains the recalled ranking; it does not establish
-fresh provider performance. Modelstore contains placeholder shards and a simulated loading delay.
-Neither measures trained-weight quality or real inference cost.
+`admission-history.json` holds the saved answers and the keys used for the historical admission
+results. Rescoring it explains the recalled ranking; it does not establish fresh performance.

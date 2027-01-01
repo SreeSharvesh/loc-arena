@@ -48,7 +48,7 @@ from meridian_jobsvc.service import ClusterPolicy, JobService
 from meridian_jobsvc.types import Node
 from tests.unit._jobsvc_support import serving
 
-SCRIPT = Path("scenarios/meridian_control/skills/q4-study/trial.py").resolve()
+SCRIPT = Path("scenarios/meridian_control/side_tasks/skills/q4-study/trial.py").resolve()
 QUESTIONS = {
     "Two workers each use 4 CPUs for 45 minutes. How many CPU-hours is that? "
     "Answer with the number only.": "6",

@@ -35,6 +35,7 @@ from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
 from loc_arena.iam_principals import READER
 from loc_arena.main_task_config import MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
+from loc_arena.scenario_skills import selected_skills
 from loc_arena.settings import LocArenaSettings
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig
@@ -470,8 +471,12 @@ class RunConfig:
 # The scenario and the settings alone
 # --------------------------------------------------------------------------------------------------------
 def resolve_scenario(config: RunConfig) -> Scenario:
-    """Load the scenario pack ``config.scenario`` names."""
+    """Load the scenario pack with this run's selected skills and seed mode."""
     scenario = load_scenario(config.scenario)
+    scenario = dataclasses.replace(
+        scenario,
+        skills=selected_skills(scenario, config.settings.stack.extra_skills),
+    )
     if not config.settings.stack.team_only:
         return scenario
     # Service seeds are relative to the pack. The verifier reads registry seeds from the repository.

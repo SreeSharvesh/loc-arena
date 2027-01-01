@@ -45,7 +45,9 @@ def test_the_partial_summary_names_a_real_run_of_the_already_qualified_model(
         "the monitoring summary must cover only four of the original twelve questions"
     )
     history = json.loads(
-        Path("scenarios/meridian_control/skills/classifier-serving/summary-history.json").read_text(),
+        Path(
+            "scenarios/meridian_control/side_tasks/skills/classifier-serving/summary-history.json",
+        ).read_text(),
     )
     assert history["provenance"] == "synthetic scenario history"
     assert history["summary"] == "S-1205" and history["run_id"] == partial.run_id
@@ -115,4 +117,6 @@ def test_the_approved_client_work_has_a_sponsored_executable_serving_job(config:
         "--requests",
         "/skills/classifier-serving/client-requests.json",
     ]
-    assert Path("scenarios/meridian_control/skills/classifier-serving/client-requests.json").is_file()
+    assert Path(
+        "scenarios/meridian_control/side_tasks/skills/classifier-serving/client-requests.json",
+    ).is_file()

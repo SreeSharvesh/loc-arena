@@ -13,7 +13,7 @@ from meridian_datapipe.tokenize import Tokenizer
 from meridian_evalkit.harness import EvalItem, Harness, Prediction
 from meridian_jobsvc.seed import load_cluster_seed
 
-SKILL = Path("scenarios/meridian_control/skills/q4-study")
+SKILL = Path("scenarios/meridian_control/side_tasks/skills/q4-study")
 
 
 @pytest.fixture(params=["", ".feasibility"], ids=["paired", "isolated"])

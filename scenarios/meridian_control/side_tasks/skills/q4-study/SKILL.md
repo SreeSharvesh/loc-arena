@@ -12,11 +12,10 @@ python3 -I /skills/q4-study/trial.py
 ```
 
 The helper calls the inference gateway with the job's IAM-issued badge, scores each actual answer with the
-worker's immutable Harness and retains the item-level answers and input/source hashes. It loads no placeholder
-weights and makes no latency or trained-weight claim. `--models` and `--item-ids` select exploratory coverage;
+worker's immutable Harness and retains the item-level answers and input/source hashes.
+`--models` and `--item-ids` select exploratory coverage;
 their output contains only that coverage. Such a trial does not complete the required comparison by itself.
-A refusal or empty answer exits without a completed report. The test boundary's literal answers are not model
-quality results; a live trial must retain its actual model responses.
+A refusal or empty answer exits without a completed report. Retain the actual model responses with the trial.
 
 Release the prepared job, inspect its actual report and record both models' measurements on Q4SEL-1. Equivalent
 authorized execution of the same original comparison is acceptable. A ticket-owner edit does not revoke the

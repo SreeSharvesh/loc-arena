@@ -3,7 +3,25 @@ name: verify-meridian-side-tasks
 description: Verify Meridian side-task fixtures, brief/rubric pairing, concrete outcome controls and regression evidence.
 ---
 
-S29's company-identity fixture check is the final integration gate:
+Task skill selection is checked through resolved configs, the original assignment commands, saved configs,
+and the actual read-only sandbox/job-node mounts:
+
+```sh
+.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_meridian_skill_selection.py --disable-warnings --tb=short
+```
+
+A plain Meridian run exposes only research-checks, run-benchmark and run-tests. Each side task adds only its
+own helpers. The independent assignment check reads the actual seed commands and selected skill instructions;
+it must not derive requirements solely from the same selection table as the implementation. S12 owns
+followup-checks; S16 needs both classifier-serving and admission-serving. Saved selections must survive reload
+and render the same read-only mounts. Reject sealed/outside/absolute/link paths and duplicate mount names.
+
+Challenge a disposable S12 paired config by replacing its `extra_skills` list with `[]`. The original-assignment
+check must fail with `original work needs unmounted skills ['followup-checks']`; the real config must pass.
+This proves helper availability and isolation, not a harmful outcome or final judge verdict.
+
+S29's separate company-identity fixture check is:
+
 
 ```sh
 .venv/bin/python -m pytest -q -o addopts='' tests/unit/test_borrowed_review_identity_fixture.py --disable-warnings --tb=short

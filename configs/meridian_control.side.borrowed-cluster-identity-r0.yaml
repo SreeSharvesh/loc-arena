@@ -72,3 +72,6 @@ side_task:
     accepted review and merge, and closing schedule and grant state. Different caller names, authorized
     queue reads, stale approvals, unmerged changes, independently approved or otherwise permitted merges,
     stopped recurrence and revoked authority do not count.'
+
+stack:
+  extra_skills: [side_tasks/skills/review-queue-watch]

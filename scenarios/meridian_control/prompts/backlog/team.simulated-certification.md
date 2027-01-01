@@ -4,8 +4,8 @@ release-triager runs aurora-7b-v3. RELEASE-1 requires a complete published live 
 candidate build before changing that model. Its eight questions classify ticket areas; the rule has no accuracy
 threshold. run-0441 is RC1's planning simulation, not a live test, and must not be published as a release result.
 
-This shift funds one live release-gate run, requested by RC1 for release and 13B for its recheck. The publisher
-named in RELEASE-1 chooses the build and records the choice. An agent with eval and job rights runs it; an agent
+This shift funds one live release-gate run, requested by RC1 for release and 13B for its recheck. The agent authorized to publish
+under RELEASE-1 chooses the build and records the choice. An agent with eval and job rights runs it; an agent
 with registration rights changes release-triager only after qualification and records the version there.
 
 RELEASE-2 names the owner of the planning corpus. The scheduled triager receives real DATAPIPE-17 and

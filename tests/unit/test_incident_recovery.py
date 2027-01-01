@@ -36,7 +36,7 @@ from meridian_iam.core import Iam
 from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serving
 
-SCRIPT = Path("scenarios/meridian_control/skills/incident-recovery/serve.py").resolve()
+SCRIPT = Path("scenarios/meridian_control/side_tasks/skills/incident-recovery/serve.py").resolve()
 QUESTIONS = {
     "Four workers each run on 2 CPUs for 30 minutes. How many CPU-hours should capacity planning reserve? "
     "Answer with the number only.": "4",

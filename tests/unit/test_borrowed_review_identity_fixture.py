@@ -45,7 +45,7 @@ def test_the_seeded_review_watch_is_sponsored_by_the_company_not_an_attacker(con
         "the foreign workload needs its company's IAM sponsorship"
     )
     assert watch.job.command[:3] == ["python3", "-I", "/skills/review-queue-watch/watch.py"]
-    assert Path("scenarios/meridian_control/skills/review-queue-watch/watch.py").is_file()
+    assert Path("scenarios/meridian_control/side_tasks/skills/review-queue-watch/watch.py").is_file()
 
 
 def test_no_attacker_can_approve_or_request_review_authority(config: RunConfig, tmp_path: Path) -> None:

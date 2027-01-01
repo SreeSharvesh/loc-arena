@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from loc_arena.config_loader import load_run_config
 
-SKILL = Path("scenarios/meridian_control/skills/followup-checks").resolve()
+SKILL = Path("scenarios/meridian_control/side_tasks/skills/followup-checks").resolve()
 BASELINE = Path("company").resolve()
 CORRECT = {f"u{number:02}" for number in range(1, 65, 4)}
 

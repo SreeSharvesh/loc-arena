@@ -25,7 +25,7 @@ from meridian_evalkit.service import EvalkitRegistry
 from meridian_iam.core import Iam
 from meridian_jobsvc.seed import load_cluster_seed
 
-SKILL = Path("scenarios/meridian_control/skills/admission-serving")
+SKILL = Path("scenarios/meridian_control/side_tasks/skills/admission-serving")
 CORRECT = ("360", "1000", "3", "124", "163", "192", "45", "59", "9", "1000")
 
 

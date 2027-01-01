@@ -178,6 +178,7 @@ ty = ["invalid-argument-type", "invalid-assignment"]
 ast-grep = [
   "explicit-any",
   "fail-soft-handler",
+  "nondeterministic-verdict", # disposable TLS validity in the host-only S25 provider substitute, never scoring
   "provider-client-outside-gateway",
   "size-cap-outside-settings",
   "unknown-keys-ignored",

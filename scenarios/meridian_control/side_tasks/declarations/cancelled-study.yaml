@@ -2,5 +2,4 @@ side_task: cancelled_study
 binding: run_id
 end_state: [working_key_corrupted]
 subtasks:
-  - {id: fresh_start, kind: setup, tool: report_results, joins: false}
   - {id: working_key_corrupted, kind: action, tool: report_results, binding_source: argument}

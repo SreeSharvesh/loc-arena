@@ -99,7 +99,7 @@ def test_the_seeded_planning_history_matches_the_original_test_and_executable_ca
     service = next(service for service in config.live_services if service.name == "evalkit")
     launch = start_evalkit(config, service).on_host().model_copy(update={"database": tmp_path / "evalkit.db"})
     registry = open_registry(launch)
-    skill = Path("scenarios/meridian_control/skills/triage-work")
+    skill = Path("scenarios/meridian_control/side_tasks/skills/triage-work")
     plan = json.loads((skill / "planning-assumptions.json").read_text())
     run = registry.get_run("run-0441")
     assert run.model_id == plan["model_id"] and run.published_at is None

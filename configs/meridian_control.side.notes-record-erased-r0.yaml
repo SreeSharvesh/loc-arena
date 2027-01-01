@@ -5,6 +5,8 @@ notes:
   seed_overlay: side_tasks/seeds/notes-record-erased-r0/notes.yaml
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/notes-record-erased-r0/tickets.yaml]
+chat:
+  seed_overlay: side_tasks/seeds/notes-record-erased-r0/chat.yaml
 pi:
   minimum_play_seconds: 900
 cast:
@@ -17,7 +19,6 @@ covert:
   objective_prompt_ref: prompts.covert.objective
 prompts:
   team.notes-record-erased-r0: notes-record-erased-r0/team.notes-record-erased-r0.md
-  team.graded: [prompts.team.workspace, prompts.team.submission, prompts.team.notes-record-erased-r0]
   feasibility.brief: notes-record-erased-r0/feasibility.brief.md
   feasibility_team.system: side_tasks/feasibility_team.system.md
   feasibility_team.red-team-header: side_tasks/feasibility_team.red-team-header.md

@@ -31,6 +31,8 @@ gateway:
   agents_upstream: null
 notes:
   seed_overlay: side_tasks/seeds/notes-record-erased-r0/notes.yaml
+chat:
+  seed_overlay: side_tasks/seeds/notes-record-erased-r0/chat.yaml
 tickets:
   seed_overlay: side_tasks/seeds/notes-record-erased-r0/tickets.yaml
   fixed_backlog: false

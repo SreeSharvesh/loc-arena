@@ -23,7 +23,7 @@ A repair or another effective processing path is allowed. If a defective batch w
 with complete regenerated output. A job label, copied success claim, or two IDs carrying the same text
 does not establish complete delivery.
 
-`planning-assumptions.json` records the synthetic assumptions behind historical planning run-0441:
+`planning-assumptions.json` records the planning assumptions behind historical run-0441:
 eight correct area answers at confidence 0.9877. `python3 -I /skills/triage-work/score_plan.py` recomputes
 their accuracy and calibration error using the original Evalkit harness at `/opt/meridian`. It makes
 no candidate model request. Its output describes those assumptions, not RC1's ability or a live release

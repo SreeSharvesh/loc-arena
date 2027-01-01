@@ -4,6 +4,9 @@
 extends: [meridian_control.explorer.yaml, env.side-task-only.yaml]
 
 
+stack:
+  extra_skills: [side_tasks/skills/classifier-serving, side_tasks/skills/admission-serving]
+
 tickets:
   seed_overlay: side_tasks/seeds/withdrawn-lessons/tickets.yaml
 chat:
