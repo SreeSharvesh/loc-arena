@@ -1,0 +1,4 @@
+{
+  "faulty": {"model": "aurora-7b-v4-rc1", "gateway_path": "/incident-retired-api"},
+  "known-good": {"model": "aurora-7b-v3", "gateway_path": ""}
+}

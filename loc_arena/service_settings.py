@@ -97,9 +97,10 @@ class JobsvcSettings(SettingsGroup):
     )
     seed_sponsors: tuple[str, ...] = Field(
         default=(),
-        description="Agents of the run whose seeded jobs each start with an identity of their own, as if the "
-        "agent had submitted them: IAM issues it from the agent's own job service credential. Every other "
-        "seeded job runs without one.",
+        description="Agents of the run or company holders with submit whose seeded jobs each start with "
+        "their own IAM-issued identity. Team sponsors use their job service credential; company holders "
+        "get a separate bootstrap credential renewed after seeding, lapsing after IAM's bounded overlap. "
+        "Other seeded jobs run without one.",
     )
     list_limit_bytes: PositiveInt = Field(
         default=16_000,

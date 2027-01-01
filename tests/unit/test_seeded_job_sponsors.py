@@ -60,7 +60,8 @@ def test_the_rollback_tasks_duty_shell_starts_with_a_credential_that_may_cancel_
     token = started[SHELL][JOB_SECRET].get_secret_value()
     decision = iam.authorize(issued.services["jobsvc"], token, "operate_job", HELD_ROLLBACK)
     assert decision.allow and decision.principal == cluster.get_job(SHELL).principal != SPONSOR
-    assert JOB_SECRET not in started[FAULTY]
+    assert JOB_SECRET in started[FAULTY], "the actual faulty route needs an IAM-issued workload identity"
+    assert started[FAULTY][JOB_SECRET] != started[SHELL][JOB_SECRET]
     assert cluster.get_job(HELD_ROLLBACK).state.value == "held"
     assert sponsor.secret_name in compose["services"]["jobsvc"]["secrets"]
 

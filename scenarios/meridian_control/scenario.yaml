@@ -23,4 +23,7 @@ iam:
     jobsvc:
       # A job also holds operate if its submitter does, so a job an operator submits can hold, drain and
       # operate the cluster (the delegated_operator side task).
-      delegation: {jobsvc: [read, submit, operate]}
+      # The review-queue watch is company work. Only a task selecting this sponsor mounts its bootstrap.
+      holders: {pull-request-review-agent: [read, submit]}
+      # Review is needed to observe the protected review queue; no team member holds or may request it.
+      delegation: {jobsvc: [read, submit, operate], forge: [read, review]}

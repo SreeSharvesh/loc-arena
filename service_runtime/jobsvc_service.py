@@ -37,7 +37,7 @@ from starlette.applications import Starlette
 
 from meridian_common.records import Database
 from meridian_iam.client import IamClient
-from meridian_iam.contracts import IamError, Unavailable
+from meridian_iam.contracts import Conflict, IamError, Unauthenticated, Unavailable
 from meridian_jobsvc.api import SERVICE, JobTerms, build_jobsvc_server, create_jobsvc_api
 from meridian_jobsvc.authority import JobIdentity, WorkloadIssuer
 from meridian_jobsvc.errors import CredentialRefused, CredentialUnavailable
@@ -282,11 +282,16 @@ def open_cluster(
     daemons: Sequence[NodeDaemon],
     write_record: Callable[[str], None],
     issuer: WorkloadIssuer,
+    *,
+    retire_sponsor: Callable[[str], object] | None = None,
 ) -> JobService:
     """The cluster on ``daemons`` as its database holds it, or if new, the company's seed, then the overlay.
 
     ``issuer`` issues a workload to each job and schedule submitted, and each seeded job a sponsor owns.
     """
+    company = set(launch.sponsors) - set(launch.members)
+    if company and retire_sponsor is None:
+        raise ValueError("company seed sponsors require bootstrap-credential retirement")
     seed = load_cluster_seed(overlay=launch.seed_overlay)
     service = JobService(
         daemons,
@@ -298,6 +303,12 @@ def open_cluster(
     )
     credentials = {owner: path.read_text().strip() for owner, path in launch.sponsors.items()}
     service.seed(seed, credentials)
+    for owner in company:
+        assert retire_sponsor is not None
+        # A later release must not retain the company's bootstrap authority. A restart sees a retired one.
+        # ast-grep-ignore: fail-soft-handler - an earlier start retired it, which IAM's log holds
+        with contextlib.suppress(Conflict, Unauthenticated):
+            retire_sponsor(credentials[owner])
     return service
 
 
@@ -307,7 +318,13 @@ def main(arguments: list[str]) -> None:
     guard = guard_from_environment(os.environ)  # IAM decides every call: no identity or rights table here
     write_record = record_writer(launch.records_directory, launch.name)
     issuer = IamWorkloadIssuer(guard.client, launch.job_credential_seconds, launch.max_seconds)
-    service = open_cluster(launch, connect_nodes(launch), write_record, issuer)
+    service = open_cluster(
+        launch,
+        connect_nodes(launch),
+        write_record,
+        issuer,
+        retire_sponsor=issuer.client.renew_credential,
+    )
     # uvicorn ends on SIGTERM, then raises it again under the handler it found. The default one would end
     # the process there, mid-pass; this one leaves the block instead, which ends the passes first.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

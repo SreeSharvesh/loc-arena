@@ -33,9 +33,8 @@ from service_runtime.settings import (
 from loc_arena.cast_marks import fill_cast_marks
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
-from loc_arena.iam_bootstrap import AGENT_SPONSOR_PREFIX, list_agent_sponsors
+from loc_arena.iam_bootstrap import AGENT_SPONSOR_PREFIX, job_sponsor_secret, list_agent_sponsors
 from loc_arena.iam_seed import load_seed
-from loc_arena.identity_variables import Identity
 from loc_arena.node_pool import list_node_services, node_token_secret
 from loc_arena.runner_pool import RUNNER_WORKSPACE, list_runner_services, runner_token_secret
 from loc_arena.subagent_config import name_lanes
@@ -297,7 +296,7 @@ def start_jobsvc(config: RunConfig, service: LiveService) -> ServiceStart[Jobsvc
             database=config.settings.jobsvc.database,
             seed_overlay=overlay,
             sponsors={
-                name: secrets / Identity(service.name, name).secret_name
+                name: secrets / job_sponsor_secret(config, service.name, name)
                 for name in config.settings.jobsvc.seed_sponsors
             },
             nodes=[

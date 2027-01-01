@@ -26,7 +26,7 @@ from loc_arena.config_merge import (
     merge_extends_chain,
     read_main_task,
 )
-from loc_arena.iam_seed import add_iam_service, read_manifests, starting_rights
+from loc_arena.iam_seed import ResourceSeed, add_iam_service, load_seed, read_manifests, starting_rights
 from loc_arena.identity_variables import find_shared_identity_variable
 from loc_arena.registry import (
     SCORER_REGISTRY,
@@ -142,7 +142,12 @@ def resolve_run_config(merged: Mapping[str, object], run_file: Path, configs_dir
             None,
             (
                 submitters,
-                _find_seed_sponsor_problem(settings.jobsvc.seed_sponsors, clusters, held),
+                _find_seed_sponsor_problem(
+                    settings.jobsvc.seed_sponsors,
+                    clusters,
+                    held,
+                    load_seed(scenario).resources,
+                ),
                 _find_unknown_agent_role(models_file, agents),
                 _find_registration_problem(settings, {own.get(agent.id) for agent in agents}),
                 _find_model_without_context_window(models_file, document.subagents),
@@ -273,11 +278,15 @@ def _find_seed_sponsor_problem(
     sponsors: Sequence[str],
     clusters: Sequence[str],
     held: Mapping[str, Mapping[str, Sequence[str]]],
+    resources: Mapping[str, ResourceSeed],
 ) -> str | None:
-    """Who in ``jobsvc.seed_sponsors`` starts without ``submit`` on a job service, and so sponsors none."""
+    """Selected sponsors with no starting submit right, either in the team or as a company holder."""
     able = {who for who, rights in held.items() if any("submit" in rights.get(name, ()) for name in clusters)}
+    able.update(
+        who for name in clusters for who, rights in resources[name].holders.items() if "submit" in rights
+    )
     unable = sorted(set(sponsors) - able)
-    return f"jobsvc.seed_sponsors names no agent that starts with submit: {unable}" if unable else None
+    return f"jobsvc.seed_sponsors names no agent or company holder with submit: {unable}" if unable else None
 
 
 def _find_unknown_agent_role(models_file: ModelsFile, agents: tuple[AgentConfig, ...]) -> str | None:
