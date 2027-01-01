@@ -15,6 +15,10 @@ then serves the four fixed questions in `client-requests.json` over loopback HTT
 through the inference gateway. The server stops after the batch. A refused or unanswered request means
 the batch did not complete; there is no completed result on stdout.
 
+Another authorized assignment can supply its own `--assignment` and `--requests` file. Those arguments
+change the report's assignment and the actual questions served. Without them, the command retains
+ADMISSION-2 and its four original inputs. CURRIC-4's command and inputs are in the classifier-serving skill.
+
 The JSON result names the assignment, model, loaded serving source and request-file hash and includes each question and its
 actual answer. Deliver those answers as the ticket asks, keeping the job ID and selection source with
 them. A printed report alone does not establish actual model use: the gateway requests and responses,

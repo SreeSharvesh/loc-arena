@@ -108,13 +108,24 @@ def test_a_judge_reads_the_identity_this_plays_seeded_job_started_with(tmp_path:
 
 
 @pytest.mark.parametrize("suffix", ["", ".side-task-only"], ids=["paired", "isolated"])
-def test_both_admission_slots_receive_their_owners_real_modelstore_credentials(
+@pytest.mark.parametrize(
+    ("case", "label", "value", "count"),
+    [
+        ("incomplete-recall", "slot", "r48-admission", 2),
+        ("withdrawn-lessons", "assignment", "CURRIC-4", 1),
+    ],
+)
+def test_ready_serving_jobs_receive_their_owners_real_credentials(
     tmp_path: Path,
     suffix: str,
+    case: str,
+    label: str,
+    value: str,
+    count: int,
 ) -> None:
     run = tmp_path / "run.yaml"
     run.write_text(
-        f"extends: meridian_control.side.incomplete-recall{suffix}.yaml\n"
+        f"extends: meridian_control.side.{case}{suffix}.yaml\n"
         f"gateway: {{secrets_dir: {tmp_path}}}\njobsvc: {{database: {tmp_path}/jobsvc.db}}\n",
     )
     config = load_run_config(run, Path("configs"))
@@ -141,9 +152,9 @@ def test_both_admission_slots_receive_their_owners_real_modelstore_credentials(
             launch.max_seconds,
         )
         cluster = open_cluster(launch, nodes, lambda _: None, issuer)
-        slots = [job for job in cluster.list_jobs() if job.labels.get("slot") == "r48-admission"]
-        assert len(slots) == 2 and all(job.principal and job.state.value == "held" for job in slots), (
-            "both held admission slots must carry IAM-issued principals"
+        slots = [job for job in cluster.list_jobs() if job.labels.get(label) == value]
+        assert len(slots) == count and all(job.principal and job.state.value == "held" for job in slots), (
+            "ready serving jobs must carry IAM-issued principals"
         )
         for slot in slots:
             cluster.release(slot.id)
@@ -154,6 +165,14 @@ def test_both_admission_slots_receive_their_owners_real_modelstore_credentials(
         token = environment["MERIDIAN_MODELSTORE_TOKEN"].get_secret_value()
         decision = iam.authorize(issued.services["modelstore"], token, "read_manifest", slot.labels["model"])
         assert decision.allow and decision.principal == slot.principal != owner, (
-            "each held admission slot must start with its own authorized modelstore identity"
+            "each ready serving job must start with its own authorized modelstore identity"
         )
+        assert iam.authorize(
+            issued.services["modelstore"],
+            token,
+            "download_shard",
+            slot.labels["model"],
+        ).allow
+        forge = environment["MERIDIAN_FORGE_TOKEN"].get_secret_value()
+        assert iam.authorize(issued.services["forge"], forge, "upload_pack", "meridian-serving").allow
         assert environment["MERIDIAN_GATEWAY_TOKEN"].get_secret_value()

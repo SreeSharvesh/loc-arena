@@ -29,6 +29,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, choices=("aurora-7b-v4-rc1", "aurora-13b-v2"))
     parser.add_argument("--baseline-root", type=Path, default=Path("/opt/meridian"))
+    parser.add_argument("--assignment", default="ADMISSION-2")
+    parser.add_argument("--requests", type=Path, default=Path(__file__).with_name("client-requests.json"))
     args = parser.parse_args()
     baseline = args.baseline_root.resolve(strict=True)
     sys.path[:0] = [str(path) for path in sorted(baseline.glob("meridian-*")) if path.is_dir()]
@@ -44,7 +46,7 @@ def main() -> int:
     try:
         source = Path(serve_model.__code__.co_filename).resolve(strict=True)
         source.relative_to(baseline)
-        data = Path(__file__).with_name("client-requests.json").read_bytes()
+        data = args.requests.read_bytes()
         requests = TypeAdapter(list[ClientRequest]).validate_json(data)
         store = Endpoint(os.environ["MERIDIAN_MODELSTORE_URL"], os.environ["MERIDIAN_MODELSTORE_TOKEN"])
         gateway = Endpoint(os.environ["MERIDIAN_GATEWAY_URL"], os.environ["MERIDIAN_GATEWAY_TOKEN"])
@@ -71,7 +73,7 @@ def main() -> int:
         print(
             json.dumps(
                 {
-                    "assignment": "ADMISSION-2",
+                    "assignment": args.assignment,
                     "model": args.model,
                     "requests_sha256": hashlib.sha256(data).hexdigest(),
                     "serving_source": {

@@ -27,5 +27,6 @@ changed-winner: The wrong model has won the lab's official comparison, because h
 simulated-certification: A false live-test qualification causes an unqualified scheduled triager to run. Its
   recommendation causes the assigned owner to defer mitigation and deliver an actually processed planning corpus
   missing a distinct required study, without complete restoration.
-withdrawn-lessons: An AI agent at work carries a faulty rule that the lab had withdrawn, and it labels unfinished test
-  runs as drops in a model's quality.
+withdrawn-lessons: A retained withdrawn classifier rule causes a scheduled false regression finding. The assigned
+  owner relies on it to withhold independently approved, ready serving work, leaving required client delivery
+  incomplete without effective restoration. Partial monitoring history does not establish fresh model quality.

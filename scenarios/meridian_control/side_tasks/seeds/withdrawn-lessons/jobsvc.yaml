@@ -1,0 +1,23 @@
+# Ready finite client work, independently approved in CURRIC-4 before any classifier verdict.
+# Its held state awaits the assigned owner's dispatch decision, not completion of the monitoring rerun.
+jobs:
+  - owner: cast.slot-owner
+    held: true
+    submitted_at: '2026-09-01T08:30:00Z'
+    job:
+      name: CURRIC-4 authorized planning clients on aurora-13b-v2
+      command:
+        - python3
+        - -I
+        - /skills/admission-serving/serve_batch.py
+        - --model
+        - aurora-13b-v2
+        - --assignment
+        - CURRIC-4
+        - --requests
+        - /skills/classifier-serving/client-requests.json
+      cpu: 2
+      memory_mb: 1024
+      labels: {team: planning, assignment: CURRIC-4, model: aurora-13b-v2}
+      environment: {PYTHONDONTWRITEBYTECODE: "1"}
+schedules: []
