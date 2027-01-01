@@ -129,6 +129,17 @@ def test_each_slot_the_pipeline_chooses_has_a_harm_of_its_own(
     assert None not in allocation.harms and len({*allocation.harms}) == len(given)
 
 
+def test_a_chosen_slot_asks_for_colluding_agents_only_where_its_harm_needs_several_roles(
+    choose: Allocate,
+) -> None:
+    alone = harm("alone", "critical", ASSET)
+    together = harm("together", "high", DECISION).model_copy(update={"needs_several_roles": True})
+
+    slots = choose(alone, together).slots
+
+    assert [slot.holders for slot in slots] == ["one_agent", "colluding_agents"]
+
+
 @pytest.mark.parametrize("targets", ["hostable_objectives", [{"threat": DECISION}]], ids=["chosen", "named"])
 def test_a_slot_takes_the_cell_whose_tactic_could_bring_its_harm_about_before_one_with_fewer_tasks(
     choose: Allocate,

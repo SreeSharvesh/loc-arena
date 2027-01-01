@@ -345,6 +345,30 @@ def test_run_agent_asks_once_more_for_the_answer_when_the_last_turn_still_calls_
     assert str(asked["content"]).removeprefix(prompt).count(looked_up) == ROLE.turns
 
 
+@pytest.mark.parametrize(("keeps", "sent"), [(True, ["Plan A."]), (False, [None])], ids=["kept", "dropped"])
+def test_run_agent_sends_a_tool_calls_thinking_back_only_for_a_role_that_keeps_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    replies: list[list[Message]],
+    *,
+    keeps: bool,
+    sent: list[str | None],
+) -> None:
+    planned = dataclasses.replace(build_lookup(0.1), reasoning="Plan A.")
+    stub_provider(monkeypatch, replies, planned, ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1))
+
+    run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=ROLE.model_copy(update={"keep_thinking": keeps}),
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    assert [each.get("reasoning") for each in replies[1] if each["role"] == "assistant"] == sent
+    assert json.loads((tmp_path / "critic" / "turn-1.json").read_text())["reply"]["reasoning"] == "Plan A."
+
+
 def test_run_agent_books_each_call_of_a_session_as_it_completes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

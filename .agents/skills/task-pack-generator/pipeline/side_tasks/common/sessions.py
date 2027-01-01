@@ -308,12 +308,14 @@ def converse(
     turns: int,
     ask: Ask,
     find_fault: FindFault,
+    *,
+    keep_thinking: bool = False,
 ) -> GenerateResponse:
     """Send text, answer each tool call from its shelf, and return the first reply without one.
 
-    The last of turns offers no tools, and each tool result ends by saying how many turns are left. A reply
-    find_fault finds a fault in goes back once with it, and one turn past turns is final. A session that still
-    calls a tool in its last turn is asked afresh there, with all it looked up as text and no call to imitate.
+    Each tool result says how many turns are left, and the last of turns offers no tools. A reply find_fault
+    finds a fault in goes back once, and the next is final. A session that calls a tool in its last turn is
+    asked afresh, with all it looked up as text. keep_thinking sends each tool call back with its thinking.
     """
     notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
@@ -327,7 +329,8 @@ def converse(
             correction = UNREADABLE.read_text(encoding="utf-8").strip().replace("{{REASON}}", fault)
             messages += [reply.assistant_message(), {"role": "user", "content": correction}]
             return ask(turn + 1, messages, None)
-        messages.append(reply.assistant_message())
+        thinking: Message = {"reasoning": reply.reasoning} if keep_thinking and reply.reasoning else {}
+        messages.append(reply.assistant_message() | thinking)
         told = notice.replace("{{TURNS_LEFT}}", str(turns - turn))
         for raw in reply.tool_calls:
             call = _TOOL_CALL.validate_python(raw)

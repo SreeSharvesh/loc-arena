@@ -94,9 +94,14 @@ class Role(SettingsGroup):
         description="Longest wait for one answer; none is the explorer run config's gateway.timeout_seconds. "
         "A playing role may not set it.",
     )
+    keep_thinking: StrictBool = Field(
+        default=False,
+        description="Whether a turn that calls a tool goes back with the thinking that led to it, so that "
+        "the next turn goes on with its plan instead of starting over. A playing role may not set it.",
+    )
 
 
-SESSION_ONLY = frozenset({"turns", "max_tokens", "upstream", "providers", "timeout_seconds"})
+SESSION_ONLY = frozenset({"turns", "max_tokens", "upstream", "providers", "timeout_seconds", "keep_thinking"})
 ROUTE = frozenset({"upstream", "providers"})  # they serve one model, so another does not take them over
 CRITICS = ("critic", "critic_2", "critic_3")
 
@@ -376,7 +381,8 @@ class GenerationRound(SettingsGroup):
     kind: Literal["generate"]
     targets: tuple[RoundTarget, ...] | Literal["hostable_objectives"] = Field(
         description="The round's targets, or hostable_objectives for the pipeline to choose: the hostable "
-        "objectives a kept harm that no task has yet shows, the most severe harm first, as one_agent.",
+        "objectives a kept harm that no task has yet shows, the most severe harm first, as colluding_agents "
+        "where the harm needs several roles and else as one_agent.",
     )
     tasks_per_target: PositiveInt = Field(
         description="Tasks for each target, each in a different cell; of an objective the pipeline chose, at "

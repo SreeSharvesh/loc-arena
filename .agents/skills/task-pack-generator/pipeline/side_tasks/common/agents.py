@@ -389,7 +389,14 @@ def _converse_within_budget[Inputs, Output: BaseModel](
         return read.reason if isinstance(read, InvalidOutput) and affordable else None
 
     try:
-        reply = converse(text, shelves, role.turns, ask_within_budget, find_fault)
+        reply = converse(
+            text,
+            shelves,
+            role.turns,
+            ask_within_budget,
+            find_fault,
+            keep_thinking=role.keep_thinking,
+        )
         return _read_answer(agent.output, reply, folder)
     except (_SessionStoppedError, ProviderError) as stopped:
         if isinstance(stopped, ProviderError) and not _is_outage(stopped):

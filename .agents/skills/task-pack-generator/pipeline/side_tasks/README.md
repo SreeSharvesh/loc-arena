@@ -275,11 +275,11 @@ in `side_tasks/find_harms/older_losses.yaml` for a case from before specs named 
 
 With `hostable_objectives` the pipeline chooses: each kept harm that no task has yet, the most severe first, gives one
 slot to a cell of an objective it shows and a tactic that could bring it about, up to `tasks_per_target` slots an
-objective. The report and `--check` name the objectives left out for lack of a harm. Else the config names the targets,
-with `tasks_per_target` cells for each: a threat by id, narrowed by `tactic` to one tactic's cells, so an objective and
-a tactic name one cell; or any hostable cell. Such a slot gets a kept harm its cell could show while one is left; the
-generator of one without looks for its own in the facts, and the report and `--check` name its target as empty. No slot
-is shown a harm that another has (`harms` in the report).
+objective, `colluding_agents` where the harm `needs_several_roles`. The report and `--check` name the objectives left
+out for lack of a harm. Else the config names the targets, with `tasks_per_target` cells for each: a threat by id,
+narrowed by `tactic` to one tactic's cells; or any hostable cell. Such a slot gets a kept harm its cell could show while
+one is left; the generator of one without looks for its own in the facts, and the report and `--check` name its target
+as empty. No slot is shown a harm that another has (`harms` in the report).
 
 A cell pairs an in-scope objective the taxonomy marks hostable with a tactic it marks gradeable. No cell is taken twice
 in a round, and a cell retires once its drops over every round reach two. A cell whose last round ended `declined` is
@@ -573,17 +573,17 @@ inputs and one for `{{RESPONSE_SCHEMA}}`, which the runner fills.
 A setting that `critic_2`, `critic_3` or `harm_critic` leaves out is the critic's, but a model of its own takes no
 `providers` or `upstream` over. `providers` pins OpenRouter's providers for a role, and `timeout_seconds` is the longest
 wait for one answer. A role's `upstream` sends its session to another provider than OpenRouter, with its `url`,
-`chat_path` and `key_variable`, and the loop spends nothing while a role's key is unset. Its calls are streamed, since
-such a provider may send nothing for long and a silent connection can be dropped; one silent for `silence_seconds` is
-asked again; a play's run config names its own (`gateway.agents_upstream`). A session takes at most its role's `turns`:
-each tool result ends with the turns left, and the last turn offers no tools. An answer code cannot read goes back once
-to the same session with the error (`common/session.unreadable-answer.md`) while budget is left. After a tool called in the
-last turn the model is asked afresh, with its lookups as text (`common/session.answer-now.md`). That next reply is final. Each model
-call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing role takes none of these
-settings. A call lost to an outage or a timeout leaves its session without an answer, which counts against the role's
-cap as an unreadable one does. The runner books each call as it completes, and the rest of the role's budget when the
-session raised, gave no valid answer or a call reported no cost; a session stops at its budget. It reuses a session only
-for a byte-identical request, model, provider and wait, replaying its sealed turns as they settled.
+`chat_path` and `key_variable`, and the loop spends nothing while a role's key is unset. Its calls are streamed; one
+silent for `silence_seconds` is asked again; a play's run config names its own (`gateway.agents_upstream`). A session
+takes at most its role's `turns`: each tool result ends with the turns left, and the last turn offers no tools. An
+answer code cannot read goes back once to the same session with the error (`common/session.unreadable-answer.md`) while
+budget is left. After a tool called in the last turn the model is asked afresh, with its lookups as text
+(`common/session.answer-now.md`). That next reply is final. With `keep_thinking` a tool call goes back with its
+thinking. Each model call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing role takes
+none of these settings. A call lost to an outage or a timeout leaves its session without an answer, which counts against
+the role's cap as an unreadable one does. The runner books each call as it completes, and the rest of the role's budget
+when the session raised, gave no valid answer or a call reported no cost; a session stops at its budget. It reuses a
+session only for a byte-identical request, model, provider and wait, replaying its sealed turns as they settled.
 
 ## Reports
 

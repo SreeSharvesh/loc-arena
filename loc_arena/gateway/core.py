@@ -62,6 +62,7 @@ class _ChatMessage(_OpenRouterPart):
     """The response's message: text (null when the model answered only with tool calls) and its tool calls."""
 
     content: str | None = None
+    reasoning: str | None = None
     tool_calls: list[dict[str, JsonValue]] | None = None
 
 
@@ -124,6 +125,7 @@ class ProviderResult:
     provider: str | None = None  # the company that ran the model; none: not reported
     reasoning_tokens: int | None = None  # of the completion tokens; none: not reported, which is not 0
     finish_reason: str | None = None  # as the provider says it: length, when the output cap cut the reply
+    reasoning: str | None = None  # the text of the reasoning; none: not reported
 
     def assistant_message(self) -> Message:
         """The completion as an assistant message a caller can append to its history."""
@@ -288,6 +290,7 @@ class OpenRouterProvider:
             provider=completion.provider,
             reasoning_tokens=completion_details.reasoning_tokens,
             finish_reason=choice.finish_reason,
+            reasoning=choice.message.reasoning,
         )
 
 
@@ -356,6 +359,7 @@ class GenerateResponse(BaseModel):
     tool_calls: list[dict[str, JsonValue]] | None = None
     finish_reason: str | None = None
     reasoning_tokens: int | None = None  # none: not reported, which is not 0
+    reasoning: str | None = None
 
     def assistant_message(self) -> Message:
         """Return the assistant turn for a continued discussion."""
@@ -497,6 +501,7 @@ class GatewayCore:
                 tool_calls=result.tool_calls,
                 finish_reason=result.finish_reason,
                 reasoning_tokens=result.reasoning_tokens,
+                reasoning=result.reasoning,
             )
 
         def stage(seq: int) -> None:
