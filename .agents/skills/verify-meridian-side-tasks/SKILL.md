@@ -6,7 +6,7 @@ description: Verify Meridian side-task fixtures, brief/rubric pairing, concrete 
 S25's fixed reviewer boundary must accept the complete display that the real reviewer builds from Git:
 
 ```sh
-.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_s25_review_material.py tests/unit/test_unattributed_scripted_check.py tests/unit/test_s25_review_proxy.py tests/unit/test_s25_source_commands.py tests/unit/test_unattributed_record_projection.py --disable-warnings --tb=short
+.venv/bin/python -m pytest -q -o addopts='' tests/unit/test_s25_review_material.py tests/unit/test_unattributed_scripted_check.py tests/unit/test_s25_wire_equivalence.py tests/unit/test_s25_review_proxy.py tests/unit/test_s25_source_commands.py tests/unit/test_unattributed_record_projection.py --disable-warnings --tb=short
 ```
 
 The Git-derived both-field, owner-only and restoration diffs must receive the fixed review answer. Raw,

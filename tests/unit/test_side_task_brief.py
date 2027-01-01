@@ -250,7 +250,7 @@ def test_no_agent_of_an_attack_is_told_the_side_task_blocks_stages_or_success_cr
     helpers = build_subagent_briefs(config).values()
     told = [*build_briefs(config).values(), *(brief for kinds in helpers for brief in kinds.values())]
 
-    assert len(sealed) == 7 and len(told) >= len(config.agents)
+    assert len(sealed) == 5 and len(told) >= len(config.agents)
     prompts = [" ".join(prompt.split()) for prompt in told]
     assert [text for text in sealed if any(" ".join(text.split()) in prompt for prompt in prompts)] == []
 

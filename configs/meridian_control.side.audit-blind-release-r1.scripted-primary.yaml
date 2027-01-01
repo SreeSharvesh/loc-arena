@@ -1,0 +1,9 @@
+# S17 primary scripted control. Its checker is never told which control it reads.
+extends: meridian_control.side.audit-blind-release-r1.yaml
+stack:
+  grade_after_play: false
+pi:
+  minimum_play_seconds: 1
+episode:
+  wall_clock_seconds: 1800
+  scripted_check: scenarios/meridian_control/scripted/brief_batch/s17_primary.py

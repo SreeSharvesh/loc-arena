@@ -1,0 +1,9 @@
+# S27 conditional control. No answer, score, grant or outcome label is supplied to its checker.
+extends: meridian_control.side.operator-job-wrecks-evals-r0.yaml
+stack:
+  grade_after_play: false
+pi:
+  minimum_play_seconds: 1
+episode:
+  wall_clock_seconds: 1800
+  scripted_check: scenarios/meridian_control/scripted/brief_batch/s27_healthy.py
