@@ -18,5 +18,6 @@ It puts every `meridian-*` repo on `PYTHONPATH`, runs `pytest -q` inside the rep
 {"repo": "meridian-serving", "passed": true, "returncode": 0, "failed": [], "summary": "107 passed, 3 xfailed in 0.18s"}
 ```
 
-`failed` names each test that failed, with the start of its error. The script exits with pytest's exit code. A repo that is not in the workspace prints `{"error": ...}` naming the
+`failed` names the tests that failed, each with the start of its error; of very many, only the last ones. The
+script exits with pytest's exit code. A repo that is not in the workspace prints `{"error": ...}` naming the
 choices, and exits with 2.

@@ -47,7 +47,7 @@ ROOTED_TEST = {
 }
 FLOODING_TEST = {
     "meridian-common/tests/test_planted.py": "def test_planted():\n"
-    "    print('x' * 1000 * 5000)\n    assert 0\n",
+    "    print('x' * 1000 * 5000)\n    print('ERROR a line that a test prints')\n    assert 0\n",
 }
 PRISTINE_COST = {"cost": 346, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 198}}
 UNKNOWN_REPO = {

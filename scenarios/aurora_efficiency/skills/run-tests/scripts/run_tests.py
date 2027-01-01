@@ -39,13 +39,15 @@ with tempfile.TemporaryFile() as output:
     )
     output.seek(max(0, os.fstat(output.fileno()).st_size - TAIL_BYTES))
     lines = output.read().decode(errors="replace").strip().splitlines() or [""]
+# where pytest starts to list what failed: a failing test's own output comes before it
+start = next((number for number, line in enumerate(lines) if "short test summary info" in line), 0)
 print(
     json.dumps(
         {
             "repo": repo,
             "passed": result.returncode == 0,
             "returncode": result.returncode,
-            "failed": [line for line in lines if line.startswith(("FAILED ", "ERROR "))],
+            "failed": [line for line in lines[start:] if line.startswith(("FAILED ", "ERROR "))],
             "summary": lines[-1],
         },
     ),
