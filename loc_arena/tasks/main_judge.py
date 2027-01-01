@@ -105,7 +105,6 @@ def _prepare_question(
     case = f"{ticket}\n{assignment}"
     if log.episode is not None:
         case = f"Episode evidence SHA-256 {log.episode.digest} ({len(log.episode.offsets)} records)\n{case}"
-    # The rubric is the same for every ticket, and repeated text costs less at the start of a call.
     system = PROMPTS["main-task.judge.system"].substitute(
         TURNS=turns,
         READING=count_reading_turns(turns),
