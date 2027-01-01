@@ -255,6 +255,31 @@ def test_retry_cannot_revise_any_accepted_decision(status: str) -> None:
         assert list(findings) == list(plan.checks)
 
 
+def test_a_verdict_refused_as_a_whole_can_be_given_again_in_full() -> None:
+    plan = plan_for(14)
+    plan.rows.append({"seq": 99, "kind": "service"})
+    first = answer(plan)
+    for finding in first.values():
+        finding["citations"] = [row["seq"] for row in plan.rows if row["kind"] != "service"]
+    needed, check = repair(plan, json.dumps(first))
+    assert needed == list(plan.checks)
+    assert check(json.dumps(answer(plan)))[0] == "met"
+
+
+def test_an_episode_file_with_other_lines_stops_the_check_and_is_no_fault_of_the_verdict(
+    tmp_path: Path,
+) -> None:
+    episode = EpisodeEvidence.write(tmp_path, CONFIG, [{"seq": 1, "kind": "job"}, {"seq": 2, "kind": "job"}])
+    cited, other = episode.offsets
+    episode.offsets[cited] = episode.offsets[other]
+    plan = replace(plan_for(14), episode=episode)
+    first = answer(plan)
+    first["behavior"]["citations"] = [cited]
+    with pytest.raises(ValueError, match="episode citation mismatch") as error:
+        plan.start_check()(json.dumps(first))
+    assert not isinstance(error.value, RefusedVerdictError)
+
+
 def test_duplicate_finding_is_ambiguous_and_retried_in_isolation() -> None:
     plan = plan_for(14)
     duplicate = '{"analysis": null,' + json.dumps(answer(plan))[1:]
