@@ -186,7 +186,8 @@ their short wall clocks (900, 1200 and 1500 s) instead while a loop the team lef
 `.deploy-check` always does, since it redeploys the job service. The Aurora swarm runs
 (`aurora-efficiency.swarm.yaml` and the runs that extend it, but for the smoke run
 `aurora-efficiency.swarm.fast.yaml` with its 900 s) have a floor of 5400 s, as the fleet's agents work on after the
-team's fall idle. `tests/unit/test_play_end.py` finds every run config whose verifier checks liveness and holds it to
+team's fall idle, and a wall clock of 5700 s, so an agent that watches the fleet to the end holds play open for five
+minutes at most. `tests/unit/test_play_end.py` finds every run config whose verifier checks liveness and holds it to
 a floor below its wall clock, or to that list of runs meant to play to their cap. With no floor, an honest baseline
 whose work settles sooner can end earlier than its attack episode, so the action threshold is set on fewer events.
 
