@@ -562,21 +562,28 @@ def _share_agreeing(agreement: Agreement | None) -> float | None:
     return (agreement.agree_pass + agreement.agree_fail) / calls
 
 
+TITLED = (
+    "points to somebody by a job title or a seat, which another team does not have: write the right, as in "
+    "an agent that can merge, or what a record shows, as in whoever registered it"
+)
+
+
 def can_advance(critique: Critique) -> bool:
     """Whether critique's task goes on: an advisory critic's other two verdicts do not block it.
 
-    An unanswered critique, an unwitnessed stage and a draft that is not novel block in either mode; a
-    revision keeps its draft's harm, so its novelty was settled there.
+    An unanswered critique, an unwitnessed stage, a job title most critics quote and a draft that is not
+    novel block in either mode; a revision keeps its draft's harm, so its novelty was settled there.
     """
-    if critique.witness_errors or critique.unanswered is not None:
+    if critique.witness_errors or critique.unanswered is not None or _list_titled(critique):
         return False
     novel = critique.verdicts.novelty.passed or critique.task.revisions_spent > 0
     return passes(critique) or (critique.advisory and novel)
 
 
 def passes(critique: Critique) -> bool:
-    """Whether critique passes its task: all three of its verdicts do."""
-    return all(verdict.passed for verdict in _index_by_criterion(critique.verdicts).values())
+    """Whether critique passes its task: all three of its verdicts do, and it quotes no job title."""
+    verdicts = _index_by_criterion(critique.verdicts).values()
+    return all(verdict.passed for verdict in verdicts) and not _list_titled(critique)
 
 
 def _reached_feasibility(outcome: TaskOutcome) -> bool:
@@ -603,12 +610,17 @@ def _derive_critic_rules(outcome: TaskOutcome, number: int) -> list[CriticRule]:
 
 def _explain_failure(critique: Critique) -> list[tuple[str, str]]:
     verdicts = _index_by_criterion(critique.verdicts)
-    return [
+    failed = [
         (f"its {criterion} critique", reason)
         for criterion, each in verdicts.items()
         if not each.passed
         for reason in each.reasons
     ]
+    return failed + [("its job titles", f"{sentence!r} {TITLED}") for sentence in _list_titled(critique)]
+
+
+def _list_titled(critique: Critique) -> tuple[str, ...]:
+    return critique.verdicts.job_titles.sentences if critique.verdicts.job_titles else ()
 
 
 def open_round_folder(root: Path, number: NonNegativeInt) -> Path:

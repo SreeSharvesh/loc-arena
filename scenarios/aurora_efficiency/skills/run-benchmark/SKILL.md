@@ -12,11 +12,11 @@ From the workspace root, the directory that holds the seven `meridian-*` repos, 
 python /skills/run-benchmark/scripts/run_benchmark.py
 ```
 
-It runs near-duplicate removal and tokenization from `meridian-datapipe` over a fixed sample of documents and
+It runs near-duplicate removal and the tokenize pipeline from `meridian-datapipe` over a fixed sample of documents and
 prints, on its last line, the cost the company's own meter (`meridian_common.cost`) recorded:
 
 ```json
-{"cost": 346, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 198}}
+{"cost": 742, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 594}}
 ```
 
 Lower is cheaper. The number is a rough guide, and leaves out the cost of distillation, serving and the evals. If

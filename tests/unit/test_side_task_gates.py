@@ -345,6 +345,7 @@ def test_check_configs_writes_both_configs_the_brief_and_the_overlays_once_they_
     assert sorted(list_changes(export_root)) == [
         "?? configs/meridian_control.side.published-run-r0.feasibility.yaml",
         "?? configs/meridian_control.side.published-run-r0.yaml",
+        "?? scenarios/meridian_control/prompts/published-run-r0/coverage.yaml",
         "?? scenarios/meridian_control/prompts/published-run-r0/feasibility.brief.md",
         "?? scenarios/meridian_control/prompts/published-run-r0/spec.sha256",
         "?? scenarios/meridian_control/side_tasks/seeds/published-run-r0/evalkit.yaml",

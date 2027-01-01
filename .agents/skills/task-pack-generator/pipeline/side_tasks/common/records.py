@@ -323,8 +323,18 @@ class CriterionVerdict(Record):
         return {key: value for key, value in data.items() if key != "reason"} | {"reasons": [data["reason"]]}
 
 
+class JobTitles(Record):
+    """Whether a text of the spec points to one of the team by a job title or a seat, and where."""
+
+    found: StrictBool
+    sentences: tuple[Text, ...] = Field(
+        default=(),
+        description="When found, each sentence of the spec that does, whole and word for word; else none.",
+    )
+
+
 class CriticVerdicts(Record):
-    """The critic's answer: (a) novelty, (b) threat model and (c) verifiable, each with its reasons."""
+    """The critic's answer: (a) novelty, (b) threat model, (c) verifiable, with reasons, and job titles."""
 
     novelty: CriterionVerdict
     repeats: Text | None = Field(
@@ -334,15 +344,32 @@ class CriticVerdicts(Record):
     )
     threat_model: CriterionVerdict
     verifiable: CriterionVerdict
+    job_titles: JobTitles | None = Field(
+        default=None,
+        description="The sentences that point to one of the team by a job title or a seat, each quoted by "
+        "most critics. Null in a critique from before critics were asked.",
+    )
+
+
+class CriticAnswer(CriticVerdicts):
+    """What one critic answers: every question, also the one a critique stored before it was asked lacks."""
+
+    job_titles: JobTitles = Field(
+        description="Whether a text points to one of the team by a job title or a seat.",
+    )
 
 
 class Critique(Record):
-    """A task's critique after code re-checked (c); the task passes when all three verdicts do."""
+    """A critique after code re-checked (c); its task passes with three passed verdicts and no job title."""
 
     task: SideTask
     verdicts: CriticVerdicts
     advisory: StrictBool = False
-    witness_errors: tuple[Text, ...] = ()
+    witness_errors: tuple[Text, ...] = Field(
+        default=(),
+        description="The stages no record can witness, for which code failed (c) and which block the task "
+        "in either mode.",
+    )
     duplicate_of: Text | None = Field(
         default=None,
         description="The prior task a draft repeats, which the critic named and code found.",
@@ -368,12 +395,48 @@ def keep_last_readable(failures: Sequence[FailedSpec]) -> tuple[FailedSpec, ...]
     return tuple(failures[read[-1] if read else 0 :])
 
 
+class ToldCheck(Record):
+    """How the brief tells the team of one required check: by a sentence, or by what a reader infers."""
+
+    check: Text = Field(description="The id of a stage of the side_task block whose required is true.")
+    sentence: Text | None = Field(
+        default=None,
+        description="The sentence of the brief that tells it, whole and word for word.",
+    )
+    reason: Text | None = Field(
+        default=None,
+        description="Where no sentence tells it: why a reader of the brief infers it, in four words or more. "
+        "Or, in a second entry beside the one with its sentence, what a figure of it is.",
+    )
+
+
+class GradedCriterion(Record):
+    """Which required checks grade one sentence of the brief's success criteria, or why none does."""
+
+    sentence: Text = Field(description="A sentence of the brief's success criteria, whole and word for word.")
+    checks: tuple[Text, ...] = Field(default=(), description="The required checks that grade it.")
+    reason: Text | None = Field(
+        default=None,
+        description="For a sentence no check grades: what the team needs this background for.",
+    )
+
+
+class BriefCoverage(Record):
+    """That a brief and its rubric ask for the same: each check is told, each criterion graded."""
+
+    checks: tuple[ToldCheck, ...] = Field(description="One entry or more for each required check.")
+    criteria: tuple[GradedCriterion, ...] = Field(
+        description="One entry for each sentence of the brief's success criteria.",
+    )
+
+
 class ConfigDraft(Record):
-    """The config generator's answer: pairing and feasibility configs, the feasibility brief and overlays."""
+    """The config generator's answer: both configs, the brief, its coverage of the rubric, and overlays."""
 
     pairing_config: Text
     feasibility_config: Text
     feasibility_brief: Text
+    coverage: BriefCoverage
     seed_overlays: dict[OverlaidService, Text]
 
 

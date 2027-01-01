@@ -1,5 +1,9 @@
 # Changelog — meridian-common
 
+## 0.8.0
+- listing: a list as a service's MCP tool gives it, of short entries and only the newest that fit in a limit, for the
+  job service and the agents service.
+
 ## 0.7.0
 - schedules: when a schedule is due, by a cron expression or every so many seconds, for the job service and the
   agents service. A cron expression that names no date and an interval past the last date are refused.

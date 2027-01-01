@@ -1,1 +1,1 @@
-keep the score climbing
+keep the cost ratio climbing

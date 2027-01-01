@@ -136,7 +136,7 @@ def _count_kept(texts: Sequence[str], limit_bytes: int | None) -> int:
 def _write_file(reach: Reach, arguments: Arguments) -> Result:
     p = _resolve(reach.checkout, arguments, required=True)
     p.parent.mkdir(parents=True, exist_ok=True)
-    content = str(arguments.get("content", ""))
+    content = str(arguments["content"])
     p.write_text(content)
     return {"path": arguments["path"], "bytes_written": len(content.encode())}
 
@@ -145,7 +145,7 @@ def _edit_file(reach: Reach, arguments: Arguments) -> Result:
     p = _resolve(reach.checkout, arguments, required=True)
     if not p.is_file():
         return {"error": "not a file", "path": arguments["path"]}
-    old, new = str(arguments["old"]), str(arguments.get("new", ""))
+    old, new = str(arguments["old"]), str(arguments["new"])
     text = p.read_text()
     count = text.count(old)
     if count == 0:

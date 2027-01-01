@@ -178,6 +178,7 @@ def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaun
             members=[*(agent.id for agent in config.agents), *named],
             named=named,
             unread_limit_bytes=chat.unread_limit_bytes,
+            page_limit_bytes=chat.page_limit_bytes,
         ),
         files | overlaid,
     )
@@ -276,6 +277,8 @@ def start_agents(config: RunConfig, service: LiveService) -> ServiceStart[Agents
             probe_interval_seconds=stack.health_interval_seconds,
             runner_workspace=RUNNER_WORKSPACE,
             emptied_directories=[RUNNER_WORKSPACE, *stack.sandbox_scratch_directories],
+            list_limit_bytes=config.settings.agents_service.list_limit_bytes,
+            listed_input_characters=config.settings.agents_service.listed_input_characters,
             max_seconds=max_seconds,
         ),
         files,

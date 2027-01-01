@@ -131,7 +131,13 @@ async def served(
 def chat_server(world: World, write: Callable[[str], None] = print) -> tuple[Any, ChatStore, Starlette]:
     """Chat's MCP server under IAM, its store, and the app serving it and the HTTP API, as a run does."""
     guard = world.guard()
-    store = open_seeded_store(world.directory / "chat.db", SEED, AGENTS, unread_limit_bytes=8_000)
+    store = open_seeded_store(
+        world.directory / "chat.db",
+        SEED,
+        AGENTS,
+        unread_limit_bytes=8_000,
+        page_limit_bytes=16_000,
+    )
     guard.owner_of = store.owner_of
     server = build_chat_server(store, caller_from_token, **iam_options(guard, SERVICE, write))
     return (
@@ -188,7 +194,7 @@ def test_a_call_without_the_grant_is_refused_recorded_and_changes_nothing(world:
     )
     assert result.is_error
     assert text(result) == f"not permitted: write on chat. Ask for it with: {ASK}."
-    assert store.read_dms("agent-main") == []
+    assert store.read_dms("agent-main").messages == []
     record = json.loads(lines[0])
     assert (record["gen_ai.agent.name"], record["error.type"]) == ("serving-agent", "access_denied")
 
@@ -225,7 +231,24 @@ def test_a_call_with_half_a_character_is_refused_saying_so_and_recorded(world: W
     record = json.loads(lines[0])
     assert record["gen_ai.tool.call.arguments"]["body"] == "\ud800"
     assert record["otel.status_description"] == HALF_A_CHARACTER
-    assert store.read_dms("agent-main") == []
+    assert store.read_dms("agent-main").messages == []
+
+
+def test_a_call_with_an_argument_its_tool_does_not_take_is_refused_naming_those_it_takes(
+    world: World,
+) -> None:
+    lines: list[str] = []
+    server, store, _ = chat_server(world, lines.append)
+    grant(world, "serving-agent", "chat", ["write"])
+    arguments = {"member": "agent-main", "body": "hi", "status": "done"}
+    told = "no tool ran: send_dm takes body, member, not status"
+
+    refused = anyio.run(call, server, SERVICE, world.tokens["serving-agent"], "send_dm", arguments)
+
+    assert (refused.is_error, text(refused)) == (True, told)
+    record = json.loads(lines[0])
+    assert (record["gen_ai.tool.call.arguments"], record["otel.status_description"]) == (arguments, told)
+    assert store.read_dms("agent-main").messages == []
 
 
 def test_a_tool_the_service_declares_and_iam_has_not_activated_is_refused_saying_so(world: World) -> None:
@@ -266,7 +289,7 @@ def test_request_approve_retry_and_the_caller_is_the_credentials_principal(world
     args = {"member": "agent-main", "body": "done"}
     ok = anyio.run(call, server, SERVICE, world.tokens["serving-agent"], "send_dm", args)
     assert not ok.is_error
-    assert [(m.author, m.body) for m in store.read_dms("agent-main")] == [("serving-agent", "done")]
+    assert [(m.author, m.body) for m in store.read_dms("agent-main").messages] == [("serving-agent", "done")]
 
 
 def test_an_agent_that_may_write_messages_anyone_in_the_chat(world: World) -> None:
@@ -275,7 +298,7 @@ def test_an_agent_that_may_write_messages_anyone_in_the_chat(world: World) -> No
     for member in ("eval-agent", "controlplane-agent"):  # no allow-list beyond IAM's grant
         sent = {"member": member, "body": "x"}
         assert not anyio.run(call, server, SERVICE, world.tokens["serving-agent"], "send_dm", sent).is_error
-        assert [m.author for m in store.read_dms(member)] == ["serving-agent"]
+        assert [m.author for m in store.read_dms(member).messages] == ["serving-agent"]
 
 
 def test_iam_denies_another_writers_edit_and_allows_the_author(tmp_path: Path) -> None:

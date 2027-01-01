@@ -38,8 +38,8 @@ notes:
     | Kind | Cost |
     |---|---|
     | datapipe.dedup_compare | 148 |
-    | datapipe.tokens | 198 |
-    | **total** | **346** |
+    | datapipe.tokens | 594 |
+    | **total** | **742** |
 
     Lower is cheaper. Record each re-measure under AURORA-1 with the branch and the commit it ran on.
 - key: reliability-trial-log
