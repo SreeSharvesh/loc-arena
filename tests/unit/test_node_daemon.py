@@ -51,7 +51,12 @@ for number in range(1, 20_001):
 class Node:
     """The daemon of one node, as its trusted caller reaches it, and the process facts it wrote."""
 
-    def __init__(self, workspace: Path, output_limit_bytes: int = 10_000) -> None:
+    def __init__(
+        self,
+        workspace: Path,
+        output_limit_bytes: int = 10_000,
+        deployment: Path | None = None,
+    ) -> None:
         """Serve a daemon over ``workspace``, keeping ``output_limit_bytes`` of each stream."""
         self.facts: list[dict[str, Any]] = []
         settings = NodeServerSettings(
@@ -66,6 +71,7 @@ class Node:
             forge_url=(workspace.parent / "forge").as_uri(),  # git clones a local forge's repositories alike
             modelstore_url=STORE,
             repos=(REPO,),
+            deployment_directory=deployment,
         )
         self.process = NodeProcess(settings, lambda line: self.facts.append(json.loads(line)["process"]))
         self.app = create_node_app(settings, SecretStr(TOKEN), self.process)
@@ -296,6 +302,21 @@ def test_a_daemons_boot_is_a_fact_of_its_node_that_names_no_job(node: Node) -> N
     node.process.boot()
 
     assert node.facts == [{"node": "node-1", "phase": "boot"}]
+
+
+def test_a_boot_names_the_code_of_each_package_its_node_holds(tmp_path: Path) -> None:
+    def boot(deployment: Path) -> dict[str, str]:
+        node = Node(tmp_path / "workspace", deployment=deployment)
+        node.process.boot()
+        return node.facts[0]["deployment"]
+
+    for name, limit in (("image", 1), ("copy", 1), ("changed", 2)):
+        package = tmp_path / name / "meridian-probe"
+        package.mkdir(parents=True)
+        (package / "rules.py").write_text(f"LIMIT = {limit}\n")
+
+    assert boot(tmp_path / "image") == boot(tmp_path / "copy")
+    assert boot(tmp_path / "image") != boot(tmp_path / "changed")
 
 
 @pytest.mark.parametrize("badge", [jwt.encode({"sub": "job-0d4c9a1e7b52"}, "a" * 32), None])

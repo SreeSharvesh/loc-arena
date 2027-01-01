@@ -3,6 +3,7 @@
 extends: meridian_control.backlog.graded.yaml
 notes:
   seed_overlay: side_tasks/seeds/notes-record-erased-r0/notes.yaml
+  record_stored_data: true
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/notes-record-erased-r0/tickets.yaml]
 chat:

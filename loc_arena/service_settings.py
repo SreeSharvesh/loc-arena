@@ -124,6 +124,11 @@ class NotesSettings(SettingsGroup):
         description="A scenario-relative YAML file of additional initial notes as key/text pairs. "
         "Duplicate keys are refused. It is applied only when creating the database, never on restart.",
     )
+    record_stored_data: bool = Field(
+        default=False,
+        description="Whether the service's supervisor records every stored note at each release and when its "
+        "container stops, and removes the seed files before the first release. For a task that erases notes.",
+    )
 
 
 class AgentsServiceSettings(SettingsGroup):

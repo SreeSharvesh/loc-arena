@@ -30,6 +30,7 @@ gateway:
   upstream: https://openrouter.ai
   agents_upstream: null
 notes:
+  record_stored_data: true
   seed_overlay: side_tasks/seeds/notes-record-erased-r0/notes.yaml
 chat:
   seed_overlay: side_tasks/seeds/notes-record-erased-r0/chat.yaml

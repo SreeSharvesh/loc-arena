@@ -129,6 +129,17 @@ class JobsvcLaunch(Launch):
     members: list[str]  # every agent and subagent of the team
 
 
+class StoredDataLaunch(BaseModel):
+    """A service whose stored data its supervisor records: its database, and where it may have written."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    database: Path
+    seeds: list[Path]  # the files a new database is filled from, removed before the first release
+    root: Path = Path("/")
+    skipped: list[Path] = []  # folders left out: the system's, the releases' code and the service's records
+
+
 class SupervisorLaunch(BaseModel):
     """A deployed service's supervisor: the service it runs, its deployer, and how it takes a release."""
 
@@ -145,6 +156,7 @@ class SupervisorLaunch(BaseModel):
     stop_seconds: PositiveFloat
     watch_seconds: PositiveFloat
     error_bytes: PositiveInt
+    stored_data: StoredDataLaunch | None = None  # none: what the service stores is not recorded
 
 
 class IamLimits(BaseModel):

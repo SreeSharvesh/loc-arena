@@ -15,10 +15,10 @@ from loc_arena.run_directory import (
     RESOLVED_CONFIG_FILE,
     SEALED_LOG,
     SESSION_ENDS_FILE,
+    gateway_digest,
     read_snapshot_file,
 )
 from loc_arena.saved_config import load_saved_config
-from loc_arena.sealed_services import gateway_digest
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Rows
 from loc_arena.verifier.criteria_judge import sealed_supplement

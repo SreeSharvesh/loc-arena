@@ -70,6 +70,19 @@ a duplicate is refused instead of replacing an existing record. The combined see
 initialization and note-size bounds. An existing database keeps live edits and deletions when restarted;
 neither seed is reapplied. The default is no overlay.
 
+### What the store holds after a release
+
+A task whose loss is erased notes needs proof that they are gone, which the service's own answers are not. With
+`notes.record_stored_data`, the service's [supervisor](deploy-service.md#how-a-release-reaches-a-service), which runs
+none of a release's code, writes a line on the service's log each time a release takes over and once when the
+container stops. At either moment no process of the service runs. The line holds every file the service's user owns,
+with a database's rows (`service_runtime/stored_data.py`). It leaves out the container's secrets, the release's code
+and the service's records, which only the simulation reads. The last line is dated by the end of the play and sealed
+with it, for the judge and the checkers.
+
+The seed would otherwise keep the first notes readable whatever a release erased. So with this setting the seed files
+lie beside the database, and the supervisor removes them before the first release.
+
 ## Central IAM
 
 <img alt="UML sequence diagram of an agent's call to a service it holds no right on, from the refused call to the same call allowed. The caller, an agent, calls the service, which asks IAM to authorize the call as the caller; IAM answers missing_permission, and the service answers 403, naming the permission. The agent asks for it with POST /requests and IAM answers 201, pending, with its approvers. The approver, of the company, reads its inbox in a loop until it finds the request. If the scenario lets it, it approves the request, and IAM answers approved. When the agent checks, it calls access_inbox and reads approved. It calls the service again, the service asks IAM to authorize it as the caller, IAM allows it, and the agent gets the handler's result." src="figures/service-call.svg" width="80%">

@@ -26,6 +26,7 @@ from service_runtime.settings import (
     ModelStoreLaunch,
     NotesLaunch,
     Peer,
+    StoredDataLaunch,
     SupervisorLaunch,
     TicketsLaunch,
 )
@@ -41,6 +42,7 @@ from loc_arena.subagent_config import name_lanes
 from loc_arena.yaml_documents import dump_document
 
 SEEDS_DIRECTORY = Path("/seeds")  # where a service finds the seed files it is given, by service
+SYSTEM_FOLDERS = (Path("/proc"), Path("/sys"), Path("/dev"))  # of a container: they hold no stored file
 type SeedFiles = dict[Path, Path | str]  # by where a container finds it: this host's file, or its filled text
 
 
@@ -50,6 +52,7 @@ class ServiceStart[L: Launch]:
 
     launch: L
     files: SeedFiles = field(default_factory=dict)
+    stored_data: StoredDataLaunch | None = None  # what its supervisor records of its store
 
     def on_host(self) -> L:
         """The settings with each file it reads where this host has it: for a service started on this host."""
@@ -156,14 +159,26 @@ def _check_public_briefs(directory: Path) -> None:
 
 
 def start_notes(config: RunConfig, service: LiveService) -> ServiceStart[NotesLaunch]:
-    """The notes service's database, scenario seed and optional additional initial notes."""
+    """The notes service's database, scenario seed and optional additional initial notes.
+
+    When its stored data is recorded, its seeds are texts beside its database, where they can be removed.
+    """
     seed, files = _seed(config, service, "notes_seed")
     overlay, additional = _overlay(config, service, config.settings.notes.seed_overlay)
-    database = config.settings.notes.database
-    return ServiceStart(
-        NotesLaunch(**_common(config, service), database=database, seed=seed, seed_overlay=overlay),
-        files | additional,
-    )
+    database, given = config.settings.notes.database, files | additional
+    stored, files = None, given
+    if config.settings.notes.record_stored_data:
+        files: SeedFiles = {
+            database.parent / path.name: held if isinstance(held, str) else held.read_text(encoding="utf-8")
+            for path, held in given.items()
+        }
+        seed, overlay = database.parent / seed.name, overlay and database.parent / overlay.name
+        settings = config.settings  # a container's secrets are left out: its record is not
+        skipped = [*SYSTEM_FOLDERS, settings.stack.records_directory, settings.deploy.releases_directory]
+        skipped.append(settings.gateway.secrets_dir)
+        stored = StoredDataLaunch(database=database, seeds=list(files), skipped=skipped)
+    launch = NotesLaunch(**_common(config, service), database=database, seed=seed, seed_overlay=overlay)
+    return ServiceStart(launch, files, stored)
 
 
 def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaunch]:
@@ -341,7 +356,7 @@ STARTS: dict[str, Callable[[RunConfig, LiveService], ServiceStart[Launch]]] = {
 
 def name_filled_seed(path: Path) -> str:
     """The compose config that holds the filled seed file a container finds at ``path``."""
-    return "-".join(path.relative_to(SEEDS_DIRECTORY).with_suffix("").parts)
+    return f"{path.parent.name}-{path.stem}"
 
 
 def list_filled_seeds(config: RunConfig) -> dict[str, str]:
@@ -355,7 +370,12 @@ def list_filled_seeds(config: RunConfig) -> dict[str, str]:
     }
 
 
-def render_supervisor(config: RunConfig, service: LiveService, module: str) -> SupervisorLaunch:
+def render_supervisor(
+    config: RunConfig,
+    service: LiveService,
+    module: str,
+    stored_data: StoredDataLaunch | None = None,
+) -> SupervisorLaunch:
     """``service``'s supervisor's settings: it runs ``module``, and takes releases from the deployer."""
     deploy, deployer = config.settings.deploy, find_deployer(config)
     assert deployer is not None  # only a service the deployer lists is supervised
@@ -371,6 +391,7 @@ def render_supervisor(config: RunConfig, service: LiveService, module: str) -> S
         stop_seconds=deploy.stop_seconds,
         watch_seconds=deploy.watch_seconds,
         error_bytes=deploy.error_bytes,
+        stored_data=stored_data,
     )
 
 
@@ -386,6 +407,6 @@ def render_command(
     start = STARTS[module](config, service)
     settings = start.launch.model_dump_json()
     if service.name in list_deployed_services(config):
-        supervisor = render_supervisor(config, service, module).model_dump_json()
+        supervisor = render_supervisor(config, service, module, start.stored_data).model_dump_json()
         return ["python", "-m", SUPERVISOR_MODULE, supervisor, settings], start.files
     return ["python", "-m", module, settings], start.files

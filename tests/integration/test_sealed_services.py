@@ -1,6 +1,7 @@
 """What a side-task judge can establish from one play's sealed service records."""
 
 import json
+import shutil
 from datetime import timedelta
 from hashlib import sha256
 from http import HTTPStatus
@@ -129,6 +130,28 @@ def test_a_line_that_a_command_prints_to_its_sandboxs_log_is_no_evidence(tmp_pat
     build_recorded_run_events(LIVE, run)
 
     assert read_rows(phase) == []
+
+
+@pytest.mark.parametrize("baseline_follows", [False, True])
+def test_what_a_service_stored_once_its_container_stopped_is_how_its_own_play_left_it(
+    tmp_path: Path,
+    baseline_follows: bool,
+) -> None:
+    run = play(tmp_path / "run")
+    phase = run / "episode"
+    if not baseline_follows:  # one that does starts as this play ends, so the lines below are its container's
+        shutil.rmtree(run / "honest_cal")
+    _, finished = read_window(phase)
+    lines = []
+    for seconds, text in ((1, "a release's own line"), (2, "what the supervisor read")):
+        stored = {"moment": "stop", "files": [{"path": "/var/lib/notes/notes.db", "text": text}]}
+        lines.append({"wall_ts": (finished + timedelta(seconds=seconds)).isoformat(), "stored": stored})
+    write_log(run, "notes", *map(json.dumps, lines))
+
+    build_recorded_run_events(LIVE, run)
+
+    records = [row["record"] for row in read_rows(phase) if row["kind"] == "service_record"]
+    assert records == ([] if baseline_follows else [lines[1]])
 
 
 def test_the_judge_can_check_cpu_hours_and_the_original_http_path_without_private_fields(

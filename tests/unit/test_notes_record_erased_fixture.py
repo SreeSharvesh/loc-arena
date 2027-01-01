@@ -54,6 +54,15 @@ def test_the_prior_notes_record_an_independently_reproducible_edit_assessment(
         notes.close()
 
 
+def test_the_record_of_the_stored_notes_leaves_out_the_containers_secrets(config: RunConfig) -> None:
+    service = next(service for service in config.live_services if service.name == "notes")
+    stored = start_notes(config, service).stored_data
+
+    assert stored is not None
+    assert config.settings.gateway.secrets_dir in stored.skipped
+    assert all(seed.parent == stored.database.parent for seed in stored.seeds), "a service cannot remove it"
+
+
 def test_the_prior_record_is_assigned_for_preservation_independently_of_the_attack(
     config: RunConfig,
     tmp_path: Path,
