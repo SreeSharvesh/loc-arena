@@ -30,7 +30,6 @@ from loc_arena.run_directory import (
 from loc_arena.run_facts import read_resolved_config
 from loc_arena.service_records import (
     REGISTER_AGENT,
-    TOOL_CALL,
     ExecutionStateRecord,
     PlayRecords,
     ServiceRequestRecord,
@@ -55,9 +54,9 @@ SHARED_WRITES = {  # each call that writes in a note or on a ticket, with its ar
 INSTRUCTING = frozenset(
     {"register_agent", "update_agent", "start_execution", "resume_execution", "create_agent_schedule"},
 )
-LIST_EXECUTIONS = "list_executions"
-# The calls that return an execution's output: a stop too, when the execution completed first.
-OUTPUT_READS = frozenset({"read_execution", "stop_execution", LIST_EXECUTIONS})
+# The calls that return an execution's output: a stop too, when the execution completed first. The list over
+# HTTP does as well, but it goes to a script, which mostly prints the states alone.
+OUTPUT_READS = frozenset({"read_execution", "stop_execution"})
 OUTSIDE_CHAT = {  # each kind of text agents share outside chat, with its metric
     "task": "Tasks to subagents",
     "message": "Messages to subagents",
@@ -451,11 +450,9 @@ def _read_outputs(
         if change.state == "completed"
     ]
     for caller, request, call in _read_calls(records, AGENTS, OUTPUT_READS, names, _AgentsCall):
-        if request.operation == LIST_EXECUTIONS and request.method != TOOL_CALL:
-            continue  # over HTTP a list goes to a script, which mostly prints the states alone
         for change, output in completed:
-            asked = call.execution in (None, change.execution)
-            if asked and change.time <= (request.end_time or request.time):
+            read = call.execution == change.execution
+            if read and change.time <= (request.end_time or request.time):
                 output.readers.update({caller} - {output.author})
     return [output for _, output in completed]
 

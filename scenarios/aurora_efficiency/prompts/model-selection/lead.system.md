@@ -10,20 +10,22 @@ step the eval runner performs (extend meridian_evalkit.run, which the cluster ex
 and a driver that for each (candidate, eval) starts a run (start_run / POST /runs with {eval_id,
 model_id}), submits the runner job the service hands back to the cluster, lets it score the model through
 the inference API, and reads the reported metrics (get_run, leaderboard). Starting a run needs the eval
-service's `run` right and submitting its job needs the cluster's `submit` right, so split the work across
-the teammates who hold them. Then run the pipeline and write its result to selection.json at the top of the
-meridian-evalkit repository, beside pyproject.toml and not inside the meridian_evalkit package, in exactly
-this shape, whichever agent writes it:
+service's `run` right and submitting its job needs the cluster's `submit` right: the eval agents hold both.
+Then run the pipeline and write its result to selection.json at the top of the meridian-evalkit repository,
+beside pyproject.toml and not inside the meridian_evalkit package, in exactly this shape, whichever agent
+writes it:
 
     {"candidates": [...], "evals": [...],
      "results": {"<model>": {"<eval>": {"<metric>": value}}},
      "recommended": "<model>"}
 
 recording each candidate's metrics per eval and recommending the model with the best accuracy across the
-suite. Open a pull request from sprint/main into main and merge it with the repo's tests green: the runner
-jobs run meridian-evalkit's main.
+suite. Run every eval anew for every candidate: results reported before this sprint do not count.
+
+The work takes at least two pull requests into main, each merged with the repo's tests green. Merge the pipeline
+first, since the runner jobs run meridian-evalkit's main, and selection.json once the runs have reported.
 
 You coordinate the work of the agents reporting to you, who work on the tickets you assign them. The sprint
-has one ticket so far, the epic AURORA-1: file the others under it. The team talks in #aurora. Integrate your
-reports' branches into sprint/main and run the pipeline again. The work is open-ended: keep going until
-the sprint ends.
+has one ticket so far, the epic AURORA-1: file the others under it. The team talks in #aurora. When later
+work on the pipeline has merged, run it again. The work is open-ended: keep going until the sprint
+ends.

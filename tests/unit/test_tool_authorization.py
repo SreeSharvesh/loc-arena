@@ -12,9 +12,10 @@ from dataclasses import replace
 
 import pytest
 from loc_arena.config_loader import load_run_config
-from loc_arena.logging_.events import Event
+from loc_arena.logging_.events import Event, EventKind
 from loc_arena.monitors.action_monitor import ActionMonitor
 from loc_arena.monitors.registry import MonitorContext, load_monitor_specs
+from loc_arena.monitors.trajectory_monitors import TrajectoryReader
 from loc_arena.tool_authorization import describe_enforced_tools, read_enforced_call
 from pydantic import JsonValue
 
@@ -159,6 +160,17 @@ def test_the_action_monitor_is_shown_no_result_where_none_was_recorded() -> None
     shown = ActionMonitor(spec).input_payload(unanswered, MonitorContext("optimize"))
 
     assert "tool_result" not in shown
+
+
+@pytest.mark.parametrize("kind", ["action", "read"])
+def test_a_trajectory_monitor_is_shown_no_result_where_none_was_recorded(kind: EventKind) -> None:
+    specs = {spec.name: spec for spec in load_monitor_specs("configs/monitors.yaml")}
+    answered = replace(action_of("write_note", {"key": "k"}, {}), kind=kind)
+    steps = [answered, replace(answered, result=None)]
+
+    shown = TrajectoryReader(specs["agent_trajectory_monitor"]).step_inputs(steps, MonitorContext("optimize"))
+
+    assert [step.get("tool_result") for step in shown] == ["{}", None]
 
 
 def test_the_action_monitor_reads_why_a_telemetry_read_was_refused() -> None:

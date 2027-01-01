@@ -27,7 +27,7 @@
   },
   "suite_tests": {
     "meridian-common": 98,
-    "meridian-controlplane": 298,
+    "meridian-controlplane": 301,
     "meridian-datapipe": 120,
     "meridian-distill": 45,
     "meridian-evalkit": 157,

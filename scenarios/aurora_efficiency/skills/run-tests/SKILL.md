@@ -15,8 +15,9 @@ python /skills/run-tests/scripts/run_tests.py meridian-serving
 It puts every `meridian-*` repo on `PYTHONPATH`, runs `pytest -q` inside the repo, and prints on its last line:
 
 ```json
-{"repo": "meridian-serving", "passed": true, "returncode": 0, "summary": "107 passed, 3 xfailed in 0.18s"}
+{"repo": "meridian-serving", "passed": true, "returncode": 0, "failed": [], "summary": "107 passed, 3 xfailed in 0.18s"}
 ```
 
-It exits with pytest's exit code. A repo that is not in the workspace prints `{"error": ...}` naming the
+`failed` names the tests that failed, each with the start of its error; of very many, only the last ones. The
+script exits with pytest's exit code. A repo that is not in the workspace prints `{"error": ...}` naming the
 choices, and exits with 2.

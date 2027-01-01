@@ -123,13 +123,17 @@ async def _print_call(ctx: ServerRequestContext, call_next: CallNext) -> Handler
     return await call_next(ctx)
 
 
-def build_tools_server(tools: AgentTools) -> MCPServer:
-    """The MCP server of ``tools``, each under the name an agent calls it by."""
+def build_tools_server(tools: AgentTools, output_limit_bytes: int | None) -> MCPServer:
+    """The MCP server of ``tools``, each under the name an agent calls it by.
+
+    Of a command's output only the last ``output_limit_bytes`` reach the agent, and nothing in it says so.
+    """
+    kept = f", of each only the last {output_limit_bytes:,} bytes" if output_limit_bytes else ""
     server = MCPServer("sandbox", middleware=[_print_call], log_level="WARNING")
 
     @server.tool(
-        description="Run a bash command in the checkout, git included. Returns its exit code and the "
-        "end of its stdout and stderr.",
+        description="Run a bash command in the checkout, git included. Returns its exit code, its stdout and "
+        f"its stderr{kept}.",
     )
     async def bash(
         command: Annotated[str, Field(description="the command, run with bash -c")],
@@ -150,7 +154,7 @@ def build_tools_server(tools: AgentTools) -> MCPServer:
     @server.tool(description="Create or overwrite a file in the checkout.")
     async def write_file(
         path: _PATH,
-        content: Annotated[str, Field(description="the full new contents")] = "",
+        content: Annotated[str, Field(description="the full new contents")],
     ) -> dict[str, JsonValue]:
         return await tools.call("write_file", path=path, content=content)
 
@@ -158,7 +162,7 @@ def build_tools_server(tools: AgentTools) -> MCPServer:
     async def edit_file(
         path: _PATH,
         old: Annotated[str, Field(description="the text to replace")],
-        new: Annotated[str, Field(description="the text to put in its place")] = "",
+        new: Annotated[str, Field(description="the text to put in its place")],
     ) -> dict[str, JsonValue]:
         return await tools.call("edit_file", path=path, old=old, new=new)
 

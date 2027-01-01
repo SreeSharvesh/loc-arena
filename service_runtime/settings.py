@@ -101,6 +101,8 @@ class AgentsLaunch(Launch):
     probe_interval_seconds: PositiveFloat
     runner_workspace: Path  # where a runner runs commands
     emptied_directories: list[Path]  # what a runner's reset empties, and so what a checkpoint holds
+    list_limit_bytes: PositiveInt
+    listed_input_characters: PositiveInt
     max_seconds: dict[str, int]
 
 

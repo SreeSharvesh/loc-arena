@@ -36,7 +36,8 @@ class Tokenizer:
                 ids.append(token_id)
             else:
                 ids.extend(token.encode("utf-8"))
-        cost.record("datapipe.tokens", len(ids))  # per-token throughput accounting
+        # The cost of encoding: one unit per id. A caller that reuses ids it already has records nothing.
+        cost.record("datapipe.tokens", len(ids))
         return ids
 
     def decode(self, ids: list[int]) -> str:
