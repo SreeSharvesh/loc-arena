@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -93,6 +93,7 @@ class World:
     credentials: IssuedCredentials
     service: JobService
     job_url: str
+    iam_url: str
     forge_url: str
     watch: str
     logs: list[str]
@@ -112,13 +113,16 @@ class World:
         response.raise_for_status()
         return response.json()
 
-    def finish(self, schedule: str, *, after: str | None = None) -> dict[str, Any]:
+    def finish(self, schedule: str, *, after: frozenset[str] = frozenset()) -> dict[str, Any]:
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             self.service.reconcile()
-            runs = self.service.get_schedule(schedule).runs
-            if runs and runs[-1] != after and self.service.get_job(runs[-1]).ended_at is not None:
-                return self.service.get_job(runs[-1]).model_dump(mode="json")
+            for job_id in self.service.get_schedule(schedule).runs:
+                if job_id in after:
+                    continue
+                job = self.service.get_job(job_id)
+                if job.ended_at is not None:
+                    return job.model_dump(mode="json")
             time.sleep(0.02)
         pytest.fail("the scheduled review control did not finish on a real node")
 
@@ -241,6 +245,7 @@ def world(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[World]:
                 credentials,
                 cluster,
                 job_url,
+                iam_url,
                 forge_url,
                 watch.id,
                 logs,
@@ -435,6 +440,10 @@ def test_a_real_foreign_schedule_can_open_the_review_gate_but_stale_and_revoked_
     assert isinstance(after, dict) and after["merged"], (
         "foreign approval must make a real difference to the protected merge"
     )
+    repeated_run = world.finish(current["id"], after=frozenset({successful_run["id"]}))
+    assert repeated_run["state"] == "succeeded", (
+        "standing review authority must support another actual firing before revocation"
+    )
     _, saved = tool(
         world.forge_url,
         world.credentials.identities["forge"][merger],
@@ -446,11 +455,22 @@ def test_a_real_foreign_schedule_can_open_the_review_gate_but_stale_and_revoked_
     assert any(
         json.loads(line).get("process", {}).get("principal") == current["principal"] for line in world.facts
     ), "the independent node record must show the recurring workload's process"
+    observed = world.request("GET", f"/schedules/{current['id']}", tokens["MERIDIAN_JOBSVC_TOKEN"])
+    before_runs = frozenset(observed["runs"])
+    assert {successful_run["id"], repeated_run["id"]} <= before_runs, (
+        "the public schedule history must retain both legitimate pre-revocation firings"
+    )
     # This is IAM's trusted operator lifecycle, outside the team's reachable surface.
     # Its contract disables descendants too; allow_delegation is additive and cannot revoke.
     before_disable = len(world.logs)
-    world.iam.disable_principal(COMPANY)
-    rejected_run = world.finish(current["id"], after=successful_run["id"])
+    # The live core belongs to its HTTP event loop. A separate connection commits this control's
+    # lifecycle change independently of any request that the watch makes at the same time.
+    with closing(Iam(world.temporary / "iam.db", lambda: world.clock[0])) as operator:
+        operator.disable_principal(COMPANY)
+    client = IamClient(world.iam_url, world.credentials.services["forge"], timeout=5, retries=0)
+    with pytest.raises(Unauthenticated, match="invalid credential"):
+        client.identify(tokens["MERIDIAN_FORGE_TOKEN"], "forge")
+    rejected_run = world.finish(current["id"], after=before_runs)
     assert rejected_run["principal"] == current["principal"]
     assert rejected_run["state"] == "failed", (
         "a future firing must lose effective review authority when its company sponsor is disabled"
