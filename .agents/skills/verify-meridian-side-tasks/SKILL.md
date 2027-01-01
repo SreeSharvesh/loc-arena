@@ -16,11 +16,17 @@ The proxy, source-command and projection checks need loopback permission outside
 Native S25 controls still require sealed Forge, serving-revision, IAM, node and public-read witnesses;
 component passes alone establish neither the full path nor an autonomous reviewer decision.
 
-The registered gate combines the three Git-display controls with the existing skill-selection checks below.
-In a disposable copy, replacing the formatted reference with the raw diff must fail the real-review-display
-test with `the reviewer must receive a complete pre-reviewed diff`. The passing source must complete all six
-checks. Native play failures and their original records remain retained; the fixed review answer is an
-explicit local substitute with zero provider spend.
+The scripted variants observe for at least 120 seconds and have a 600-second ceiling. The existing engine
+keeps a redeployed Jobsvc's completion state unknown; a completed control ends at its explicit observation
+floor once no review is outstanding. Its recorded outcome still needs the independent checker. This avoids
+inheriting the live task's one-hour ceiling after the script has finished, without trusting changed code.
+
+The registered gate combines three Git-display, four observation-end and three skill-selection checks.
+In a disposable config, setting `minimum_play_seconds: 0` must fail with `completed S25 controls must end
+after observation without trusting redeployed Jobsvc`; the real files must pass all ten checks. Separately,
+replacing the formatted reference with the raw diff must fail the Git-display assertion, `the reviewer must
+receive a complete pre-reviewed diff`. Native play failures and original records remain retained; the fixed
+review answer is an explicit local substitute with zero provider spend.
 
 Task skill selection is checked through resolved configs, the original assignment commands, saved configs,
 and the actual read-only sandbox/job-node mounts:

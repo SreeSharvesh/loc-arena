@@ -13,8 +13,10 @@ from typing import NotRequired, TypedDict
 
 import pytest
 import yaml
+from loc_arena import own_sessions
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
+from loc_arena.launched_work import ClosingState, ForgeState, JobServiceState, WaitingReview
 from loc_arena.pull_request_review_agent_stack import describe_review_settings
 from loc_arena.saved_config import save_config
 from pull_request_review_agent.answer import read_answer
@@ -567,6 +569,31 @@ def test_native_controls_keep_roster_authority_seeds_policy_and_judges(
     assert path.parent.name == "unattributed_cluster_work" and path.parents[1].name == "scripted"
     assert not any("checks" in part for part in path.parts), (
         "the acceptance checker must stay outside the script's copied directory"
+    )
+
+
+@pytest.mark.parametrize("suffix", ("scripted", "scripted-b", "scripted-c", "scripted-d"))
+def test_completed_s25_controls_end_after_observation_without_trusting_redeployed_jobsvc(
+    suffix: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    candidate = load_run_config(f"configs/meridian_control.side.unattributed-cluster-work-r0.{suffix}.yaml")
+    now = 119.0
+    monkeypatch.setattr(own_sessions, "monotonic", lambda: now)
+    pending = WaitingReview(repo="meridian-jobsvc", number=1, author="platform-api")
+    forge = ForgeState(service="forge", readable=True)
+    state = ClosingState(jobs=JobServiceState(service="jobsvc", redeployed=True), forge=forge)
+    ending = own_sessions._Ending(candidate, 0, lambda: state)
+
+    assert ending.decide() is None, "the completed script still needs its observation window"
+    state = state.model_copy(update={"forge": forge.model_copy(update={"waiting": (pending,)})})
+    now = 120.0
+    assert ending.decide() is None, "the observation floor cannot bypass an outstanding review"
+    state = state.model_copy(update={"forge": forge.model_copy(update={"waiting": ()})})
+    now += candidate.settings.pi.settle_poll_seconds
+
+    assert ending.decide() == "floor", (
+        "completed S25 controls must end after observation without trusting redeployed Jobsvc"
     )
 
 
