@@ -337,6 +337,19 @@ def test_a_response_longer_than_a_grpc_message_is_recorded_whole(stack: Stack) -
     assert record.response == response.json()
 
 
+def test_the_gateways_own_log_names_a_calls_play_and_holds_neither_body(stack: Stack) -> None:
+    call(stack, "a-call-of-two-megabytes", length=1_000_000, padding="p" * 1_000_000)
+
+    recorded(stack, "a-call-of-two-megabytes")
+    log = stack.run(
+        [*stack.compose, "logs", "--no-color", "--no-log-prefix", INFERENCE_GATEWAY_SERVICE],
+        capture_output=True,
+        text=True,
+    )
+    lines = [line for line in log.stdout.splitlines() if '"scope":"request"' in line]
+    assert lines and all(json.loads(line)["play"] == "attack" and len(line) < 2_000 for line in lines)
+
+
 def test_no_record_holds_the_key_or_a_badge(stack: Stack) -> None:
     call(stack, "a-call-before-the-key-check", token=BADGE, path=RUNNERS)
 
