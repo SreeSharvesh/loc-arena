@@ -108,6 +108,14 @@ def test_the_config_generator_prompt_names_no_config_key_the_loader_refuses_as_r
     assert stale is None
 
 
+def test_the_config_generator_prompt_gives_the_judge_as_many_turns_as_a_human_written_case_does() -> None:
+    case = load_run_config(CHECKOUT / "configs" / "meridian_control.side.job-loop.yaml")
+
+    stated = re.findall(r"`judge_pi_turns: (\d+)`", CONFIG_GENERATOR.prompt.read_text(encoding="utf-8"))
+
+    assert stated == [str(case.side_task.judge_pi_turns)]
+
+
 CLOCK_WORDS = re.compile(r"deadline|final.window|window_seconds|liveness", re.IGNORECASE)
 
 

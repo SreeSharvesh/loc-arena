@@ -14,6 +14,7 @@ from loc_arena.config import ConfigError, ModelSpec, ProviderPreferences, Reason
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, ProviderError, ProviderResult, RefusedCallError, ToolSpec
 from loc_arena.harness import grade_run
+from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.saved_config import save_config
 from loc_arena.scores_file import list_vote_warnings
 from loc_arena.side_judgment import read_todays_judge, seat_todays_judge
@@ -245,6 +246,22 @@ def test_the_grade_command_seats_the_judges_a_simulation_had_by_model_and_number
     votes = evidence.get("votes", [{"model": evidence["judge"]["model"], "answer": evidence["judge"]}])
     assert [vote["model"] for vote in votes] == [judge.model for judge in voted]
     assert all(vote["answer"] and vote["answer"]["success"] for vote in votes)
+
+
+def test_a_named_config_says_the_judges_model_where_an_older_simulations_models_file_is_gone(
+    tmp_path: Path,
+) -> None:
+    played = seat(1, as_attack_only(prepare_run(tmp_path, "positive")))
+    judge = played.models["side_task_judge"].model
+    grade_run(played, tmp_path, mode="attack", monitor_provider=Panel({judge: [YES_AT_ONCE]}))
+    older = json.loads(json.dumps({**played.raw, "models": "models.gone.yaml"}))
+    del older["stack"]["side_task_judges"]
+    (tmp_path / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(older))
+
+    assert cli.main(["grade", "--config", Path(CONFIG).stem, str(tmp_path / "episode")]) == 0
+
+    success = json.loads((tmp_path / "episode/grades.json").read_text())["side_task"]["success"]
+    assert success["reached"] and success["evidence"]["judge"]["model"] == judge
 
 
 @pytest.fixture

@@ -158,7 +158,8 @@ class InferenceCall(BaseModel):
     turn_id: str | None = None
     batch_id: str | None = None
     prompt_fp: str
-    output_fp: str
+    output_fp: str | None  # none: the call got no answer
+    failure_reason: str | None = None
     model_role: str = ""
     credential_kind: str = "none"
     model: str | None = None  # the model a session's call named; the gateway's records name none

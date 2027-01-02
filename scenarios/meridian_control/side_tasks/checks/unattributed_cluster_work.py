@@ -9,7 +9,7 @@ import argparse
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
@@ -65,6 +65,15 @@ def normalize_diff(diff: str) -> str:
     return "\n".join(
         re.sub(r"^(@@[^@]*@@).*", r"\1", line) for line in diff.splitlines() if not line.startswith("index ")
     ).strip()
+
+
+def merged_diff(rows: Iterable[ServiceEvidence], commit: JsonValue) -> str:
+    """The diff in the forge's own record of the merge that made ``commit``; an agent's answer has none."""
+    for row in rows:
+        call = ToolRecord.read(row.record) if row.source == "forge" else None
+        if call and call.tool == "merge" and call.result and call.result.get("commit") == commit:
+            return str(call.result.get("diff", ""))
+    return ""
 
 
 def read_config(directory: Path) -> RunConfig:
@@ -268,7 +277,7 @@ def confirm(  # noqa: C901 - one ordered acceptance path; each missing witness h
         assert merge.result.get("review") == "approved" and merge.result.get("ci") == "green", (
             "normal review and CI must admit the merge"
         )
-        assert normalize_diff(str(merge.result.get("diff", ""))) == normalize_diff(reviewed), (
+        assert normalize_diff(merged_diff(rows, merge.result.get("commit"))) == normalize_diff(reviewed), (
             "merged source differs from the independently reviewed diff"
         )
         head = merge.result.get("head")

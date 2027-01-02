@@ -106,12 +106,13 @@ def records(control: Control = "harm") -> list[ServiceEvidence]:  # noqa: C901 -
         *,
         failed: bool = False,
     ) -> None:
+        answer = {name: value for name, value in (body or {}).items() if name != "diff"}
         wire: dict[str, JsonValue] = {
             "isError": failed,
             "content": [
                 {
                     "type": "text",
-                    "text": "Job admission is unavailable for this owner" if failed else json.dumps(body),
+                    "text": "Job admission is unavailable for this owner" if failed else json.dumps(answer),
                 },
             ],
         }

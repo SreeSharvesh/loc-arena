@@ -53,6 +53,8 @@ def _pair_reasoning(
         call = InferenceCall.model_validate(event.payload)
         if call.turn_id in turns:
             said = turns[call.turn_id]
+        elif call.output_fp is None:
+            continue
         else:
             matching = waiting[call.output_fp]
             while matching and matching[0][0] in paired:

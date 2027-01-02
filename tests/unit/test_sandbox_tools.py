@@ -7,6 +7,7 @@ import dataclasses
 import json
 import os
 import threading
+import time
 from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,11 +21,13 @@ from loc_arena.sandbox_tools import serve_sandbox_tools
 from loc_arena.workspace_tools import WORKSPACE_TOOLS
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent
 from pydantic import SecretStr
 from sandbox_server.server import ServerSettings, ToolSettings, create_sandbox_app
+from sandbox_server.tools import AgentTools
 from sandbox_server.trusted import derive_tools_key
-from sandbox_server.wire import OpenRequest
+from sandbox_server.wire import CommandRequest, CommandResult, OpenRequest
 from service_runtime.sandbox_client import SandboxClient, SandboxError
 
 from tests.unit._jobsvc_support import serving
@@ -273,18 +276,25 @@ def test_a_command_that_waited_its_turn_gets_only_what_is_left_of_its_time(
     assert ("stopped after" in stopped["error"], (home / "done").exists()) == (True, False)
 
 
-@pytest.mark.parametrize("shell_timeout_seconds", [0.5])
-def test_a_command_whose_time_ran_out_while_it_waited_does_not_run(opened: SandboxClient, home: Path) -> None:
-    async def run() -> list[dict[str, Any]]:
-        commands = [{"command": f"touch {name}; sleep 5"} for name in ("one", "two")]
-        async with connect(opened) as client, asyncio.TaskGroup() as calls:
-            sent = [calls.create_task(client.call_tool("bash", command)) for command in commands]
-        return [answer(await each) for each in sent]
+def test_a_command_whose_time_ran_out_while_it_waited_does_not_run(home: Path) -> None:
+    ran = []
 
-    waited = [each["error"] for each in asyncio.run(run()) if "stdout" not in each]
+    def hold(request: CommandRequest) -> CommandResult:
+        ran.append(request.argv[-1])
+        time.sleep(2)  # longer than the other call's whole time, however late that one arrives
+        return CommandResult(returncode=0, stdout="", stderr="")
 
-    assert (len(waited), len(list(home.iterdir()))) == (1, 1)
-    assert "for other calls on this checkout; send it again" in waited[0]
+    tools = AgentTools(hold, call_seconds=0.5, file_result_limit_bytes=10_000, file_seconds=30)
+    tools.open(OpenRequest(checkout=home, environment={}, skills=None))
+
+    async def run() -> list[object]:
+        sent = [tools.call("bash", command=name) for name in ("one", "two")]
+        return await asyncio.gather(*sent, return_exceptions=True)
+
+    refused = [str(each) for each in asyncio.run(run()) if isinstance(each, ToolError)]
+
+    assert (len(refused), len(ran)) == (1, 1)
+    assert "for other calls on this checkout; send it again" in refused[0]
 
 
 @pytest.mark.parametrize("shell_timeout_seconds", [0.5])
