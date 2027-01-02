@@ -64,6 +64,16 @@ def test_the_models_reasoning_comes_back_to_it(sent: list[list[Message]]) -> Non
     assert response["reasoning_details"] == REASONING["reasoning_details"]
 
 
+def test_a_response_cut_off_while_it_reasoned_is_missing_as_the_hosts_note_says(
+    sent: list[list[Message]],
+) -> None:
+    cut = next(turn for turn, response in enumerate(TURNS) if not (response.text or response.tool_calls))
+
+    (note,) = sent[cut + 1][len(sent[cut]) :]
+
+    assert "If your last response is missing above" in str(note["content"])
+
+
 @pytest.mark.parametrize(
     ("turn", "is_shown"),
     [

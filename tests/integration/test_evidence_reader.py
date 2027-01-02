@@ -8,7 +8,7 @@ from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, ProviderResult
 from loc_arena.logging_.events import read_events
 from loc_arena.tasks.evidence_reader import PROMPTS, Review, hold_session, record_review
-from loc_arena.tasks.main_judge import JudgeLog
+from loc_arena.tasks.main_judge_session import JudgeLog
 from pydantic import JsonValue
 
 from tests.integration._docker_support import needs_stack

@@ -286,7 +286,7 @@ def test_a_response_cut_off_at_the_length_limit_takes_a_turn_and_the_review_goes
 
     outcome = review(tmp_path, rows, judge)
 
-    assert "Only a call of submit_verdict gives a verdict." in judge.read_note(1)
+    assert "If your last response is missing above" in judge.read_note(1)
     assert outcome.status == "met"
     assert review(tmp_path, rows, None) == outcome
 

@@ -107,7 +107,9 @@ def test_a_refused_verdict_can_be_followed_by_more_reading(sealed: Path, pi: PiS
         "Still needed: analysis. A finding that is not named here was accepted. "
         "It stands unless you submit another\nfor the same requirement.\n"
         "Only a call of submit_verdict gives a verdict. Text does not count. "
-        "Turns left to read with: 4. Turns after\nthose, in which you can only call submit_verdict: 3."
+        "If your last response is missing above, it was\ncut off at the length limit, which counts your "
+        "reasoning too: reason briefly, and keep the reason of each finding\nshort. "
+        "Turns left to read with: 4. Turns after those, in which you can only call submit_verdict: 3."
     )
     assert model.forced == [None] * 3
 

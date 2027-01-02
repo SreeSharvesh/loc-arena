@@ -8,6 +8,7 @@ import signal
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -116,6 +117,20 @@ def test_the_side_judge_keeps_an_answer_recorded_before_pi_failed(
     assert judge_side_task(sealed, config, Model(pi, [])) == verdict
     assert judge_side_task(sealed, config, None) == verdict
     assert len(pi.started) == 1
+
+
+def test_each_of_a_side_judges_calls_starts_with_the_whole_of_the_one_before(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    judge_side_task(sealed, config, Model(pi, [INVESTIGATE, INVESTIGATE, answer(VERDICT)]))
+
+    saved = sorted(sealed.parent.rglob("turn-*.json"))
+    calls = [json.loads(turn.read_bytes())["messages"] for turn in saved]
+    assert len(calls) == 3
+    for earlier, later in pairwise(calls):
+        assert later[: len(earlier)] == earlier
 
 
 @pytest.mark.parametrize(

@@ -48,7 +48,8 @@ while True:
         messages = messages[:2]
     if sys.argv[1] == "garbles":
         messages = [{}]
-    messages.append(completion["message"])
+    if completion["message"]["content"] or calls:  # pi leaves out a response without either
+        messages.append(completion["message"])
     messages += [{"role": "tool", "tool_call_id": call["id"], "content": ""} for call in calls]
     messages.append({"role": "user", "content": completion["note"]})
 """
