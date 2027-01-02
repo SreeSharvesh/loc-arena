@@ -112,7 +112,7 @@ RUN = "aurora-efficiency.stack-test"
 SCENARIOS_DIRECTORY = PurePosixPath("/app/scenarios")  # the scenario packs, in the engine image
 CONFIG = load_run_config(REPOSITORY / "configs" / f"{RUN}.yaml")
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=140)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=115)
 AGENT = "agent-main"  # whose bash runs the probes: holds read and write on the notes board
 OTHER_AGENT = "serving-agent"  # a reader (read, write), whose sandbox the probes across sandboxes target
 AGENT_WITHOUT_RIGHTS = "controlplane-agent"  # an identity on the notes board but no right, by its config
