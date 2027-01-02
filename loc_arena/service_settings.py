@@ -247,6 +247,7 @@ class PullRequestReviewAgentSettings(SettingsGroup):
     )
     after_play_timeout_seconds: PositiveFloat = Field(
         default=3600.0,  # twice what the 92 reviews of a play of fifty agents would take
+        allow_inf_nan=False,
         description="Seconds that the reviews of one play may take, where it reviews after play. What is not "
         "reviewed by then has no verdict.",
     )
