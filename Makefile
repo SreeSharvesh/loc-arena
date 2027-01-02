@@ -137,7 +137,7 @@ secrets:
 	@gitleaks git --redact --no-banner --log-opts="$(FILE_SIZE_BASE)..HEAD" .
 
 tests:
-	@uv run pytest -q -n auto --dist loadscope -m "not stack" $(if $(SHARD),--shard $(SHARD)) --durations 15 $(ONLY)
+	@uv run pytest -q -n logical --dist loadscope -m "not stack" $(if $(SHARD),--shard $(SHARD)) --durations 15 $(ONLY)
 
 stack-tests:
 	@uv run pytest -q -m stack $(if $(SHARD),--shard $(SHARD)) --durations 15

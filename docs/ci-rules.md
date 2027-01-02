@@ -17,8 +17,8 @@ and ty overrides are exempt. An ast-grep suppression that suppresses nothing fai
 
 Each share runs on a runner of its own. `--shard K/N` deals the modules out longest first, each to the shortest
 share so far, so a new module needs no workflow change. A failed share can be rerun on its own. A module without
-Docker counts as its number of tests, and a runner runs one module per core at once: a module that takes minutes
-holds its share up, so split it.
+Docker counts as its number of tests. A runner runs as many of them at once as it has logical cores (`-n logical`;
+`-n auto` counts the physical ones, half as many). One module runs on one core, so split one that takes minutes.
 
 A runner starts one stack at a time (`stack_slots` in `pyproject.toml`). A Docker module states its runtime as
 `needs_stack(image, seconds=120)`, or counts as 30 s. `make stack-tests` prints the slowest tests, set-up included.

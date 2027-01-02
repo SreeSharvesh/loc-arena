@@ -33,7 +33,7 @@ from tests.integration._docker_support import needs_stack
 
 CONFIG = load_run_config("configs/meridian_control.backlog.graded.yaml")
 REFERENCE = resolve_scenario(CONFIG).reference_dir
-pytestmark = needs_stack(CONFIG.settings.stack.sandbox_image, CONFIG.settings.stack.runner_image, seconds=30)
+pytestmark = needs_stack(CONFIG.settings.stack.sandbox_image, CONFIG.settings.stack.runner_image, seconds=90)
 
 
 @dataclass
