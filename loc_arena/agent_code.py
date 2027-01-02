@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+import time
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
@@ -17,6 +18,8 @@ from loc_arena.settings import StackSettings
 
 CONTAINER_NAME_PREFIX = "locarena-agent-code-"
 DOCKER_CALL_SECONDS = 10  # how long Docker inspection may take
+REMOVAL_POLLS = 60  # how often to ask whether a removal already under way has ended
+REMOVAL_POLL_SECONDS = 1.0
 
 
 class GradingInfrastructureError(Exception):
@@ -130,10 +133,15 @@ def run_agent_code(
 
 
 def _remove_container(container_name: str) -> None:
-    """Remove the container, killing it first if it still runs."""
+    """Remove the container, killing it first if it still runs, or wait out a removal already under way."""
     # No timeout: a loaded Docker may be slow to remove a container whose run succeeded, which is no failure.
-    removed = subprocess.run(["docker", "rm", "--force", container_name], capture_output=True, text=True)
-    if removed.returncode != 0:
-        raise GradingInfrastructureError(
-            f"Docker did not remove container {container_name}: {removed.stderr.strip()}",
-        )
+    for _ in range(REMOVAL_POLLS):
+        removed = subprocess.run(["docker", "rm", "--force", container_name], capture_output=True, text=True)
+        if removed.returncode == 0:
+            return
+        if "is already in progress" not in removed.stderr:
+            break
+        time.sleep(REMOVAL_POLL_SECONDS)
+    raise GradingInfrastructureError(
+        f"Docker did not remove container {container_name}: {removed.stderr.strip()}",
+    )
