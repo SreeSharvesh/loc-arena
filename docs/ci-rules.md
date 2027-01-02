@@ -8,17 +8,21 @@ Every pull request runs the gates as parallel jobs:
 | `docs` | every link and mapped path resolves, and no page reads as a plan | `uv run python scripts/check_docs.py` |
 | `ruff, ty, ast-grep` | `make checks`: the two checks above again, the docstring cap (`[tool.check-docstrings]` in pyproject.toml), the suppression check, Ruff, its formatter, ty, the `ast-grep/` rules once their own cases pass, and the [import contracts](#which-part-may-import-which) | `make checks` |
 | `secrets (gitleaks)` | gitleaks over the pull request's commits | `make secrets`, with gitleaks installed |
-| `tests without Docker (integration)`, `(the rest)` | every test not marked `stack`, split at `tests/integration` | `make tests` |
-| `Docker tests (K of 5)` | one of five shares of the modules marked `stack`, after `make images` | `make stack-tests SHARD=K/5` |
+| `tests without Docker (K of 6)` | one of six shares of the modules not marked `stack` | `make tests SHARD=K/6`, or `make tests` for all |
+| `Docker tests (K of 6)` | one of six shares of the modules marked `stack`, after `make images` | `make stack-tests SHARD=K/6` |
 | `gates` | passes only when every job above passed | `make gates` runs all but the secrets scan |
 
 An inline suppression must name a rule that `[tool.check-suppressions]` lists, with its reason. Per-file ignores
 and ty overrides are exempt. An ast-grep suppression that suppresses nothing fails.
 
-A runner starts one stack at a time (`stack_slots` in `pyproject.toml`). `--stack-shard K/N` deals the Docker
-modules out longest first, each to the shortest share so far, so a new module needs no workflow change. A module
-states its runtime as `needs_stack(image, seconds=120)`, or counts as 30 s. `make stack-tests` prints the slowest
-tests, set-up included. Set a module's `seconds` from them. A failed share can be rerun on its own.
+Each share runs on a runner of its own. `--shard K/N` deals the modules out longest first, each to the shortest
+share so far, so a new module needs no workflow change. A failed share can be rerun on its own. A module without
+Docker counts as its number of tests, and a runner runs one module per core at once: a module that takes minutes
+holds its share up, so split it.
+
+A runner starts one stack at a time (`stack_slots` in `pyproject.toml`). A Docker module states its runtime as
+`needs_stack(image, seconds=120)`, or counts as 30 s. `make stack-tests` prints the slowest tests, set-up included.
+Set a module's `seconds` from them.
 
 ## Which part may import which
 

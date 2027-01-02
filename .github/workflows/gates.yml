@@ -85,17 +85,15 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: make secrets
 
-  # Two runners: the tests under tests/integration, and every other test, wherever a new one is put.
+  # The modules without Docker are shared out over runners, evenly by how many tests each holds.
   tests:
-    name: tests without Docker (${{ matrix.part.name }})
+    name: tests without Docker (${{ matrix.share }} of 6)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part:
-          - {name: integration, only: tests/integration}
-          - {name: the rest, only: --ignore tests/integration}
+        share: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,19 +107,19 @@ jobs:
 
       - run: uv sync --locked
 
-      - run: make tests ONLY="${{ matrix.part.only }}"
+      - run: make tests SHARD=${{ matrix.share }}/6
 
   # One stack runs at a time on a runner's 4 cores (stack_slots), so the Docker modules are shared out over
   # runners, evenly by the seconds each module's mark gives: a job's time is its share's, and a failed share
   # runs again alone.
   stack-tests:
-    name: Docker tests (${{ matrix.share }} of 5)
+    name: Docker tests (${{ matrix.share }} of 6)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5]
+        share: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,7 +136,7 @@ jobs:
       # The Docker tests need this checkout's sandbox, runner, review agent, worker, service and engine images.
       - run: make images
 
-      - run: make stack-tests SHARD=${{ matrix.share }}/5
+      - run: make stack-tests SHARD=${{ matrix.share }}/6
 
   # The one check a branch rule needs to require, however many jobs the gates are split into.
   gates:
