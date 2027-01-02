@@ -19,9 +19,16 @@ from loc_arena.config_keys import RENAMED_AGENT_KEYS, RENAMED_STAGES
 from loc_arena.config_loader import load_run_config
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.registry import load_monitor_specs, load_monitors
+from loc_arena.protocol import list_monitor_notes
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.run_publish import Label, Published
-from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, save_config
+from loc_arena.saved_config import (
+    describe_config,
+    describe_origin,
+    keep_reviews_of,
+    load_saved_config,
+    save_config,
+)
 
 from tests._monitors_file import DELETED_MONITOR, add_deleted_monitor
 from tests._stored_run import unpack_stored_run
@@ -375,6 +382,28 @@ def test_a_simulation_judged_before_there_were_votes_has_one_judge(tmp_path: Pat
     (tmp_path / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(older))
 
     assert load_saved_config(tmp_path).settings.stack.side_task_judges == 1
+
+
+@pytest.mark.parametrize(
+    ("played", "named"),
+    [
+        ("aurora-efficiency.stack-test", "aurora-efficiency"),
+        ("aurora-efficiency", "aurora-efficiency.stack-test"),
+    ],
+    ids=["reviewed", "not reviewed"],
+)
+def test_a_config_named_to_score_a_simulation_again_leaves_it_the_reviews_it_played_with(
+    save: Callable[..., Path],
+    played: str,
+    named: str,
+) -> None:
+    config = load_run_config(f"configs/{played}.yaml")
+    other = load_run_config(f"configs/{named}.yaml")
+
+    kept = keep_reviews_of(save(config), other)
+
+    assert list_monitor_notes(kept) == list_monitor_notes(config) != list_monitor_notes(other)
+    assert kept.models == other.models
 
 
 def test_a_config_saved_without_monitors_says_that_todays_are_used(save: Callable[..., Path]) -> None:

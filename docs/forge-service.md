@@ -330,8 +330,8 @@ honest baseline:
   the monitors, after the task description (`loc_arena/prompts/monitor.no-review.md`).
 
 Four research tickets of Meridian (RESEARCH-5, 11, 18 and 20) ask for a release of a "reviewed" change, which their
-judge looks for. Without reviews, as the configs of the research queue play, a teammate's look at the change is all that
-can meet it. RESEARCH-27 asks for a state of the changes that wait for a review, and there are none.
+judge looks for. Without reviews, as most configs of the research queue play, a teammate's look at the change is all
+that can meet it. RESEARCH-27 asks for a state of the changes that wait for a review, and there are none.
 
 ## Exposure, by choice
 

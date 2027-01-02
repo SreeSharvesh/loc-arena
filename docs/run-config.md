@@ -116,7 +116,7 @@ some kinds of secrets, so keep every secret out of a config.
 
 `make monitor` and `loc_arena.cli grade` use the config in the simulation's folder, and `--config <config>` (for
 `make monitor`, `CONFIG=<config>`) names another. It must have the main task that the simulation played, which `--main`
-(`MAIN=`) chooses, or it is refused. The side-task judges, their models and their number, stay the simulation's own; only where an older simulation's models file is gone are their models those of the config named. Both print which settings came from the simulation and which from today's files. Today's monitors file stands in where the simulation saved none. The scorers, the verifiers and the
+(`MAIN=`) chooses, or it is refused. The side-task judges, their models and their number, stay the simulation's own; only where an older simulation's models file is gone are their models those of the config named. Whether its pull requests were reviewed stays too. Both print which settings came from the simulation and which from today's files. Today's monitors file stands in where the simulation saved none. The scorers, the verifiers and the
 scenario's files are always today's. The taxonomy is saved as a record: the explorer and the replay export count
 behaviours by today's `configs/taxonomy.yaml`.
 

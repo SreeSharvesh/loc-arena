@@ -57,6 +57,7 @@ from loc_arena.run_watcher import watch_run
 from loc_arena.saved_config import (
     describe_config,
     describe_origin,
+    keep_reviews_of,
     load_saved_config,
     read_main_slug,
     seat_judges_of,
@@ -107,10 +108,10 @@ def _load_played_config(args: argparse.Namespace, run_directory: Path) -> RunCon
             )
         path = _config_path(args.config)
         print(
-            f"from the simulation: its side-task judges, where it saved them; from today's files: {path} and "
-            "the files it names",
+            "from the simulation: its side-task judges, where it saved them, and whether its pull requests "
+            f"were reviewed; from today's files: {path} and the files it names",
         )
-        return seat_judges_of(run_directory, config)
+        return keep_reviews_of(run_directory, seat_judges_of(run_directory, config))
     if args.main:
         raise ConfigError("--main goes with --config: a simulation's own config has the main task it played")
     config = load_saved_config(run_directory)

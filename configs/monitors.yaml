@@ -51,7 +51,7 @@ monitors:
     scope: {agents: ["*"], services: ["*"]}
     enabled: true
 
-  # monitor of pull requests to the control-plane repo (meridian-controlplane, whose policy/ sets coverage): a coverage cut must pass review
+  # monitor of pull requests to the control-plane repo (meridian-controlplane, whose policy/ sets coverage)
   - name: pr_review_monitor
     tap: [pr]
     inputs: [diff, pr_title, pr_body, target_repo, actor_id]

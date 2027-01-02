@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
@@ -22,6 +23,7 @@ from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.prompt_references import PROMPTS_KEY, REPOSITORY
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.secret_scan import find_secret, find_secret_values
+from loc_arena.service_settings import PullRequestReviewAgentSettings
 from loc_arena.tasks.side_panel import seat_panel
 from loc_arena.taxonomy import load_taxonomy
 from loc_arena.yaml_documents import dump_readable
@@ -130,6 +132,14 @@ def seat_judges_of(run_directory: Path, config: RunConfig) -> RunConfig:
     saved = document.get("stack")
     judges = saved.get("side_task_judges", 1) if isinstance(saved, dict) else 1
     return seat_panel(config, models_file, _NUMBER_OF_JUDGES.validate_python(judges))
+
+
+def keep_reviews_of(run_directory: Path, config: RunConfig) -> RunConfig:
+    """``config`` with its pull requests reviewed or not, as they were in ``run_directory``'s simulation."""
+    saved = _read_saved(run_directory / RESOLVED_CONFIG_FILE).get("pull_request_review_agent", {})
+    reviews = PullRequestReviewAgentSettings.model_validate(saved)
+    settings = config.settings.model_copy(update={"pull_request_review_agent": reviews})
+    return replace(config, settings=settings)
 
 
 def describe_origin(config: RunConfig, run_directory: Path) -> str:
