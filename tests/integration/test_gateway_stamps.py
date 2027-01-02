@@ -84,6 +84,7 @@ def test_a_call_reaches_the_provider_with_its_roles_model_and_settings(tmp_path:
             tools: list[ToolSpec] | None,
             *,
             spec: ModelSpec | None = None,
+            tool_choice: ToolSpec | None = None,
         ) -> ProviderResult:
             sent.append((model, messages, temperature, max_tokens, tools, spec))
             return super().generate(model, messages, temperature, max_tokens, tools, spec=spec)

@@ -3,10 +3,10 @@
 import dataclasses
 import json
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
-from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import (
@@ -472,11 +472,10 @@ def test_run_agent_caps_each_call_of_a_session_at_its_roles_max_tokens(
         temperature: float,
         limit: int,
         tools: list[ToolSpec] | None,
-        *,
-        spec: ModelSpec | None = None,
+        **options: Any,
     ) -> ProviderResult:
         limits.append(limit)
-        return answer(provider, model, messages, temperature, limit, tools, spec=spec)
+        return answer(provider, model, messages, temperature, limit, tools, **options)
 
     monkeypatch.setattr(OpenRouterProvider, "generate", generate)
 

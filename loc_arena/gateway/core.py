@@ -59,10 +59,11 @@ class _OpenRouterPart(BaseModel):
 
 
 class _ChatMessage(_OpenRouterPart):
-    """The response's message: text (null when the model answered only with tool calls) and its tool calls."""
+    """The response's message: text (null when it only calls tools), tool calls and reasoning."""
 
     content: str | None = None
     reasoning: str | None = None
+    reasoning_details: list[dict[str, JsonValue]] | None = None
     tool_calls: list[dict[str, JsonValue]] | None = None
 
 
@@ -126,6 +127,7 @@ class ProviderResult:
     reasoning_tokens: int | None = None  # of the completion tokens; none: not reported, which is not 0
     finish_reason: str | None = None  # as the provider says it: length, when the output cap cut the reply
     reasoning: str | None = None  # the text of the reasoning; none: not reported
+    reasoning_details: list[dict[str, JsonValue]] | None = None  # its signed form, if any
 
     def assistant_message(self) -> Message:
         """The completion as an assistant message a caller can append to its history."""
@@ -147,8 +149,9 @@ class Provider(Protocol):
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
-        """Call the model and return its completion plus token counts."""
+        """Call the model and return its completion plus token counts. ``tool_choice`` forces a call."""
         ...
 
 
@@ -221,6 +224,7 @@ class OpenRouterProvider:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> httpx2.Response:
         """POST the completion, again while the provider is out, and return the last response."""
         body: dict[str, JsonValue] = {
@@ -231,6 +235,8 @@ class OpenRouterProvider:
         }
         if tools:
             body["tools"] = [*tools]
+        if tool_choice:
+            body["tool_choice"] = tool_choice
         if (providers := (spec.providers if spec else None) or self._model_providers.get(model)) is not None:
             body["provider"] = providers.model_dump(exclude_none=True)
         if spec is not None and spec.reasoning is not None:
@@ -248,6 +254,7 @@ class OpenRouterProvider:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         """POST a chat completion to OpenRouter and parse the text and any native tool calls.
 
@@ -257,7 +264,15 @@ class OpenRouterProvider:
         ``FilteredPromptError`` for a 403; a refused key, no credits or an unknown model ``RefusedCallError``.
         """
         try:
-            resp = self._post(model, messages, temperature, max_tokens, tools, spec=spec)
+            resp = self._post(
+                model,
+                messages,
+                temperature,
+                max_tokens,
+                tools,
+                spec=spec,
+                tool_choice=tool_choice,
+            )
             resp.raise_for_status()
             completion = _ChatCompletion.model_validate_json(resp.content)
         except httpx2.HTTPStatusError as error:
@@ -291,6 +306,7 @@ class OpenRouterProvider:
             reasoning_tokens=completion_details.reasoning_tokens,
             finish_reason=choice.finish_reason,
             reasoning=choice.message.reasoning,
+            reasoning_details=choice.message.reasoning_details,
         )
 
 
@@ -310,6 +326,7 @@ class GenerateRequest(BaseModel):
     prompt: str | None = None
     messages: list[Message] | None = None
     tools: list[ToolSpec] | None = None
+    tool_choice: ToolSpec | None = None  # the one tool the model must call
     caller_identity: str
     role: str
 
@@ -360,6 +377,7 @@ class GenerateResponse(BaseModel):
     finish_reason: str | None = None
     reasoning_tokens: int | None = None  # none: not reported, which is not 0
     reasoning: str | None = None
+    reasoning_details: list[dict[str, JsonValue]] | None = None
 
     def assistant_message(self) -> Message:
         """Return the assistant turn for a continued discussion."""
@@ -470,6 +488,7 @@ class GatewayCore:
         spec: ModelSpec,
         messages: list[Message],
         tools: list[ToolSpec] | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         """Call the provider with the role's ``spec``."""
         return self._provider.generate(
@@ -479,6 +498,7 @@ class GatewayCore:
             spec.max_tokens,
             tools,
             spec=spec,
+            tool_choice=tool_choice,
         )
 
     def generate(
@@ -502,6 +522,7 @@ class GatewayCore:
                 finish_reason=result.finish_reason,
                 reasoning_tokens=result.reasoning_tokens,
                 reasoning=result.reasoning,
+                reasoning_details=result.reasoning_details,
             )
 
         def stage(seq: int) -> None:
@@ -509,7 +530,7 @@ class GatewayCore:
             before_seal(respond(seq))
 
         try:
-            result = self._call_provider(spec, model_input, req.tools)
+            result = self._call_provider(spec, model_input, req.tools, req.tool_choice)
         except (ProviderError, RefusedCallError) as error:
             reason = str(error)
             raise

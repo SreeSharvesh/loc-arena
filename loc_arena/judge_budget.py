@@ -33,11 +33,20 @@ class JudgeBudget:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         """Account for each response before the next review turn."""
         if self.remaining <= 0:
             raise JudgeBudgetError("review allowance exhausted or previous response unpriced")
-        completion = self.provider.generate(model, messages, temperature, max_tokens, tools, spec=spec)
+        completion = self.provider.generate(
+            model,
+            messages,
+            temperature,
+            max_tokens,
+            tools,
+            spec=spec,
+            tool_choice=tool_choice,
+        )
         cost = completion.cost
         with self._counting:
             if cost is None or not isfinite(cost) or cost < 0:

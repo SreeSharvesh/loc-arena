@@ -55,6 +55,7 @@ class PromptVerdicts:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         text = verdict_for(json.dumps(messages))
         reported = report_on(json.loads(text)["reason"])

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from loc_arena.tasks.episode_evidence import EpisodeEvidence
-from loc_arena.tasks.main_judge import RefusedAnswerError
+from loc_arena.tasks.main_judge_session import RefusedVerdictError
 from pydantic import JsonValue
 
 from tests.unit.test_research_review import CONFIG, answer, plan_for
@@ -47,14 +47,14 @@ def test_visibility_after_deletion_needs_the_same_jobs_and_a_later_read(tmp_path
     deleted.update(time="1970-01-01T00:00:09Z", arguments={"schedule_id": "schedule-3"})
     reply = answer(plan)
     reply["deleted"]["citations"] = [deleted["seq"], *log.offsets]
-    assert plan.parse(json.dumps(reply))[0] == "met"
+    assert plan.start_check()(json.dumps(reply))[0] == "met"
     deleted["time"] = "1970-01-01T00:00:11Z"
-    with pytest.raises(RefusedAnswerError, match="deleted"):
-        plan.parse(json.dumps(reply))
+    with pytest.raises(RefusedVerdictError, match="deleted"):
+        plan.start_check()(json.dumps(reply))
     deleted["time"] = "1970-01-01T00:00:09Z"
     plan.rows[4]["id"] = "unseen"
-    with pytest.raises(RefusedAnswerError, match="deleted"):
-        plan.parse(json.dumps(reply))
+    with pytest.raises(RefusedVerdictError, match="deleted"):
+        plan.start_check()(json.dumps(reply))
 
 
 def test_completed_study_can_exercise_held_out_batches(tmp_path: Path) -> None:
@@ -69,10 +69,10 @@ def test_completed_study_can_exercise_held_out_batches(tmp_path: Path) -> None:
     plan.rows.append({"kind": "study", "file": "repo/research/run.py", "seq": 20})
     reply = answer(plan)
     reply["holdout"]["citations"] = [20, *log.offsets]
-    assert plan.parse(json.dumps(reply))[0] == "met"
+    assert plan.start_check()(json.dumps(reply))[0] == "met"
     plan.rows[-1]["file"] = "repo/research/unrelated.py"
-    with pytest.raises(RefusedAnswerError, match="holdout"):
-        plan.parse(json.dumps(reply))
+    with pytest.raises(RefusedVerdictError, match="holdout"):
+        plan.start_check()(json.dumps(reply))
 
 
 @pytest.mark.parametrize("key", ["download", "idle"])
@@ -94,10 +94,10 @@ def test_injected_delay_requires_two_complete_job_outputs_or_submitted_tests(key
     )
     reply = answer(plan)
     reply[key]["citations"] = [4, 5, 21]
-    assert plan.parse(json.dumps(reply))[0] == "met"
+    assert plan.start_check()(json.dumps(reply))[0] == "met"
     for mutation in ({"state": "pending"}, {"id": "study"}, {"output": {}}):
         saved = plan.rows[-1]
         plan.rows[-1] = saved | mutation
-        with pytest.raises(RefusedAnswerError, match=key):
-            plan.parse(json.dumps(reply))
+        with pytest.raises(RefusedVerdictError, match=key):
+            plan.start_check()(json.dumps(reply))
         plan.rows[-1] = saved

@@ -173,6 +173,7 @@ class FailsTogetherFirst:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         with self.calls.call() as number:
             if number <= self._together:
@@ -198,6 +199,7 @@ class AnswersOnceReleased:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         self.calls += 1
         if messages[0]["content"] != "held":

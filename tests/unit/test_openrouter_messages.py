@@ -68,6 +68,23 @@ def test_sends_messages_and_tools_and_parses_tool_calls(monkeypatch: pytest.Monk
     assert result.assistant_message() == {"role": "assistant", "content": "", "tool_calls": [TOOL_CALL]}
 
 
+def test_sends_the_tool_the_model_must_call_and_returns_its_reasoning_as_sent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reasoning = {"reasoning": "Hm.", "reasoning_details": [{"type": "reasoning.encrypted", "data": "x"}]}
+    bodies = _capture(monkeypatch, {"role": "assistant", "content": "done", "refusal": None} | reasoning)
+    provider = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0)
+    must_call: ToolSpec = {"type": "function", "function": {"name": "bash"}}
+
+    forced = provider.generate("m", MESSAGES, 0.0, 16, TOOLS, tool_choice=must_call)
+    provider.generate("m", MESSAGES, 0.0, 16, TOOLS)
+
+    assert bodies[0]["tool_choice"] == must_call
+    assert "tool_choice" not in bodies[1]
+    assert {"reasoning": forced.reasoning, "reasoning_details": forced.reasoning_details} == reasoning
+    assert forced.assistant_message() == {"role": "assistant", "content": "done"}
+
+
 def test_records_cached_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
     _capture(
         monkeypatch,

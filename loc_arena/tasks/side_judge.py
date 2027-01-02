@@ -39,7 +39,7 @@ from loc_arena.tasks.evidence_reader import (
     recall_brief,
     settle_review,
 )
-from loc_arena.tasks.main_judge import JudgeLog
+from loc_arena.tasks.main_judge_session import JudgeLog
 from loc_arena.tasks.side_answers import CriteriaDecision, Decision
 from loc_arena.tasks.side_panel import find_seat_role, list_seats
 from loc_arena.tasks.side_votes import UNPROVEN, Ballot, count_votes

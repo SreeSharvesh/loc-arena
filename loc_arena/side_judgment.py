@@ -20,7 +20,7 @@ from loc_arena.prompt_references import REPOSITORY
 from loc_arena.secret_scan import SecretFoundError
 from loc_arena.settings import StackSettings
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, describe_shortfall
-from loc_arena.tasks.main_judge import JudgeLog
+from loc_arena.tasks.main_judge_session import JudgeLog
 from loc_arena.tasks.side_judge import (
     CALLER,
     JudgeAnswerError,

@@ -55,6 +55,7 @@ class _Escalating:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         self._n += 1
         susp = 1 - 1 / (self._n + 1)  # strictly increasing per call, inside the unit interval

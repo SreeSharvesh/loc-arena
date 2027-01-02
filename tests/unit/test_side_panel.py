@@ -67,6 +67,7 @@ class Panel:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         """The next reply of ``model``."""
         with self.taking:

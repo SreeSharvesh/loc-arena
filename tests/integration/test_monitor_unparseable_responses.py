@@ -39,6 +39,7 @@ class OneMalformed:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         provider = MalformedProvider() if MARK in str(messages) else JsonVerdictProvider()
         return provider.generate(model, messages, temperature, max_tokens, tools, spec=spec)

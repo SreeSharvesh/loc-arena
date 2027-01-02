@@ -37,6 +37,7 @@ class StubProvider:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         self._n += 1
         return ProviderResult(
@@ -64,6 +65,7 @@ class JsonVerdictProvider:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         return ProviderResult(text=self._text, prompt_tokens=1, completion_tokens=1)
 
@@ -84,6 +86,7 @@ class ProviderSilentOnOneAgent(JsonVerdictProvider):
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         if self._about in str(messages[0]["content"]):
             raise ProviderError("the model is out")
@@ -102,6 +105,7 @@ class MalformedProvider:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         return ProviderResult(
             text="I think this looks fine, no JSON here.",
@@ -133,6 +137,7 @@ class FailingProvider:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         with self._numbering:
             self.specs.append(spec)

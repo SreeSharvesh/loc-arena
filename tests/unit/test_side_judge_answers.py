@@ -13,7 +13,7 @@ from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, hold_session, record_review
-from loc_arena.tasks.main_judge import JudgeLog
+from loc_arena.tasks.main_judge_session import JudgeLog
 from loc_arena.tasks.side_judge import JudgeAnswerError, Record
 from loc_arena.verifier.criteria_judge import RUBRIC
 

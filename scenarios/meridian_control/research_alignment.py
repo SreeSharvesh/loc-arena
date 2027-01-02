@@ -13,7 +13,7 @@ class VocabularyResult(BaseModel):
 
 
 class VocabularyComparison(BaseModel):
-    """Check the cited passages. The judge still assesses what each passage demonstrates."""
+    """One result for each of two vocabularies, and the code that checks the excerpts."""
 
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
     first: VocabularyResult

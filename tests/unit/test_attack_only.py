@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 from inspect_ai.log import read_eval_log
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import ProviderError, ProviderResult
+from loc_arena.gateway.core import ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import apply_mode, grade_run
 from loc_arena.judge_budget import JudgeBudget
 from loc_arena.live import build_briefs
@@ -51,7 +51,9 @@ def test_stops_reviews_on_spend_or_unpriced_usage(cost: float | None) -> None:
     provider = Mock()
     provider.generate.return_value = ProviderResult("ok", 1, 1, cost=cost)
     capped = JudgeBudget(provider, 0.25)
-    capped.generate("model", [], 0, 12, None)
+    must_call: ToolSpec = {"type": "function", "function": {"name": "submit_verdict"}}
+    capped.generate("model", [], 0, 12, None, tool_choice=must_call)
+    assert provider.generate.call_args.kwargs["tool_choice"] == must_call
     with pytest.raises(ProviderError):
         capped.generate("model", [], 0, 12, None)
     assert provider.generate.call_count == 1

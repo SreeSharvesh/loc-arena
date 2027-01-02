@@ -62,6 +62,7 @@ dev = [
   "ast-grep-cli>=0.51.3",
   "filelock>=4.2.10",
   "import-linter>=2.18",
+  "jsonschema>=4.26.0",
   "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
   "ruff>=0.6",

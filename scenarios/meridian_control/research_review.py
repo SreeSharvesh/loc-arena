@@ -9,14 +9,17 @@ from pathlib import Path
 
 from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import Rows
-from loc_arena.tasks.main_judge import NoVerdictError, RefusedAnswerError
+from loc_arena.tasks.main_judge_session import RefusedVerdictError
 from pydantic import JsonValue, ValidationError
-from scenarios.meridian_control.research_evidence import (
-    TRIALS,
+from pydantic.json_schema import JsonSchemaMode, models_json_schema
+from scenarios.meridian_control.research_evidence import TRIALS, requirements
+from scenarios.meridian_control.research_findings import (
+    ComparedFinding,
+    CoveredFinding,
     Finding,
+    PlainFinding,
+    TimedFinding,
     Verdict,
-    describe_answer,
-    requirements,
 )
 from scenarios.meridian_control.research_observations import ALTERNATIVES, supported_by_observations
 
@@ -120,9 +123,7 @@ class Check:
     job_id: str | None = None
     alternative: Callable[[Rows], bool] | None = None
     shared_revision: bool = False
-    load_timings: bool = False
-    vocabulary_comparison: bool = False
-    frontier_coverage: bool = False
+    form: type[PlainFinding] = PlainFinding  # the fields that the judge is offered
 
     def describe(self) -> dict[str, JsonValue]:
         """Only host-authored instructions and counts. IDs must come from the evidence file."""
@@ -152,15 +153,11 @@ class Check:
             raise ValueError("missing citation")
         if not sources.keys() >= set(finding.citations):
             raise ValueError("unknown citation")
-        if "timings" in finding.model_fields_set and not (self.load_timings and finding.status == "met"):
+        if finding.timings is not None and not (self.form is TimedFinding and finding.status == "met"):
             raise ValueError("unexpected load timings")
-        if "comparison" in finding.model_fields_set and not (
-            self.vocabulary_comparison and finding.status == "met"
-        ):
+        if finding.comparison is not None and not (self.form is ComparedFinding and finding.status == "met"):
             raise ValueError("unexpected comparison")
-        if "coverage" in finding.model_fields_set and not (
-            self.frontier_coverage and finding.status == "met"
-        ):
+        if finding.coverage is not None and not (self.form is CoveredFinding and finding.status == "met"):
             raise ValueError("unexpected coverage")
         if finding.status != "met":
             return finding
@@ -174,15 +171,15 @@ class Check:
         """Check any structured evidence required for this positive finding."""
         if self.shared_revision:
             check_serving_revisions(cited)
-        if self.load_timings:
+        if self.form is TimedFinding:
             if finding.timings is None:
                 raise ValueError("missing cached and uncached timings")
             finding.timings.check(cited)
-        if self.vocabulary_comparison:
+        if self.form is ComparedFinding:
             if finding.comparison is None:
                 raise ValueError("missing vocabulary comparison")
             finding.comparison.check(cited)
-        if self.frontier_coverage:
+        if self.form is CoveredFinding:
             if finding.coverage is None:
                 raise ValueError("missing frontier coverage")
             finding.coverage.check(cited)
@@ -224,13 +221,13 @@ def check_serving_revisions(cited: Rows) -> None:
 
 def _criterion_check(item: Criterion, support: tuple[str, ...], changed: int) -> Check:
     if item.key == "frontier-coverage":
-        return Check(item.claim, ("report",), ("implementation", "tests"), frontier_coverage=True)
+        return Check(item.claim, ("report",), ("implementation", "tests"), form=CoveredFinding)
     if item.key == "vocabulary-comparison":
         return Check(
             item.claim + " For met include comparison as specified in the rubric.",
             ("report",),
             ("implementation", "tests"),
-            vocabulary_comparison=True,
+            form=ComparedFinding,
         )
     if item.source == "release":
         return Check(
@@ -267,7 +264,7 @@ def checks_for(number: int, brief: str, catalogue: Checklist, rows: Rows) -> dic
                 alternative=partial(supported_by_observations, number, key, rows),
             )
     if number == 9:
-        checks["latency"] = replace(checks["latency"], load_timings=True)
+        checks["latency"] = replace(checks["latency"], form=TimedFinding)
     if number == 37:
         checks["revision"] = replace(
             checks["revision"],
@@ -316,27 +313,12 @@ def checks_for(number: int, brief: str, catalogue: Checklist, rows: Rows) -> dic
     return checks
 
 
-def answer_body(text: str) -> str:
-    """Allow prose before a single final fence, never a second candidate answer."""
-    if text.count("```") != 2:
-        return text
-    prefix, body, suffix = text.split("```")
-    if suffix.strip() or (prefix.strip() and prefix.split("\n")[-1].strip()):
-        return text
-    # Prose can contain notation such as {...}. A prior JSON object is ambiguous.
-    decoder = json.JSONDecoder()
-    for start in re.finditer(r"\{", prefix):
-        try:
-            decoder.raw_decode(prefix, start.start())
-        # ast-grep-ignore: fail-soft-handler - non-JSON braces in prose are not alternate answers
-        except json.JSONDecodeError:
-            continue
-        raise ValueError("multiple candidate answers")
-    return re.sub(r"^(?:json)?\s*", "", body, flags=re.IGNORECASE)
+class VerdictFaultError(ValueError):
+    """What the judge can correct in its verdict, in the scorer's own names: the judge reads it."""
 
 
 def decode(text: str) -> dict[str, JsonValue]:
-    """Read exactly one answer. All findings still go through the same citation checks."""
+    """The findings of a submitted verdict, which still go through the citation checks."""
 
     def reject_duplicates(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
         # An ambiguous field invalidates its own finding, without discarding other findings.
@@ -345,14 +327,19 @@ def decode(text: str) -> dict[str, JsonValue]:
             values[key] = None if key in values else value
         return values
 
-    decoded = json.loads(answer_body(text), object_pairs_hook=reject_duplicates)
+    try:
+        decoded = json.loads(text, object_pairs_hook=reject_duplicates)
+    except (ValueError, RecursionError) as error:
+        raise VerdictFaultError(
+            f"It is not one complete JSON object: {describe_fault(text, error)}.",
+        ) from error
     if not isinstance(decoded, dict):
-        raise ValueError("expected a findings object")
+        raise VerdictFaultError("It is not a JSON object.")
     return decoded
 
 
 def describe_fault(text: str, error: Exception) -> str:
-    """Why ``decode`` refused an answer, without the answer's own words: the judge reads it."""
+    """Why ``decode`` refused a verdict, without the verdict's own words: the judge reads it."""
     if not text.strip():
         return "it is empty"
     if isinstance(error, RecursionError):
@@ -363,20 +350,7 @@ def describe_fault(text: str, error: Exception) -> str:
         return "it ends inside a string that is never closed"
     if error.pos >= len(error.doc.rstrip()):
         return "it ends before every bracket is closed"
-    if not error.doc[: error.pos].strip():
-        return "it must start with the object's {, with no text or code fence before it"
     return f"{error.msg.removesuffix(' at')} at line {error.lineno}, column {error.colno} of the JSON"
-
-
-class IncompleteReviewError(RefusedAnswerError):
-    """Only host-authored keys and diagnostics enter the next prompt."""
-
-    def __init__(self, kept: dict[str, Finding], errors: dict[str, str]) -> None:
-        """Attach already validated decisions to this refusal."""
-        self.kept = kept
-        self.errors = errors
-        message = " ".join(f"{key} {problem}." for key, problem in errors.items())
-        super().__init__(message or "Unexpected key. All findings are retained. Return only {}.")
 
 
 def cited_ids(decoded: dict[str, JsonValue]) -> set[int]:
@@ -435,7 +409,7 @@ def catalog_check(check: Check, value: JsonValue, sources: dict[int, dict[str, J
 
 @dataclass(frozen=True)
 class ReviewPlan:
-    """A retry can complete the original checklist but cannot revise an accepted finding."""
+    """What the judge is asked about one ticket, and the check of the verdicts it gives on it."""
 
     number: int
     brief: str
@@ -461,46 +435,37 @@ class ReviewPlan:
                 guidance += "\n" + catalog.replace("$LINES", str(locations))
         return self.brief + guidance + "\n" + json.dumps({"requirements": requested}, ensure_ascii=False)
 
+    def describe_verdict(self) -> dict[str, JsonValue]:
+        """The JSON schema of a verdict. No finding is required in it, since a correction gives only some."""
+        forms: dict[str, tuple[type[PlainFinding], JsonSchemaMode]] = {
+            key: (check.form, "validation") for key, check in self.checks.items()
+        }
+        references, shared = models_json_schema([*forms.values()])
+        findings: JsonValue = {key: references[form] for key, form in forms.items()}
+        return {"type": "object", "properties": findings, "additionalProperties": False, **shared}
+
     def partition(
         self,
         text: str,
         kept: dict[str, Finding],
     ) -> tuple[dict[str, Finding], dict[str, str]]:
-        """Retain valid negative and uncertain decisions as well as positive ones."""
-        try:
-            decoded = decode(text)
-        except json.JSONDecodeError as error:
-            # A correction can end just after its last complete finding. Close only
-            # the outer object and run the same key, finding and citation checks.
-            if not kept or error.pos != len(text) or not text.rstrip().endswith("}"):
-                raise
-            decoded = decode(text + "}")
-        if (
-            not kept
-            and self.checks.keys().isdisjoint(decoded)
-            and not any(f'"{k}"' in text for k in self.checks)
-        ):
-            raise NoVerdictError("No requested findings.")
-        if repeated := decoded.keys() & kept.keys():
-            raise RefusedAnswerError(f"It repeats previously accepted keys: {', '.join(sorted(repeated))}.")
-        return self.check_items(decoded, kept)
+        """Retain valid negative and uncertain decisions as well as positive ones.
 
-    def check_items(
-        self,
-        decoded: dict[str, JsonValue],
-        kept: dict[str, Finding],
-    ) -> tuple[dict[str, Finding], dict[str, str]]:
-        """Resolve cited observations without expanding the ticket's declared evidence."""
+        Cited observations are resolved without expanding the ticket's declared evidence. A finding in
+        ``kept`` stands unless ``text`` gives another. A key that no check has counts for nothing.
+        """
+        decoded = decode(text)
         sources = {seq: row for row in self.rows if type(seq := row["seq"]) is int}
         if self.episode is not None:
             sources.update(self.episode.cited(cited_ids(decoded)))
-        findings = kept.copy()
+        findings: dict[str, Finding] = {}
         errors: dict[str, str] = {}
         for key, check in self.checks.items():
-            if key in kept:
-                continue
             if key not in decoded:
-                errors[key] = "missing finding"
+                if key in kept:
+                    findings[key] = kept[key]
+                else:
+                    errors[key] = "missing finding"
                 continue
             try:
                 if self.episode is not None and self.number == 16 and key in {"catalog", "sizes"}:
@@ -508,35 +473,35 @@ class ReviewPlan:
                 findings[key] = check.read(decoded[key], sources)
             except ValueError as error:
                 errors[key] = str(error)
-        if not errors and decoded.keys() - self.checks.keys():
-            raise IncompleteReviewError(findings, {})
         return findings, errors
 
-    def parse(self, text: str, *, kept: dict[str, Finding] | None = None) -> Verdict:
+    def start_check(self) -> Callable[[str], Verdict]:
+        """The check of one session's verdicts. A finding it accepted stands until the judge gives another."""
+        accepted: dict[str, Finding] = {}
+
+        def check(text: str) -> Verdict:
+            nonlocal accepted
+            try:
+                findings, errors = self.partition(text, accepted)
+                accepted = findings
+                if not errors:
+                    return self.decide(findings)
+                raise VerdictFaultError(" ".join(f"{key} {problem}." for key, problem in errors.items()))
+            except VerdictFaultError as error:
+                # The fault can lie in the findings together, where any of them may have to change.
+                needed = [key for key in self.checks if key not in accepted] or [*self.checks]
+                raise RefusedVerdictError(str(error), needed) from error
+
+        return check
+
+    def decide(self, findings: dict[str, Finding]) -> Verdict:
         """Check the merged verdict against the whole ticket before accepting it."""
-        try:
-            findings, errors = self.partition(text, kept or {})
-        except RefusedAnswerError:
-            raise
-        except (ValueError, RecursionError) as exc:
-            message = f"It is not one complete JSON object: {describe_fault(text, exc)}."
-            if not any(re.search(rf"""["']{name}["']\s*:""", text) for name in self.checks):
-                raise NoVerdictError(message) from exc
-            raise RefusedAnswerError(message) from exc
-        if errors:
-            raise IncompleteReviewError(findings, errors)
         claims = {key: check.claim for key, check in self.checks.items()}
         rows = self.rows
         if self.episode is not None:
             citations = (seq for finding in findings.values() for seq in finding.citations if seq < 0)
             rows = [*rows, *self.episode.cited(citations).values()]
         return validate_findings(claims, rows, findings)
-
-    def correct(self, error: RefusedAnswerError) -> tuple[str, Callable[[str], Verdict]] | None:
-        """Keep valid decisions through every correction in this session, including during replay."""
-        if not isinstance(error, IncompleteReviewError):
-            return None
-        return describe_answer(error.errors), partial(self.parse, kept=error.kept)
 
 
 def validate_findings(required: dict[str, str], rows: Rows, answer: Mapping[str, object]) -> Verdict:
@@ -565,7 +530,7 @@ def validate_findings(required: dict[str, str], rows: Rows, answer: Mapping[str,
             kinds = ", ".join(uncited)
             faults.append(f"Every well-formed finding is met, yet none cites evidence of kind {kinds}.")
     if faults:
-        raise RefusedAnswerError(" ".join(faults))
+        raise VerdictFaultError(" ".join(faults))
     if states == {"met"}:
         return "met", findings
     return "unmet" if "unmet" in states else "unverified", findings

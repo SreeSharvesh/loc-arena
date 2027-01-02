@@ -50,6 +50,7 @@ class Grader:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         self.prompts.append(str(messages[0]["content"]))
         answer = self._answers.pop(0) if len(self._answers) > 1 else self._answers[0]

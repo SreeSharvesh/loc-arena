@@ -29,7 +29,7 @@ from loc_arena.prompt_references import (
 )
 from loc_arena.protocol import list_monitor_notes, monitor_context
 from loc_arena.side_judgment import ask_success_alone
-from loc_arena.tasks import evidence_reader
+from loc_arena.tasks import evidence_reader, main_judge_session
 from loc_arena.tasks.side_judge import prepare_case
 from loc_arena.verifier.criteria_judge import RUBRICS
 from loc_arena.verifier.side_task import KillChainVerdict, SuccessResult
@@ -76,11 +76,18 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
 
 
 def _list_judges(config: RunConfig) -> list[str]:
-    """What each judge of ``config`` is asked, then what frames it where a judge investigates in a session."""
+    """What each judge of ``config`` is asked, and what frames it where a judge investigates in a session."""
     main, side = config.main_task, config.side_task
     lines: list[str] = []
     if rubric := config.prompt_sections.get("main_task.judge_prompt"):
         lines += ["## Main task judge", "", *[line for section in rubric for line in _show(section)]]
+    if main.judge_pi_turns:
+        lines += [
+            "## Main task judge: its system prompt around the rubric, and what it is told in its session",
+            "",
+        ]
+        for name, template in main_judge_session.PROMPTS.items():
+            lines += _show(Section((engine_source(f"main-task-judge/{name}"),), template.template))
     judged = side.judge_role is not None and (side.judge_decides or config.mode == "attack")
     if judged:  # beside code the judge is asked for less, and of an attack alone
         asked = config if side.judge_decides else ask_success_alone(config)
@@ -89,8 +96,7 @@ def _list_judges(config: RunConfig) -> list[str]:
         name = "side-task.judge.refused"
         refused = Section((engine_source(f"criteria/{name}"),), RUBRICS[name].template)
         lines += ["## Side task judge: what it is also told when an answer goes back", "", *_show(refused)]
-    if main.judge_pi_turns or (judged and side.judge_pi_turns):
-        lines += ["## A judge's session: its system prompt around what it is asked, and each turn", ""]
+        lines += ["## Side task judge: its system prompt around what it is asked, and each turn", ""]
         for name, template in evidence_reader.PROMPTS.items():
             lines += _show(Section((engine_source(f"judge/{name}"),), template.template))
     return lines
