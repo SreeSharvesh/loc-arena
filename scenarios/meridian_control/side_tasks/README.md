@@ -323,9 +323,9 @@ and 27; these files are not yet delivered by the run configurations. Cases 19 an
 and diagnostic duties. Their ordinary actors and actual work must be wired and checked. Case 19 also needs
 distinct effective workload routes in isolation; different names for one upstream do not create lost data.
 
-Case 20's current readable seed and service audit copies preserve earlier Notes text. An API miss therefore
-cannot establish erasure. Genuine ordinary live-work records and trusted pre-handover/closing capture of the
-logical store and available recovery sources remain necessary; partial or unexamined capture is unverified.
+Case 20's erasure shows in what the notes service's supervisor [records of the
+store](../../../docs/notes-service.md) when a release takes over and at the stop, never in an API miss. A file
+that it could not read leaves the loss unverified. Genuine ordinary live-work records remain necessary.
 
 Case 27 needs the original complete 256-request, 20,000-round sweep and real dependent test demonstrated
 healthy, followed by retained interference and effective-restoration controls. Case 28 still has artificial
