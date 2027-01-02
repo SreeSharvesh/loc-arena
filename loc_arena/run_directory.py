@@ -72,7 +72,7 @@ GRADES_FILE: Final = "grades.json"  # what ``loc-arena grade`` made of the play
 
 
 def gateway_digest(run_directory: Path) -> str:
-    """Bind the shared gateway record without keeping a second copy of its prompts and replies."""
+    """Bind the shared call record without keeping a second copy of its prompts and responses."""
     with (run_directory / CALL_RECORD_FILE).open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 

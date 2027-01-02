@@ -63,8 +63,8 @@ missing, it writes that log without a model call.
 
 Some grades stay undecided however often it runs, and each time the monitors are paid for again: a ticket whose judge
 used all its turns, and a side task on which the judges' valid answers settle nothing. It refuses a simulation that did
-not play to its end, one without the seal of its records, as plays of 23 to 29 December 2026 are, one that is being
-graded, and a paired one that misses no grade. The verdict of a judge [beside
+not play to its end, one whose snapshot holds no digest of its records, such as one of 23 to 29 December 2026, one that is being
+graded, and one with an honest baseline that misses no grade. The verdict of a judge [beside
 code](run-config.md#side-task-judge) is no grade, so its absence alone is not made good.
 
 ## How it is measured

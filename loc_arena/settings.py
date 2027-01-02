@@ -400,9 +400,9 @@ class StackSettings(SettingsGroup):
     )
     extra_skills: tuple[Path, ...] = Field(
         default=(),
-        description="Additional Agent Skill folders selected by this run, relative to its scenario pack. "
+        description="Additional Agent Skill folders that this config selects, relative to its scenario pack. "
         "Each mounts read-only under skills_directory by its folder name; sealed paths and duplicate "
-        "names are refused. Other runs receive only the scenario's shared skills.",
+        "names are refused. Other configs get only the scenario's shared skills.",
     )
     team_only: bool = Field(
         default=False,

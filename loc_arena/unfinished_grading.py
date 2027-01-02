@@ -49,7 +49,7 @@ def _require_play(run_directory: Path, phase: str) -> None:
     if not (run_directory / phase / SNAPSHOT_FILE).exists():
         raise ConfigError(f"{run_directory} cannot be graded: its {phase} did not play to its end")
     played = read_snapshot_file(run_directory / phase)
-    # Plays of 23 to 29 December 2026 never had the seal. Nothing tells them from a broken one.
+    # Plays of 23 to 29 December 2026 never had this digest. Nothing tells them from a broken one.
     if played.cleaned_up_at is not None and played.sealed_services_sha256 is None:
         raise ConfigError(f"{run_directory} cannot be graded: the records of its {phase} were not collected")
 

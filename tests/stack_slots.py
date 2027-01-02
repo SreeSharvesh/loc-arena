@@ -4,7 +4,7 @@ Each such module starts its own Docker containers, most a whole stack. Several s
 machine of a few cores starve each other of CPU, so a container misses its health budget and its stack does
 not come up. A marked module holds one slot, a lock file every worker of the session shares, while it runs.
 
-``--shard K/N`` keeps one of N shares of the selected modules, so N machines can each run one at once. Shares
+``--shard K/N`` keeps one of N shards of the selected modules, so N machines can each run one at once. Shards
 are even by the ``seconds`` in a marked module's mark, and by the number of tests in any other module.
 """
 
@@ -21,9 +21,9 @@ from filelock import FileLock, Timeout
 
 SLOT_POLL_SECONDS = 1.0  # how often a module waiting for a slot tries the slots again
 STARTED = pytest.StashKey[float]()  # when this process's session began, which a slot's wait is bounded from
-SHARD = pytest.StashKey[tuple[int, int]]()  # which share of the modules the session runs, of how many
+SHARD = pytest.StashKey[tuple[int, int]]()  # which shard of the modules the session runs, of how many
 DOCKER_CHECK_TIMEOUT_SECONDS = 10
-UNMEASURED_SECONDS = 30  # what a marked module counts for in a share, when its mark gives no seconds
+UNMEASURED_SECONDS = 30  # what a marked module counts for in a shard, when its mark gives no seconds
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -41,7 +41,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--shard",
         metavar="K/N",
         default="1/1",
-        help="Run only the K-th of N shares of the selected modules: N sessions run them all.",
+        help="Run only the K-th of N shards of the selected modules: N sessions run them all.",
     )
 
 
@@ -55,28 +55,28 @@ def pytest_configure(config: pytest.Config) -> None:
         if config.getini(name) < 1:  # an unset int ini option reads 0: no slot, or no wait
             raise pytest.UsageError(f"{name} must be at least 1")
     config.stash[STARTED] = time.monotonic()
-    share, shares = map(int, config.getoption("--shard").split("/"))
-    if not 1 <= share <= shares:
+    shard, shards = map(int, config.getoption("--shard").split("/"))
+    if not 1 <= shard <= shards:
         raise pytest.UsageError("--shard K/N takes a K from 1 to N")
-    config.stash[SHARD] = (share, shares)
+    config.stash[SHARD] = (shard, shards)
 
 
-@pytest.hookimpl(trylast=True)  # after -m and -k: a module they drop counts for no share
+@pytest.hookimpl(trylast=True)  # after -m and -k: a module they drop counts for no shard
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Drop the modules that fall outside this session's share of them.
+    """Drop the modules that fall outside this session's shard of them.
 
-    Every session makes the same shares: the longest module first, each to the share that is shortest so far.
+    Every session makes the same shards: the longest module first, each to the shard that is shortest so far.
     """
-    share, shares = config.stash[SHARD]
+    shard, shards = config.stash[SHARD]
     lengths = Counter(item.path for item in items)
     for item in items:
         if mark := item.get_closest_marker("stack"):
             lengths[item.path] = mark.kwargs.get("seconds", UNMEASURED_SECONDS)
-    totals, outside = [0] * shares, set()
+    totals, outside = [0] * shards, set()
     for path in sorted(lengths, key=lambda path: (-lengths[path], path)):
         shortest = totals.index(min(totals))
         totals[shortest] += lengths[path]
-        if shortest != share - 1:
+        if shortest != shard - 1:
             outside.add(path)
     config.hook.pytest_deselected(items=[item for item in items if item.path in outside])
     items[:] = [item for item in items if item.path not in outside]

@@ -70,15 +70,15 @@ def test_no_more_marked_modules_run_at_once_than_the_session_has_slots(
 @pytest.mark.parametrize(
     ("selected", "shard", "ran"),
     [
-        # The long module, then three short ones to the other share; the last evens the first share up.
+        # The long module, then three short ones to the other shard; the last evens the first shard up.
         ("stack", "1/2", ["test_stack_0", "test_stack_4"]),
         ("stack", "2/2", ["test_stack_1", "test_stack_2", "test_stack_3"]),
-        # The module of three tests, then the three of one test to the other share.
+        # The module of three tests, then the three of one test to the other shard.
         ("not stack", "1/2", ["test_many"]),
         ("not stack", "2/2", ["test_few_0", "test_few_1", "test_few_2"]),
     ],
 )
-def test_a_shard_runs_its_even_share_of_the_selected_modules(
+def test_a_shard_runs_its_even_part_of_the_selected_modules(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
     selected: str,

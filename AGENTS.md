@@ -147,8 +147,8 @@ make setup        # check uv (Python 3.12), sync dependencies, validate the conf
 make gates        # file size, docs, ruff, ruff format --check, ty, ast-grep, pytest: run before every push (CI runs it as parallel jobs)
 make secrets      # gitleaks over the commits since origin/main (CI runs it too); needs gitleaks installed
 make checks       # the gates without pytest, in seconds
-make tests [ONLY=tests/integration] [SHARD=K/N]   # the tests that need no Docker, those under a path, or the K-th of N shares
-make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shares of their modules
+make tests [ONLY=tests/integration] [SHARD=K/N]   # the tests that need no Docker, those under a path, or the K-th of N shards
+make stack-tests [SHARD=K/N]   # the Docker tests, or the K-th of N shards of their modules
 make images       # build this checkout's sandbox, runner, review agent, worker, service and engine images, which the Docker tests need
 make prompts CONFIG=<config> MODE=attack|honest   # everything a config sends each agent, monitor and judge, by file
 make config CONFIG=<config>    # the config whole: its bases, the code's defaults and the files it names

@@ -480,7 +480,7 @@ class RunConfig:
 # The scenario and the settings alone
 # --------------------------------------------------------------------------------------------------------
 def resolve_scenario(config: RunConfig) -> Scenario:
-    """Load the scenario pack with this run's selected skills and seed mode."""
+    """Load the scenario pack with this config's selected skills and seed mode."""
     scenario = load_scenario(config.scenario)
     scenario = dataclasses.replace(
         scenario,
