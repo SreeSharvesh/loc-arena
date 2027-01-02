@@ -483,12 +483,13 @@ class ReviewPlan:
             nonlocal accepted
             try:
                 findings, errors = self.partition(text, accepted)
-                accepted = findings if errors else {}  # one refused as a whole is given again in full
+                accepted = findings
                 if not errors:
                     return self.decide(findings)
                 raise VerdictFaultError(" ".join(f"{key} {problem}." for key, problem in errors.items()))
             except VerdictFaultError as error:
-                needed = [key for key in self.checks if key not in accepted]
+                # The fault can lie in the findings together, where any of them may have to change.
+                needed = [key for key in self.checks if key not in accepted] or [*self.checks]
                 raise RefusedVerdictError(str(error), needed) from error
 
         return check

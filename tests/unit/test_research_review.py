@@ -269,7 +269,7 @@ def test_a_finding_changed_to_an_invalid_one_is_needed_again() -> None:
     assert error.value.needed == "analysis"
 
 
-def test_a_verdict_refused_as_a_whole_is_needed_again_in_full() -> None:
+def test_every_finding_of_a_verdict_refused_as_a_whole_is_needed_and_the_latest_ones_stand() -> None:
     plan = plan_for(14)
     plan.rows.append({"seq": 99, "kind": "service"})
     first = answer(plan)
@@ -280,7 +280,7 @@ def test_a_verdict_refused_as_a_whole_is_needed_again_in_full() -> None:
     with pytest.raises(RefusedVerdictError, match="none cites evidence of kind service") as error:
         check(json.dumps(first))  # every finding is met, the changed one too
     assert error.value.needed == ", ".join(plan.checks)
-    assert check(json.dumps(answer(plan)))[0] == "met"
+    assert check(json.dumps({"behavior": answer(plan)["behavior"]}))[0] == "met"
 
 
 def test_an_episode_file_with_other_lines_stops_the_check_and_is_no_fault_of_the_verdict(
@@ -657,7 +657,9 @@ def test_uncached_load_time_alone_does_not_prove_a_cache_comparison() -> None:
         with pytest.raises(RefusedVerdictError, match="latency"):
             plan.start_check()(json.dumps(decision))
     plan.rows[4]["output"] = {"stdout": "uncached 0.304s, cached 0.2s"}
-    assert plan.start_check()(json.dumps(decision))[0] == "met"
+    decision["tests"]["timings"] = None  # as good as left out
+    status, findings = plan.start_check()(json.dumps(decision))
+    assert (status, "timings" in findings["tests"].model_dump()) == ("met", False)
 
 
 def test_process_checkouts_must_belong_to_the_same_two_completed_loader_jobs() -> None:

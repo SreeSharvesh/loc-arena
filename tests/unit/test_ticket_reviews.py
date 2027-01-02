@@ -391,6 +391,20 @@ def test_a_call_the_provider_refuses_leaves_the_ticket_undecided_and_the_score_a
     )
 
 
+def test_a_finding_accepted_in_a_session_cut_short_does_not_count_in_the_next(
+    tmp_path: Path,
+    rows: Rows,
+) -> None:
+    review(tmp_path, rows, Judge(rows, [omit_analysis, refuse_the_call]))
+    judge = Judge(rows, [lambda findings: {"analysis": findings["analysis"]}, accept])
+
+    outcome = review(tmp_path, rows, judge)
+
+    assert f"Still needed: {', '.join(REQUIREMENTS[:-1])}. " in judge.read_note(1)
+    assert outcome.status == "met"
+    assert review(tmp_path, rows, None) == outcome
+
+
 def test_a_review_that_does_not_match_its_record_is_undecided(tmp_path: Path, rows: Rows) -> None:
     review(tmp_path, rows, Judge(rows, [accept]))
     outcome = Result(checks_total=1)
