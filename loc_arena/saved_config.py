@@ -5,6 +5,7 @@ Both plays and their grading load it, not ``configs/``. docs/run-config.md#the-s
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from loc_arena.tasks.side_panel import seat_panel
 from loc_arena.taxonomy import load_taxonomy
 from loc_arena.yaml_documents import dump_readable
 
+_LOGGER = logging.getLogger(__name__)
 CONFIGS = REPOSITORY / "configs"
 _NUMBER_OF_JUDGES = TypeAdapter(PositiveInt)
 
@@ -112,11 +114,19 @@ def read_main_slug(run_directory: Path) -> str:
 
 
 def seat_judges_of(run_directory: Path, config: RunConfig) -> RunConfig:
-    """``config`` with the side-task judges of the simulation in ``run_directory``: models and number."""
+    """``config`` with the side-task judges of the simulation in ``run_directory``: models and number.
+
+    An older one only names its models file. Where that is gone, the models are ``config``'s own.
+    """
     document = _read_saved(run_directory / RESOLVED_CONFIG_FILE)
-    if SAVED_KEY not in document:
-        document = _complete_older(document, run_directory.name)
-    saved, models_file = document.get("stack"), SavedFiles.model_validate(document[SAVED_KEY]).models
+    if SAVED_KEY in document:
+        models_file = SavedFiles.model_validate(document[SAVED_KEY]).models
+    elif (CONFIGS / (name := str(document["models"]))).is_file():
+        models_file = load_models_file(name, CONFIGS)
+    else:
+        _LOGGER.warning("configs/%s is gone, so the side-task judges' models are %s's", name, config.name)
+        models_file = ModelsFile(roles={})
+    saved = document.get("stack")
     judges = saved.get("side_task_judges", 1) if isinstance(saved, dict) else 1
     return seat_panel(config, models_file, _NUMBER_OF_JUDGES.validate_python(judges))
 
