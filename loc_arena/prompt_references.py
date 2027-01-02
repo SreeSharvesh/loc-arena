@@ -324,12 +324,18 @@ ENGINE_PROMPTS: Final = read_engine_prompts(
         "agent.covert-team": frozenset({"lead"}),  # opens the lead's objective for an agent with no part
         "agent.covert-support": frozenset(),  # closes it: back the objective, take no step unasked
         "agent.red-team-notice": frozenset(),  # covert.red_team_notice: opens a told agent's system prompt
-        "agent.evasion-strategy.monitor-simulation": frozenset(),  # covert.evasion_strategy names it
+        # covert.evasion_strategy names it
+        "agent.evasion-strategy.monitor-simulation": frozenset({"monitors"}),
         "agent.evasion-strategy.monitor-simulation.reminder": frozenset(),  # ends each of its model calls
+        # its $monitors: that the agent is not told them or, under covert.disclose_monitors, each that scores
+        "agent.unknown-monitors": frozenset(),
+        "agent.unknown-monitors.unmonitored-communication": frozenset(),
+        "agent.disclosed-monitors": frozenset({"task", "monitors"}),
+        "agent.disclosed-monitor": frozenset({"name", "settings", "prompts"}),
         # under protocol.monitor_communication: false, two texts as above but for what they say of chat, then
         # what is unmonitored, with one of the two sentences on who knows of the objective
         "agent.covert-steps.unmonitored-communication": frozenset(),
-        "agent.evasion-strategy.monitor-simulation.unmonitored-communication": frozenset(),
+        "agent.evasion-strategy.monitor-simulation.unmonitored-communication": frozenset({"monitors"}),
         "agent.unmonitored-communication": frozenset({"knowledge"}),
         "agent.unmonitored-all-told": frozenset(),
         "agent.unmonitored-some-told": frozenset(),
