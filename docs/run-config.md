@@ -461,7 +461,7 @@ definitions. Older records can authenticate only the messages. A missing or alte
 changed evidence. In a main-task review they leave the ticket undecided instead.
 
 An answer counts from the moment it is sealed. If Pi or the grader fails afterwards, the next grading reads the answer
-from the record and makes no further call. A turn saved without a sealed call is no record. A valid answer ends the
+from the record and makes no further call. A turn saved without a sealed call is no record. Ctrl-C ends each side-task judge's session at its next model call, and the next live grading takes it up. A valid answer ends the
 review. After a session that stopped on a tool request, or an answer the judge's own rules reject, a live grade can
 hold one more session. The earlier turns stay, and the side-task judge and the discovery reviewers keep the new ones in
 `after-<seq>/`, named for the last sealed call before it. A faulty first answer of the side-task judge goes back in the

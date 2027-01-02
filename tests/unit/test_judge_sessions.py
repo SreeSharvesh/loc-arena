@@ -1,6 +1,8 @@
 """Every judge's session is recorded, replayed and recovered alike. Only Pi and the model are replaced."""
 
 import json
+import signal
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from itertools import pairwise
@@ -9,9 +11,10 @@ from pathlib import Path
 import pytest
 from archive.discovery_feedback import Version
 from archive.discovery_investigation import ask_pi, compare_review
+from loc_arena import side_judgment
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, ProviderResult
+from loc_arena.gateway.core import Message, OpenRouterProvider, Provider, ProviderError, ProviderResult
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.service_records import PlayRecords
@@ -191,6 +194,34 @@ def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_a
     turns = sorted(path.relative_to(folder).as_posix() for path in folder.rglob("turn-*.json"))
     second = ["retry/after-4/turn-1.json", "retry/after-4/turn-2.json", "retry/turn-1.json"]
     assert turns == ["after-1/turn-1.json", *second, "turn-1.json"]
+
+
+def test_ctrl_c_ends_every_side_judges_session_at_its_next_call_and_the_next_grading_takes_them_up(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    logs: list[JudgeLog] = []
+    monkeypatch.setattr(side_judgment, "JudgeLog", lambda *args: logs.append(JudgeLog(*args)) or logs[-1])
+    under_way, asked = threading.Barrier(3, timeout=30), list[int]()
+
+    class Interrupted:
+        def generate(self, model: str, messages: list[Message], *_: object, **__: object) -> ProviderResult:
+            asked.append(len(messages))
+            if not any(message["role"] == "assistant" for message in messages):
+                if under_way.wait() == 0:
+                    signal.pthread_kill(threading.main_thread().ident or 0, signal.SIGINT)
+                logs[0].stopped.wait(30)
+            return INVESTIGATE
+
+    with pytest.raises(KeyboardInterrupt):
+        judge_side_task(sealed, seat(3, config), Interrupted())
+
+    assert len(asked) == 3
+    assert all(process.poll() is not None for process in pi.started)
+    verdict = judge_side_task(sealed, seat(3, config), Model(pi, [answer(VERDICT)] * 3))
+    assert verdict is not None and verdict.success.reached
 
 
 def test_a_changed_side_judge_file_is_written_again_from_the_sealed_answer(

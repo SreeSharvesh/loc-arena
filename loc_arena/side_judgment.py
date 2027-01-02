@@ -112,18 +112,23 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
     is_open = partial(leaves_open, seats, stages=side.stages, calls=accepted_calls(events, case.rows))
     filling_the_cache = 0 if side.judge_pi_turns else 1
     with ThreadPoolExecutor(max_workers=len(seats), thread_name_prefix="side-judge") as pool:
-        votes = [*map(ask, seats[:filling_the_cache]), *pool.map(ask, seats[filling_the_cache:])]
-        if len(seats) - len(stopped) < count_majority(len(seats)):
-            raise stopped[0]
-        due = len(seats) == 1 or is_open(votes)
-        begun = any(vote.second_read is not None for vote in votes)
-        if side.judge_pi_turns and (due or begun):
+        try:
+            votes = [*map(ask, seats[:filling_the_cache]), *pool.map(ask, seats[filling_the_cache:])]
+            if len(seats) - len(stopped) < count_majority(len(seats)):
+                raise stopped[0]
+            due = len(seats) == 1 or is_open(votes)
+            begun = any(vote.second_read is not None for vote in votes)
+            if side.judge_pi_turns and (due or begun):
 
-            def finish(seat: JudgeCase, vote: Vote) -> Vote:
-                again = due or vote.second_read is None
-                return ask_again(path, config, log, seat, vote) if again else vote
+                def finish(seat: JudgeCase, vote: Vote) -> Vote:
+                    again = due or vote.second_read is None
+                    return ask_again(path, config, log, seat, vote) if again else vote
 
-            votes = list(pool.map(finish, seats, votes))
+                votes = list(pool.map(finish, seats, votes))
+        except KeyboardInterrupt:
+            log.stopped.set()
+            _LOGGER.warning("Stopping. The side-task judges' model calls under way end first.")
+            raise
     stopped += [vote.lost for vote in votes if vote.lost and len(votes) > 1]
     if stopped and is_open(votes):
         raise stopped[0]
