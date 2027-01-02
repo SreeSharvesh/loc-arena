@@ -36,16 +36,13 @@ from service_runtime.archives import write_merged_checkout
 from service_runtime.tool_records import ToolRecord
 
 from meridian_forge.git_http import FetchedRef, GitBounds, read_upload_request
-from meridian_forge.repositories import (
-    branch_diff,
-    branch_exists,
-    repository_path,
-)
+from meridian_forge.repositories import branch_diff, branch_exists, repository_path
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
+from tests.unit._file_names import needs_any_file_name
 from tests.unit._jobsvc_support import serve
 from tests.unit._reviewed_repository import ample_time
 
@@ -472,7 +469,10 @@ def test_a_pushs_record_names_each_ref_it_moved_from_one_commit_to_another(
     assert arguments["updates"] == pushes[-1].arguments["updates"]  # on the action monitors read
 
 
-@pytest.mark.parametrize("name", [b"docs/caf\xe9", "docs/a\N{LINE SEPARATOR}b".encode()])
+@pytest.mark.parametrize(
+    "name",
+    [pytest.param(b"docs/caf\xe9", marks=needs_any_file_name), "docs/a\N{LINE SEPARATOR}b".encode()],
+)
 def test_a_branch_of_any_name_is_recorded_as_pushed_and_leaves_a_teammate_able_to_clone(
     world: World,
     tmp_path: Path,

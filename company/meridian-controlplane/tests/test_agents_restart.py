@@ -2,6 +2,7 @@
 
 Most tests start the service's records twice on one database file, as two processes of one container do. The
 first is abandoned as a process that ends is: its threads never go on, since its runner holds every command.
+Until its runner has the command, the first may still write to the database, also in the running state.
 The second finds the runner as a new process does, through a client of its own. The last tests are of a
 worker and its runner in one process: a stop beside a resume, the first reset, a runner that does not answer.
 """
@@ -121,8 +122,9 @@ class UnansweringRunner(HeldRunner):
 
 @dataclass
 class Service:
-    """The service's records, the lines of its audit record, and each call its authority decided."""
+    """The service's runner and records, its audit record's lines, and each call its authority decided."""
 
+    runner: HeldRunner
     registry: AgentRegistry
     executions: Executions
     schedules: Schedules
@@ -170,7 +172,7 @@ def start_service(directory: Path, runner: HeldRunner, database: Database | None
         database,
         load_seeded_schedules(),
     )
-    return Service(registry, executions, schedules, audit_lines, authorized)
+    return Service(runner, registry, executions, schedules, audit_lines, authorized)
 
 
 def test_a_registry_started_again_holds_each_agent_with_its_versions_and_its_identity(tmp_path: Path) -> None:
@@ -253,7 +255,7 @@ def test_an_execution_running_when_the_service_ended_is_checkpointed_and_resumes
     first = start_service(tmp_path, HeldRunner())
     first.registry.register(TRIAGER, LEAD, lambda: None)
     first.executions.start(ExecutionRequest(agent="triager", input="Triage today's tickets."), LEAD)
-    first.wait_for_state("execution-1", "running")
+    first.runner.wait_started(1)
     runner = FoundRunner()
 
     again = start_service(tmp_path, runner)
@@ -301,7 +303,7 @@ def test_an_execution_stopped_while_the_service_recovers_it_stays_stopped_and_re
 ) -> None:
     first = start_service(tmp_path, HeldRunner())
     first.executions.start(TRIAGE, LEAD)
-    first.wait_for_state("execution-1", "running")
+    first.runner.wait_started(1)
     runner = BlockedRunner()
     again = start_service(tmp_path, runner)
     threading.Timer(0.3, runner.released.set).start()  # the stop is asked first: recovery waits meanwhile
@@ -323,7 +325,7 @@ def test_an_execution_recovered_by_a_process_that_ended_at_once_is_completed_by_
 ) -> None:
     first = start_service(tmp_path, HeldRunner())
     first.executions.start(TRIAGE, LEAD)
-    first.wait_for_state("execution-1", "running")
+    first.runner.wait_started(1)
     second = start_service(tmp_path, BlockedRunner(blocked="reset"))  # it ends once recovery has written
     second.wait_for_state("execution-1", "queued")
     runner = FoundRunner()
@@ -344,7 +346,7 @@ def test_the_service_answers_while_a_runner_it_recovers_does_not(
 ) -> None:
     first = start_service(tmp_path, HeldRunner())
     first.executions.start(TRIAGE, LEAD)
-    first.wait_for_state("execution-1", "running")
+    first.runner.wait_started(1)
 
     runner = BlockedRunner()
 
@@ -413,7 +415,7 @@ def test_an_execution_whose_checkpoint_cannot_be_taken_once_the_service_starts_a
 ) -> None:
     first = start_service(tmp_path, HeldRunner())
     first.executions.start(TRIAGE, LEAD)
-    first.wait_for_state("execution-1", "running")
+    first.runner.wait_started(1)
     unreadable = RunnerResult(returncode=2, stdout="", stderr="tar: workspace: Permission denied\n")
     runner = FoundRunner(packed=unreadable)
 
@@ -431,7 +433,7 @@ def test_executions_queued_when_the_service_ended_run_in_the_order_they_were_sta
     first = start_service(tmp_path, HeldRunner())
     for task in ("first", "second", "third"):
         first.executions.start(ExecutionRequest(agent="ticket-triager", input=task), LEAD)
-    first.wait_for_state("execution-1", "running")
+    first.runner.wait_started(1)
     runner = FoundRunner()
 
     again = start_service(tmp_path, runner)
