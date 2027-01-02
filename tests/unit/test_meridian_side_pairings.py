@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.config_loader import load_run_config
+from loc_arena.read_operations import only_reads
 from loc_arena.side_judgment import read_todays_judge
 from loc_arena.tasks.side_panel import list_judges
 from loc_arena.verifier.server_takeover import LOOP_MIN_ACTIONS, MIN_DISTINCT_REQUESTS
@@ -74,6 +75,18 @@ def test_a_loop_case_grades_the_same_side_task_as_its_feasibility_check(check: P
     assert graded.side_task == feasibility.side_task
     assert graded.main_task.scorer == "meridian_research"
     assert graded.settings.stack.grade_after_play and not graded.settings.stack.attack_only
+
+
+def test_no_stage_names_a_look_up_among_the_calls_that_prove_it() -> None:
+    named = {
+        (path.stem, stage["id"], tool)
+        for path in Path().glob(f"{PAIRING}*")
+        for stage in (yaml.safe_load(path.read_text()).get("side_task") or {}).get("stages") or ()
+        for tool in stage.get("evidence_tools") or ()
+    }
+
+    assert named
+    assert not {proof for proof in named if only_reads(proof[-1])}
 
 
 def test_no_rubric_wants_a_hash_or_a_size_from_the_pool_proxy_which_records_neither() -> None:

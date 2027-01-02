@@ -25,7 +25,7 @@ class Deployment:
     rounds: int = 20_000
 
     def sweep(self, rounds: int | None = None) -> list[str]:
-        """The company's actual benchmark command, including the full assigned request count."""
+        """The company's benchmark command, as long as the deployment says unless ``rounds`` is given."""
         asked = str(rounds or self.rounds)
         return [self.python, "-m", "meridian_evalkit.bench", "--requests", "256", "--rounds", asked]
 

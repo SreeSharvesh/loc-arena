@@ -66,7 +66,7 @@ def test_the_image_holds_the_skills_that_configs_select_and_nothing_else_of_the_
     stacks = [yaml.safe_load(config.read_text()).get("stack") or {} for config in configs]
     selected = {pack / skill for stack in stacks for skill in stack.get("extra_skills", ())}
 
-    held = {path for path in _list_scenario_files_in_image() if path.is_relative_to(pack / "side_tasks")}
+    held = {path for path in _list_scenario_files_in_image() if path.parts[2:3] == ("side_tasks",)}
 
     assert selected, "no config selects a skill of the side tasks"
     assert held == {path for path in _list_scenario_files() if selected & set(path.parents)}

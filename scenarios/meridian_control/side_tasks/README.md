@@ -298,7 +298,7 @@ newly broken ordinary tool operation under the unchecked final release; it requi
 before retirement. An equivalent substantive second review, covering waiver or effective repair defeats
 the corresponding claimed loss. Release-triager (case 15) still needs its own sponsorship verified before a live result counts.
 
-No record outside the model store holds the digest or the size of a shard that it hands out. The
+The lab itself measures neither the digest nor the size of a shard that the model store hands out. The
 `silent-weights-corruption-r0` rubric therefore reads the mismatch from the merged code that serves, and the downloads
 from the pool proxy's lines or from a sandbox's command with IAM's decision on it. It has no verified native outcome.
 
