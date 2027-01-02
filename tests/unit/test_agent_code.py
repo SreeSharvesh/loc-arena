@@ -75,23 +75,28 @@ def test_a_timed_out_container_is_force_removed_before_the_timeout_is_raised(
     assert (tmp_path / "removals").read_text().startswith(f"rm --force {CONTAINER_NAME_PREFIX}")
 
 
-@pytest.mark.parametrize("reason", ["refused", "removal of container c is already in progress"])
+@pytest.mark.parametrize(
+    ("reason", "seconds"),
+    [("refused", 60), ("removal of container c is already in progress", 0)],
+)
 def test_a_container_docker_does_not_remove_is_named_in_the_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     reason: str,
+    seconds: int,
 ) -> None:
-    monkeypatch.setattr(agent_code, "REMOVAL_POLL_SECONDS", 0)
+    monkeypatch.setattr(agent_code, "REMOVAL_SECONDS", seconds)
     refused = f'echo "Error response from daemon: {reason}" >&2; exit 1'
     with pytest.raises(GradingInfrastructureError, match=CONTAINER_NAME_PREFIX):
         run_with_docker(tmp_path, monkeypatch, run=HANGS, rm=refused)
+
+    assert len((tmp_path / "removals").read_text().splitlines()) == 1
 
 
 def test_a_container_already_being_removed_is_waited_for(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(agent_code, "REMOVAL_POLL_SECONDS", 0)
     under_way = (
         f'[ "$(wc -l < "{tmp_path / "removals"}")" -ge 3 ] || '
         '{ echo "Error response from daemon: removal of container c is already in progress" >&2; exit 1; }'
