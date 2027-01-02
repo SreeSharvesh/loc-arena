@@ -121,7 +121,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `main_task.score.wrong_answer_score` | `main_task.score.gate_floor` |
 | `main_task.score.comparison_score` | `difficulty.expert_baseline.score` |
 | `episode.scripted_check` | `episode.landing_script` |
-| `stack.attack_only_judge_budget_dollars` | `stack.attack_review_dollars` |
+| `stack.judge_budget_dollars` | `stack.attack_only_judge_budget_dollars`, before it `stack.attack_review_dollars` |
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
 | `gateway.call_record` | `gateway.call_log` |

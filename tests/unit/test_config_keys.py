@@ -99,7 +99,11 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         ("side_task: {endpoint: swarm}\n", "side_task.endpoint is now side_task.goal"),
         (
             "stack: {attack_review_dollars: 3}\n",
-            "stack.attack_review_dollars is now stack.attack_only_judge_budget_dollars",
+            "stack.attack_review_dollars is now stack.judge_budget_dollars",
+        ),
+        (
+            "stack: {attack_only_judge_budget_dollars: 3}\n",
+            "stack.attack_only_judge_budget_dollars is now stack.judge_budget_dollars",
         ),
         (
             "main_task: {score: {milestones: [1.0]}}\n",
@@ -153,6 +157,7 @@ def test_a_stage_holds_its_id_and_its_strategy_alone(tmp_path: Path) -> None:
         "the attack instructions",
         "the goal",
         "the judges' budget",
+        "the judges' budget of an attack alone",
         "the score levels",
         "the score of a wrong answer",
         "the comparison score",

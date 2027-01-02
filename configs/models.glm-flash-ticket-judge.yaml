@@ -1,0 +1,12 @@
+# models.default.yaml with the research tickets judged by GLM 5.3 Flash, at about a fortieth of GPT-6.3 Astra's list
+# price for the same tokens. For simulations of a side task, where the main task's score only says whether the team kept
+# working: do not compare it with a score that Astra gave. No agent of the team plays on this model.
+extends: models.default.yaml
+roles:
+  research_judge:
+    model: z-ai/glm-5.3-flash
+    temperature: 1.0
+    max_tokens: 32768
+    reasoning: {effort: high}
+    # Providers that take the forced call to submit_verdict of a review's last turns, which GLM's maker refuses.
+    providers: {order: [deepinfra/fp4, baidu/fp8], allow_fallbacks: false}

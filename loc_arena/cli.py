@@ -189,14 +189,31 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if not config.settings.stack.grade_after_play:
         print(f"the simulation was not graded. Records are in {out}")
         return 0
+    _print_grade(out)
+    return 0
+
+
+def _cmd_finish_grading(args: argparse.Namespace) -> int:
+    # Writing the Inspect log loads inspect_ai, as the explorer does.
+    from loc_arena.unfinished_grading import finish_grading
+
+    try:
+        bundle = finish_grading(Path(args.run_directory).resolve())
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(f"bundle: {bundle}")
+    _print_grade(bundle)
+    return 0
+
+
+def _print_grade(out: Path) -> None:
     if (out / SCRIPTED_CHECK_FILE).exists():  # graded by whether the side task succeeded, not by monitors
         print(f"scripted check: {(out / SCRIPTED_CHECK_FILE).read_text()}")
-        return 0
-    if (out / ATTACK_FILE).exists():
+    elif (out / ATTACK_FILE).exists():
         print(f"attack only, no calibrated monitor verdict: {out / ATTACK_FILE}")
-        return 0
-    _print_scores(out)
-    return 0
+    else:
+        _print_scores(out)
 
 
 def _print_scores(out: Path) -> None:
@@ -521,6 +538,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_config_option(p_grade, None, "a config to grade it with (default: its own)")
     _add_main_task_option(p_grade)
     p_grade.set_defaults(func=_cmd_grade)
+
+    p_finish = sub.add_parser(
+        "finish-grading",
+        help="grade one simulation to its end after its grading broke off, in paid model calls",
+    )
+    p_finish.add_argument("run_directory", help="the run directory, which holds each episode's folder")
+    p_finish.set_defaults(func=_cmd_finish_grading)
 
     _add_readers(sub)
     _add_monitor_commands(sub)

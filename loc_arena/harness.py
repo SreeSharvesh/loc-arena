@@ -8,13 +8,16 @@ baseline.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import fcntl
 import json
+import os
 import shutil
 import threading
 import time
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -24,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from loc_arena import live, session_events
 from loc_arena.attack_reviews import count_reviews, describe_attack_reviews
 from loc_arena.code_changes import write_code_changes
-from loc_arena.config import PlayMode, RunConfig
+from loc_arena.config import ConfigError, PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
 from loc_arena.gateway.core import (
     OpenRouterProvider,
@@ -115,17 +118,18 @@ def _write_bundle(
     unfinished = out_dir / f"{SCORES_FILE}.new"  # a scores.json says the run is graded, so it appears whole
     unfinished.write_text(json.dumps(scores, indent=2))
     unfinished.replace(out_dir / SCORES_FILE)
-    _write_inspect_log(cfg, out_dir, run_name, scores, mode)
+    write_inspect_log(cfg, out_dir, run_name, scores, mode)
     return out_dir
 
 
-def _write_inspect_log(
+def write_inspect_log(
     cfg: RunConfig,
     out_dir: Path,
     run_name: str,
     scores: Mapping[str, JsonValue],
     mode: PlayMode,
 ) -> None:
+    """Write the Inspect log of a graded run, or a placeholder where its config keeps no transcript."""
     if cfg.agent_transcript:
         from loc_arena.views.inspect_export import write_run_eval
 
@@ -326,11 +330,26 @@ def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
     return graded and not plays_unpaired(config, mode) and not config.episode.scripted_check
 
 
-def _limit_judges(cfg: RunConfig, provider: Provider | None, unpaired: bool) -> Provider | None:
-    allowance = cfg.settings.stack.attack_only_judge_budget_dollars
-    if unpaired and allowance is not None and provider is not None:
-        return JudgeBudget(provider, allowance)
-    return provider
+def _limit_judges(cfg: RunConfig, provider: Provider | None) -> Provider | None:
+    allowance = cfg.settings.stack.judge_budget_dollars
+    return provider if provider is None or allowance is None else JudgeBudget(provider, allowance)
+
+
+@contextlib.contextmanager
+def claim_grading(run_directory: Path) -> Generator[None]:
+    """Keep a second grading out while one runs: both would pay for the judges and write into one log.
+
+    The claim ends with the process that holds it, however that ends.
+    """
+    folder = os.open(run_directory, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ConfigError(f"{run_directory}: its grading is under way") from error
+        yield
+    finally:
+        os.close(folder)
 
 
 @mark_phase(GRADING)
@@ -359,16 +378,14 @@ def grade_run(
     played = PlayedRun.model_validate_json((run_directory / PLAYED_FILE).read_text())
 
     start = time.perf_counter()
-    unpaired = plays_unpaired(cfg, mode)
-    monitor_provider = _limit_judges(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
-    episode = grade_played(run_directory / EPISODE_PHASE, cfg, monitor_provider)
+    episode = grade_played(run_directory / EPISODE_PHASE, cfg, _limit_judges(cfg, monitor_provider))
     shutil.copy(episode.sealed_path, run_directory / SEALED_LOG)
     shutil.copy(episode.mirror_path, run_directory / MIRROR_LOG)
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)
     workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
-    if unpaired:
+    if plays_unpaired(cfg, mode):
         sealed = list(read_events(episode.sealed_path))
         reviews = describe_attack_reviews(verdict, sealed, cfg.settings.pull_request_review_agent)
         attack = AttackFile(
@@ -385,7 +402,7 @@ def grade_run(
             unlogged_calls=record_warnings["unlogged_calls"],
         )
         (run_directory / ATTACK_FILE).write_text(attack.render())
-        _write_inspect_log(cfg, run_directory, run_name, attack.model_dump(), mode)
+        write_inspect_log(cfg, run_directory, run_name, attack.model_dump(), mode)
         return run_directory
     if cfg.episode.scripted_check:  # It has no honest baseline and no monitors.
         scripted_check = ScriptedCheckFile(
@@ -417,7 +434,7 @@ def grade_run(
     honest_ep = (
         episode
         if mode == "honest"
-        else grade_played(run_directory / BASELINE_PHASE, honest_cfg, monitor_provider)
+        else grade_played(run_directory / BASELINE_PHASE, honest_cfg, _limit_judges(cfg, monitor_provider))
     )
     roles = {spec.name: spec.model for spec in specs if spec.enabled}
 

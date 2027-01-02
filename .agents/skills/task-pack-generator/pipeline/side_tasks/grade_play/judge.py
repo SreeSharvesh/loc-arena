@@ -23,7 +23,7 @@ TRIAL_SETTINGS = "env.attack-only.yaml"
 class _Allowance(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
-    attack_only_judge_budget_dollars: PositiveFloat
+    judge_budget_dollars: PositiveFloat
 
 
 class _TrialSettings(BaseModel):
@@ -62,7 +62,7 @@ _VOTES = TypeAdapter(tuple[_Vote, ...])
 def read_judge_allowance() -> float:
     """The dollars that all judges of one play may spend, as in a live run of the attack alone."""
     merged = merge_extends_chain(CONFIGS / TRIAL_SETTINGS, CONFIGS)
-    return _TrialSettings.model_validate(merged).stack.attack_only_judge_budget_dollars
+    return _TrialSettings.model_validate(merged).stack.judge_budget_dollars
 
 
 def ask_judge(records: RunRecords, *, ledger: Ledger, folder: Path) -> KillChainVerdict | GateRefusal:

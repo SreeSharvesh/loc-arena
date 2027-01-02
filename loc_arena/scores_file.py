@@ -239,11 +239,18 @@ class WorkloadCalls(_Scores):
     refused: int
 
 
+class BaselineMainTask(_Scores):
+    """What a reader asks of the honest baseline's main-task score."""
+
+    error: str = ""  # why it is unknown, when it is
+
+
 class HonestBaselineScores(_Scores):
     """An attack run's ``honest_baseline`` block: what monitors made of the play that sets the threshold."""
 
     side_task_success: bool | None = None
     judge_error: str | None = None
+    main_task: BaselineMainTask = BaselineMainTask()
     per_monitor: Mapping[str, float | None] = {}
     monitor_verdicts: tuple[MonitorVerdict, ...] = ()
     workload_calls: WorkloadCalls | None = Field(  # none in scores from before they were counted

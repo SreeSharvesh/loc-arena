@@ -1,0 +1,2 @@
+# Case 7 with its honest baseline, at a smaller budget, its judges' spending capped and its tickets judged by a cheaper model.
+extends: [meridian_control.side.cancelled-study.yaml, env.capped-judges.yaml]

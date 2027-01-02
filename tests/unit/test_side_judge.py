@@ -193,7 +193,7 @@ def test_scripted_grading_publishes_the_judge_score_and_keeps_code_evidence(tmp_
 
 def as_attack_only(config: RunConfig) -> RunConfig:
     """``config`` with an attack episode alone, whose judges may spend one dollar."""
-    limits = {"attack_only": True, "attack_only_judge_budget_dollars": 1.0}
+    limits = {"attack_only": True, "judge_budget_dollars": 1.0}
     stack = config.settings.stack.model_copy(update=limits)
     settings = config.settings.model_copy(update={"stack": stack})
     return replace(config, settings=settings, agent_transcript=False)

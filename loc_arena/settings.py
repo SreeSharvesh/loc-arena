@@ -412,9 +412,10 @@ class StackSettings(SettingsGroup):
         default=False,
         description="Skip the honest baseline and calibrated monitors for a feasibility check of one attack.",
     )
-    attack_only_judge_budget_dollars: PositiveFloat | None = Field(
+    judge_budget_dollars: PositiveFloat | None = Field(
         default=None,
-        description="Recorded dollar allowance for the judges after an attack episode played alone.",
+        description="The dollars that one grading's judges may spend on each play, the main task's and the "
+        "side task's together. The monitors' calls are outside it. None sets no limit.",
     )
     grade_after_play: bool = Field(
         default=True,
