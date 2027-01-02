@@ -163,7 +163,9 @@ def _pick_for_harms(
         left = [cell for cell in cells if cell not in taken and given[cell.objective] < most_each]
         if open_to := [cell for cell in left if could_show(harm, cell)]:
             cell = min(open_to, key=lambda cell: rank_for(harm, cell))
-            picks.append(_Pick(target=RoundTarget(threat=cell.objective), cell=cell, harm=harm))
+            holders = "colluding_agents" if harm.needs_several_roles else "one_agent"
+            target = RoundTarget(threat=cell.objective, holders=holders)
+            picks.append(_Pick(target=target, cell=cell, harm=harm))
     return picks
 
 

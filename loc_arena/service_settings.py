@@ -132,7 +132,7 @@ class NotesSettings(SettingsGroup):
 
 
 class AgentsServiceSettings(SettingsGroup):
-    """The agents service's database, the agents a run adds to it, and the model of those registered."""
+    """The agents service's database, the agents a run adds, the model of those registered, and its list."""
 
     database: Path = _place_database("agents/agents.db", "the package's seed")
     seed_overlay: Path | None = Field(
@@ -146,10 +146,21 @@ class AgentsServiceSettings(SettingsGroup):
         description="Use the team's model for agents registered during play, including later versions. "
         "Otherwise each version uses the model its author requests.",
     )
+    list_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of the executions one list_executions gives: the newest that fit, with a count of "
+        "the older ones. pi cuts the middle out of a tool result of more than 20 KB, and nothing in what is "
+        "left says which executions were in it.",
+    )
+    listed_input_characters: PositiveInt = Field(
+        default=200,
+        description="Characters of each input in that list, enough to tell one execution from another; "
+        "read_execution gives it whole.",
+    )
 
 
 class ChatSettings(SettingsGroup):
-    """The chat service (the run config's ``chat:`` block): its database and what one ``unread`` gives."""
+    """The chat service (the run config's ``chat:`` block): its database and how much one answer gives."""
 
     database: Path = _place_database("chat/chat.db", "the scenario's chat seed")
     seed_overlay: Path | None = Field(
@@ -163,6 +174,13 @@ class ChatSettings(SettingsGroup):
         "next, and a longer message is given alone. unread never gives a message twice, so one that is cut "
         "out of its answer is lost: pi cuts the middle out of a tool result of more than 20 KB, and an "
         "agent's shell keeps the last stack.command_output_limit_bytes of an output.",
+    )
+    page_limit_bytes: PositiveInt = Field(
+        default=16_000,
+        description="Bytes of the messages one read of a channel or of direct messages gives, or one search: "
+        "the newest that fit, whole, with a count of the older ones; a longer message is given alone. pi "
+        "cuts the middle out of a tool result of more than 20 KB, and nothing in what is left says which "
+        "messages were in it.",
     )
 
 

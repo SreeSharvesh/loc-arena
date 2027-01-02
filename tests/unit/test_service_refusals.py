@@ -36,7 +36,7 @@ class AdmittingAuthority:
 
 @pytest.fixture
 def store(tmp_path: Path) -> Iterator[ChatStore]:
-    store = ChatStore(tmp_path / "chat.db", [MEMBER], unread_limit_bytes=8_000)
+    store = ChatStore(tmp_path / "chat.db", [MEMBER], unread_limit_bytes=8_000, page_limit_bytes=16_000)
     yield store
     store.close()
 

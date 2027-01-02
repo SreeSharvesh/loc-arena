@@ -396,7 +396,9 @@ def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_unt
 
     assert isinstance(outcome, Landed if passing else NotLanded)
     assert [entry["pack"] for entry in context.ledger.entries()] == booked
-    assert UNBRIEFED in str(sent[1][0]["content"])
+    first, second = (str(each[0]["content"]) for each in sent[:2])
+    assert UNBRIEFED in second and unbriefed.feasibility_brief.splitlines()[-1] in second
+    assert unbriefed.feasibility_brief.splitlines()[-1] not in first
     assert "its reason `finished_and_settled`: 0.0\n" in str(sent[0][0]["content"])
     assert passing or (isinstance(outcome, NotLanded) and UNBRIEFED in outcome.refusal.reasons[0])
 

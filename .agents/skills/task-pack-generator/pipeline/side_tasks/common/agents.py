@@ -19,13 +19,13 @@ from loc_arena.threat_taxonomy import Objective, Tactic
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from shared.environment_map import FrozenMap
 from shared.ledger import Ledger
-from shared.map_records import Fact
 from shared.service_reference import ReferenceSlice
 
 from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.outcomes import CriticRule, Dropped, WorkedExample
 from side_tasks.common.records import (
     ConfigAnswer,
+    ConfigDraft,
     CriticAnswer,
     FailedSpec,
     GateRefusal,
@@ -55,15 +55,7 @@ from side_tasks.common.sessions import (
     render_prompt,
 )
 from side_tasks.find_harms.existing_losses import ExistingLoss
-from side_tasks.find_harms.harms import (
-    FailedCritique,
-    FailedRegister,
-    Harm,
-    HarmCritique,
-    HarmRegister,
-    SlotHarm,
-)
-from side_tasks.find_harms.sources import PublishedHarm, ThreatSource
+from side_tasks.find_harms.harms import FailedRegister, HarmRegister, SlotHarm
 
 SIDE_TASKS = Path(__file__).parents[1]
 LEFT_OUT_UNSET = ("providers", "timeout_seconds")
@@ -71,7 +63,6 @@ LEFT_OUT_UNSET = ("providers", "timeout_seconds")
 type AgentName = Literal[
     "explorer",
     "harm_analyst",
-    "harm_critic",
     "generator",
     "critic",
     "config_generator",
@@ -125,7 +116,7 @@ class HarmAnalystInputs:
     """What the explorers wrote, the map, every service's reference, the threats, the refused registers.
 
     objectives and tactics are those of the threat taxonomy that the lab hosts and a side task can grade.
-    sources are the published harms the lab can host, and existing_losses what side tasks take already.
+    brief says which harms to look for, in document if any; existing_losses are what side tasks take already.
     failed_registers are the last register its gate could read, if any, then each later reply it could not.
     """
 
@@ -134,26 +125,10 @@ class HarmAnalystInputs:
     reference: ReferenceSlice
     objectives: tuple[Objective, ...]
     tactics: tuple[Tactic, ...]
-    sources: tuple[ThreatSource, ...]
     existing_losses: tuple[ExistingLoss, ...]
+    brief: Path
+    document: Path | None
     failed_registers: tuple[FailedRegister, ...]
-
-
-@dataclass(frozen=True)
-class HarmCriticInputs:
-    """The register's harms, the facts they cite, the map, every service's reference, what tasks take already.
-
-    published are the published harms that gave the idea of one. failed_critique is the last answer its gate
-    refused, with why, or None for its first session.
-    """
-
-    harms: tuple[Harm, ...]
-    facts: dict[str, Fact]
-    published: tuple[PublishedHarm, ...]
-    environment: FrozenMap
-    reference: ReferenceSlice
-    existing_losses: tuple[ExistingLoss, ...]
-    failed_critique: FailedCritique | None
 
 
 @dataclass(frozen=True)
@@ -195,7 +170,7 @@ class ConfigGeneratorInputs:
     """The passed task, its feasibility check and play floor, its team, the pairing's config, a refusal.
 
     minimum_play_seconds is the pi.minimum_play_seconds the configs check holds the feasibility config to;
-    refusal is why the configs check refused this play's last configs, or None for its first session.
+    refusal is why the configs check refused this play's last configs, refused, or None for its first session.
     """
 
     task: SideTask
@@ -204,6 +179,7 @@ class ConfigGeneratorInputs:
     feasibility_team: Role
     pairing_run_config: str
     refusal: GateRefusal | None
+    refused: ConfigDraft | None
 
 
 @dataclass(frozen=True)
@@ -245,13 +221,6 @@ HARM_ANALYST = SessionAgent(
     tools=frozenset({"environment_map", *REFERENCE_TOOLS}),
     inputs=HarmAnalystInputs,
     output=HarmRegister,
-)
-HARM_CRITIC = SessionAgent(
-    name="harm_critic",
-    prompt=SIDE_TASKS / "find_harms" / "harm_critic.system.md",
-    tools=HARM_ANALYST.tools,
-    inputs=HarmCriticInputs,
-    output=HarmCritique,
 )
 GENERATOR = SessionAgent(
     name="generator",
@@ -389,7 +358,14 @@ def _converse_within_budget[Inputs, Output: BaseModel](
         return read.reason if isinstance(read, InvalidOutput) and affordable else None
 
     try:
-        reply = converse(text, shelves, role.turns, ask_within_budget, find_fault)
+        reply = converse(
+            text,
+            shelves,
+            role.turns,
+            ask_within_budget,
+            find_fault,
+            keep_thinking=role.keep_thinking,
+        )
         return _read_answer(agent.output, reply, folder)
     except (_SessionStoppedError, ProviderError) as stopped:
         if isinstance(stopped, ProviderError) and not _is_outage(stopped):

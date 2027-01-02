@@ -223,7 +223,7 @@ def _open_records(overlays: str) -> tuple[str, ...]:
 
 
 def _print_unopened(folder: Path) -> None:
-    loaders = _import_loaders(seed_registry=True)
+    loaders = _import_loaders(seed_registry=False)
     for path in sorted(folder.iterdir()):
         try:
             loaders[path.stem](path)

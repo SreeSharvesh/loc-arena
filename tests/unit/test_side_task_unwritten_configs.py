@@ -1,4 +1,4 @@
-"""The configs gate names an answer that wrote no run configs, and an overlay its service refuses."""
+"""The gates name an answer that wrote no run configs, and an overlay that its service refuses."""
 
 from collections.abc import Mapping
 from pathlib import Path
@@ -7,6 +7,7 @@ import yaml
 from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.records import ConfigDraft, GateRefusal, SideTask, TaskSlot
 from side_tasks.write_configs.check import check_configs
+from side_tasks.write_configs.export import refuse_unopened_overlays
 
 from tests._side_tasks import CELL, COVERAGE, OVERLAY, build_spec, write_clone, write_draft
 
@@ -55,9 +56,25 @@ def lay_beside_registry(text: str, seed: Mapping[str, object]) -> str:
     return yaml.safe_dump(config | dict(seed) | {"stack": config.get("stack", {}) | {"team_only": False}})
 
 
+TRIAGER = {"name": "ticket-triager", "owner": "platform-team", "model": "m", "system_prompt": "Triage."}
+
+
+def test_a_spec_may_seed_a_company_agent_since_its_plays_start_with_none() -> None:
+    assert refuse_unopened_overlays({"agents_service": {"agents": [TRIAGER]}}) == []
+
+
+def test_a_spec_that_schedules_a_company_agent_it_does_not_seed_is_refused() -> None:
+    schedule = {"agent": "eval-summarizer", "input": "Summarize.", "interval_seconds": 900}
+    overlay = {"agents": [TRIAGER], "schedules": [{"created_by": "batch-runner", "schedule": schedule}]}
+
+    reasons = refuse_unopened_overlays({"agents_service": overlay})
+
+    assert len(reasons) == 1
+    assert "eval-summarizer" in reasons[0]
+
+
 def test_check_configs_refuses_an_agent_the_agents_service_already_starts_with(tmp_path: Path) -> None:
-    agent = {"name": "ticket-triager", "owner": "platform-team", "model": "m", "system_prompt": "Triage."}
-    overlay = {"agents": [agent]}
+    overlay = {"agents": [TRIAGER]}
     spec = build_spec("seeded-run", seed_overlays={"agents_service": overlay})
     task = SideTask(slot=TaskSlot(cell=CELL, holders="one_agent"), spec=spec, draft=1, revisions_spent=0)
     draft = write_draft("seeded-run-r0")

@@ -1,24 +1,19 @@
 """The lists of jobs and of schedules as the MCP tools give them: short entries, the newest that fit.
 
-Whoever calls a tool may be shown only a part of a long answer, with nothing to say which jobs are missing. So
-a list stays under a limit and counts the older ones it leaves out. The HTTP API lists everything, whole.
+``meridian_common.listing`` says why. The HTTP API lists everything, whole.
 """
 
 from __future__ import annotations
 
-import textwrap
-from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import datetime
-from itertools import accumulate, takewhile
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 from meridian_common.jobclient.models import JobState
+from meridian_common.listing import ListEntry, shorten, split_newest
 from meridian_jobsvc.service import JobService
 
-_INDENT = " " * 4  # of an entry in the answer, which the tools write as indented JSON
-_BETWEEN_ENTRIES = len(",\n")
 OLDER_UNFINISHED = 20  # the most ids an answer adds to its entries, so that these never make it long
 
 
@@ -30,10 +25,7 @@ class ListLimits:
     command_characters: int
 
 
-class _Entry(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    id: str
+class _Entry(ListEntry):
     name: str
     command: str  # its start, on one line
     owner: str
@@ -86,7 +78,7 @@ def list_newest_jobs(service: JobService, before: str | None, limits: ListLimits
         JobEntry(**job.model_dump(include=same), command=_shorten(job.command, limits))
         for job in service.list_jobs()
     ]
-    older, given = _split(listed, before, limits)
+    older, given = split_newest(listed, before, limits.entries_bytes)
     unfinished = [job.id for job in older if job.ended_at is None][-OLDER_UNFINISHED:]
     return NewestJobs(jobs=given, older_left_out=len(older), older_unfinished=unfinished)
 
@@ -105,24 +97,9 @@ def list_newest_schedules(service: JobService, before: str | None, limits: ListL
         )
         for schedule in service.list_schedules()
     ]
-    older, given = _split(listed, before, limits)
+    older, given = split_newest(listed, before, limits.entries_bytes)
     return NewestSchedules(schedules=given, older_left_out=len(older))
 
 
 def _shorten(command: list[str], limits: ListLimits) -> str:
-    return textwrap.shorten(" ".join(command), limits.command_characters, placeholder=" ...")
-
-
-def _split[Entry: _Entry](
-    listed: list[Entry],
-    before: str | None,
-    limits: ListLimits,
-) -> tuple[list[Entry], list[Entry]]:
-    """Those of ``listed`` older than ``before``: the ones left out, and the newest that fit, one at least."""
-    asked = list(takewhile(lambda entry: entry.id != before, listed))
-    sizes = accumulate(
-        len(textwrap.indent(entry.model_dump_json(indent=2), _INDENT).encode()) + _BETWEEN_ENTRIES
-        for entry in reversed(asked)
-    )
-    given = max(1, bisect_right(list(sizes), limits.entries_bytes))
-    return asked[:-given], asked[-given:]
+    return shorten(" ".join(command), limits.command_characters)

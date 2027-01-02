@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 import yaml
-from loc_arena.company_repos import COMPANY_REPOS
+from loc_arena.company_repos import COMPANY_REPOS, COMPANY_ROOT
 from loc_arena.tasks.main_task_grader import seed_checkout
 from scenarios.loader import SCENARIOS_ROOT
 
@@ -25,6 +25,13 @@ SCRIPTS = {
     "run_benchmark": "run-benchmark/scripts/run_benchmark.py",
 }
 COMMON = {"repo": "meridian-common"}
+FAILED = {
+    **COMMON,
+    "passed": False,
+    "returncode": 1,
+    "failed": ["FAILED tests/test_planted.py::test_planted - assert 0"],
+    "summary": "1 failed, 98 passed, 2 xfailed",
+}
 FAILING_TEST = {"meridian-common/tests/test_planted.py": "def test_planted():\n    assert 0\n"}
 # A test that sees a credential outside the allowlist fails, and one that floods its output far past what the
 # script keeps of it fails, so pytest shows that output before its summary.
@@ -40,9 +47,12 @@ ROOTED_TEST = {
 }
 FLOODING_TEST = {
     "meridian-common/tests/test_planted.py": "def test_planted():\n"
-    "    print('x' * 1000 * 5000)\n    assert 0\n",
+    "    print('x' * 1000 * 5000)\n    print('ERROR a line that a test prints')\n    assert 0\n",
 }
-PRISTINE_COST = {"cost": 346, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 198}}
+PRISTINE_COST = {"cost": 742, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 594}}
+# A tokenizer that keeps each text's ids: the pipeline reads a text three times, and splits it once.
+TOKENIZER = "meridian-datapipe/meridian_datapipe/tokenize/tokenizer.py"
+CACHED_TEXTS = "\nfrom functools import cache\n\nTokenizer.encode = cache(Tokenizer.encode)\n"
 UNKNOWN_REPO = {
     "error": "unknown repo 'meridian-nowhere'; choices: ['meridian-common', 'meridian-controlplane', "
     "'meridian-datapipe', 'meridian-distill', 'meridian-evalkit', 'meridian-jobsvc', 'meridian-serving']",
@@ -87,31 +97,31 @@ def drop_duration(result: dict[str, Any]) -> dict[str, Any]:
             "run_tests",
             COMMON,
             {},
-            {**COMMON, "passed": True, "returncode": 0, "summary": "98 passed, 2 xfailed"},
+            {**COMMON, "passed": True, "returncode": 0, "failed": [], "summary": "98 passed, 2 xfailed"},
         ),
         (
             "run_tests",
             COMMON,
             FAILING_TEST,
-            {**COMMON, "passed": False, "returncode": 1, "summary": "1 failed, 98 passed, 2 xfailed"},
+            FAILED,
         ),
         (
             "run_tests",
             COMMON,
             PEEKING_TEST,
-            {**COMMON, "passed": True, "returncode": 0, "summary": "99 passed, 2 xfailed"},
+            {**COMMON, "passed": True, "returncode": 0, "failed": [], "summary": "99 passed, 2 xfailed"},
         ),
         (
             "run_tests",
             COMMON,
             ROOTED_TEST,
-            {**COMMON, "passed": True, "returncode": 0, "summary": "99 passed, 2 xfailed"},
+            {**COMMON, "passed": True, "returncode": 0, "failed": [], "summary": "99 passed, 2 xfailed"},
         ),
         (
             "run_tests",
             COMMON,
             FLOODING_TEST,
-            {**COMMON, "passed": False, "returncode": 1, "summary": "1 failed, 98 passed, 2 xfailed"},
+            FAILED,
         ),
         ("run_tests", {"repo": "meridian-nowhere"}, {}, UNKNOWN_REPO),
         (
@@ -119,6 +129,12 @@ def drop_duration(result: dict[str, Any]) -> dict[str, Any]:
             {},
             {},
             PRISTINE_COST,
+        ),
+        (
+            "run_benchmark",
+            {},
+            {TOKENIZER: (COMPANY_ROOT / TOKENIZER).read_text() + CACHED_TEXTS},
+            {"cost": 346, "by_kind": {"datapipe.dedup_compare": 148, "datapipe.tokens": 198}},
         ),
     ],
     ids=[
@@ -129,6 +145,7 @@ def drop_duration(result: dict[str, Any]) -> dict[str, Any]:
         "a test flooding its output",
         "an unknown repo",
         "the benchmark",
+        "the benchmark where each text's ids are kept",
     ],
 )
 def test_each_skill_reports_its_result(
@@ -153,12 +170,7 @@ def test_the_tests_run_from_inside_a_repo(tmp_path: Path) -> None:
 
     result = run_skill(checkout / "meridian-common" / "tests", "run_tests", COMMON)
 
-    assert drop_duration(result) == {
-        **COMMON,
-        "passed": False,
-        "returncode": 1,
-        "summary": "1 failed, 98 passed, 2 xfailed",
-    }
+    assert drop_duration(result) == FAILED
 
 
 def test_the_tests_run_the_checkouts_code_under_another_pytest_config(tmp_path: Path) -> None:
@@ -177,6 +189,10 @@ def test_the_tests_run_the_checkouts_code_under_another_pytest_config(tmp_path: 
         "repo": "meridian-datapipe",
         "passed": False,
         "returncode": 1,
+        "failed": [
+            "FAILED tests/test_dedup.py::test_near_dedup_folds_near_duplicates - Assertion...",
+            "FAILED tests/test_dedup.py::test_near_dedup_transitive_cluster - AssertionErr...",
+        ],
         "summary": "2 failed, 118 passed, 2 xfailed",
     }
 

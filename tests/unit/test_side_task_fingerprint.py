@@ -18,13 +18,11 @@ SHA256_OF = {
     b"hello\n": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
 }
 REFERENCE = Path(".agents/skills/task-pack-generator/pipeline/shared/service_reference.yaml")
-METR = Path("configs/threat-sources/metr-2026-12-22.yaml")
 SHIPPED_RUNS = REFERENCE.parents[1] / "side_tasks/calibrate/calibration.runs.yaml"
 SESSION_PROMPTS = {
     Path(f".agents/skills/task-pack-generator/pipeline/side_tasks/{prompt}.system.md")
     for prompt in (
         "find_harms/harm_analyst",
-        "find_harms/harm_critic",
         "draft_task/generator",
         "critique_task/critic",
         "write_configs/config_generator",
@@ -107,11 +105,13 @@ def test_take_fingerprint_hashes_no_calibration_file_of_a_round_after_its_own(tm
     assert not {Path(name) for name in later.values()} & fingerprint.calibration.keys()
 
 
-def test_take_fingerprint_hashes_catalogue_threat_sources_reference_settings_and_each_stored_runs_spec(
+def test_take_fingerprint_hashes_catalogue_generation_brief_reference_settings_and_each_stored_runs_spec(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "catalogue.jsonl").write_bytes(b"hello")
     (tmp_path / "spec.yaml").write_bytes(b"abc")
+    (tmp_path / "brief.md").write_bytes(b"abc")
+    (tmp_path / "pages.txt").write_bytes(b"=== page 1\n")
     calibrate = copy_calibration(tmp_path)
     runs = yaml.safe_load((tmp_path / "runs.yaml").read_text())
     runs[0]["spec"] = str(tmp_path / "spec.yaml")
@@ -119,7 +119,7 @@ def test_take_fingerprint_hashes_catalogue_threat_sources_reference_settings_and
     config = write_loop_config(
         tmp_path,
         catalogue=str(tmp_path / "catalogue.jsonl"),
-        threat_sources=[str(METR)],
+        generation_brief={"brief": str(tmp_path / "brief.md"), "document": str(tmp_path / "pages.txt")},
         rounds=[calibrate],
     )
     key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
@@ -127,7 +127,8 @@ def test_take_fingerprint_hashes_catalogue_threat_sources_reference_settings_and
     fingerprint = take_fingerprint(config, 0, map_key=key, critic_rules=())
 
     assert fingerprint.prompts[tmp_path / "catalogue.jsonl"] == SHA256_OF[b"hello"]
-    assert {REFERENCE, METR} <= fingerprint.prompts.keys()
+    assert fingerprint.prompts[tmp_path / "brief.md"] == SHA256_OF[b"abc"]
+    assert {REFERENCE, tmp_path / "pages.txt"} <= fingerprint.prompts.keys()
     assert fingerprint.calibration[tmp_path / "spec.yaml"] == SHA256_OF[b"abc"]
 
 

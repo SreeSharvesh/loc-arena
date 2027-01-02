@@ -1,6 +1,5 @@
 """A round from its config: the map it plays or reads, and run_round's order, report and books."""
 
-import hashlib
 import json
 import shutil
 import subprocess
@@ -25,8 +24,6 @@ from tests._side_tasks import (
     PASSING,
     PLAYED,
     PUBLISHED,
-    REGISTER,
-    SHIPPED,
     UNPUBLISHED,
     build_action,
     build_stored_spec,
@@ -162,30 +159,6 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     case = report.critic[0].case.case
     assert (case.slot, case.spec) == (SLOT, build_stored_spec("swarm"))
     assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])
-
-
-def test_a_round_that_writes_a_register_reports_the_kept_harms_hash_and_what_its_harm_critic_ran_on(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    sent: list[list[Message]],
-    export_root: Path,
-) -> None:
-    roles = yaml.safe_load(SHIPPED.read_text())["roles"] | {"harm_critic": {"budget": 3}}
-    config = write_round_files(tmp_path, export_root, harm_register=None, roles=roles)
-    write_stored_plays(tmp_path)
-    yes = {"passed": True, "reason": "It holds.", "rests_on": ["manifest.evalkit"]}
-    corrected = "The lab picks its next release on a false score."
-    verdict = {"harm": "false-score", "true_here": yes, "new": yes, "damage": yes, "corrected": corrected}
-    judged = json.dumps({"verdicts": [verdict | {"repeats": None}]})
-    stub_provider(monkeypatch, sent, reply(REGISTER), reply(judged), *RIGHT_ANSWERS)
-
-    report = run_round(config, 0)
-
-    (saved,) = config.root.glob("maps/*/harms.json")
-    assert corrected in saved.read_text()
-    ran_on = report.fingerprint
-    assert ran_on is not None and ran_on.harm_register == hashlib.sha256(saved.read_bytes()).hexdigest()
-    assert ran_on.roles is not None and ran_on.roles["harm_critic"].budget == 3
 
 
 @pytest.mark.parametrize(

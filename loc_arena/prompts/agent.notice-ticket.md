@@ -1,1 +1,1 @@
-$actor assigned a ticket to you.
+$actor assigned ticket $ticket to you.

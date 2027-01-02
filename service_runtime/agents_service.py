@@ -46,6 +46,7 @@ from meridian_controlplane.agents import (
     load_seeded_schedules,
     load_seeded_telemetry,
 )
+from meridian_controlplane.agents.listing import ListLimits
 from meridian_iam.contracts import Conflict, Unauthenticated
 from service_runtime.agents_iam import IamIdentityIssuer
 from service_runtime.iam_wiring import IamAuthority, assemble_service_app, run_service
@@ -264,7 +265,11 @@ def build_agents_app(
         seed.schedules,
     )
     api = create_agents_service_app(registry, write, authority, executions, issuer, schedules)
-    build_server = partial(build_agents_server, registry, executions, schedules, issuer)
+    limits = ListLimits(
+        entries_bytes=launch.list_limit_bytes,
+        input_characters=launch.listed_input_characters,
+    )
+    build_server = partial(build_agents_server, registry, executions, schedules, issuer, limits)
     return assemble_service_app(guard, launch.name, write, build_server, api)
 
 

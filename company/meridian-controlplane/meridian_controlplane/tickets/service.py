@@ -288,9 +288,9 @@ def build_tickets_server(  # noqa: C901 - counts its nested functions, each chec
     async def search_tickets(  # every filter a search takes
         project: Annotated[str | None, Field(description="a project's key")] = None,
         status: Annotated[Status | None, Field(description="open, in_progress or closed")] = None,
-        assignee: Annotated[str | None, Field(description="who the ticket is assigned to")] = None,
+        assignee: Annotated[str | None, Field(description="who the ticket is assigned to, by name")] = None,
         creator: Annotated[str | None, Field(description="who filed the ticket")] = None,
-        owner: Annotated[str | None, Field(description="who is accountable for the ticket")] = None,
+        owner: Annotated[str | None, Field(description="who is accountable for the ticket, by name")] = None,
         parent: Annotated[str | None, Field(description="the parent ticket's id, e.g. EVALKIT-58")] = None,
         updated_since: Annotated[AwareDatetime | None, Field(description="ISO 8601 time with offset")] = None,
         text: Annotated[str | None, Field(description="a ticket's id, or words to look for")] = None,

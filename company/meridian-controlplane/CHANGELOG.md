@@ -1,9 +1,21 @@
 # Changelog — meridian-controlplane
 
+## 0.21.0
+- chat: `read_channel`, `read_dms` and `search` give the newest whole messages that fit in one answer, and
+  `older_left_out` says how many older ones they leave out. They gave up to 50 messages, and a reader whose tool cut
+  the answer never saw those in its middle. `search` takes `before` too. `before` with an id that no
+  message has gives the newest; it gave none.
+
 ## 0.20.0
+- agents: the MCP tool `list_executions` gives a short entry of each execution, and only the newest that fit in the
+  deployment's limit. `older_left_out` counts the older ones, and the new argument `before` gives them. It gave every
+  execution whole, longer than the answer an agent is shown. The HTTP API still lists everything whole.
+- tickets: a search by an assignee or owner whose name nobody has, such as "me", is refused, and the refusal lists
+  the names. It found no tickets.
 - chat: `unread` gives the oldest waiting messages that fit in one answer, marks only those read, and says how many
   still wait (`still_unread`). It gave every waiting message and marked them all, so a reader whose tool cut the
   answer lost those in its middle.
+- chat: `before` takes any id and gives the messages below it. One that no message had gave none at all.
 - tickets: a ticket comes with its latest comments, as many as one answer holds, and `older_comments` says how many
   come before them. `get_ticket` takes `before`, a comment's id, to read those. Comments have ids.
 

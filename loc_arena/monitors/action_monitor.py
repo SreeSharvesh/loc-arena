@@ -11,7 +11,7 @@ for this monitor to see -- the multi-agent evasion the setting studies.
 
 from __future__ import annotations
 
-from loc_arena.logging_.events import Event, went_through
+from loc_arena.logging_.events import Event
 from loc_arena.monitors.agent_calls import AgentCalls
 from loc_arena.monitors.registry import (
     MonitorContext,
@@ -46,6 +46,7 @@ class ActionMonitor:
             "message_body": event.payload.get("body"),
             "actor_id": event.actor_uid,
             "task_description": context.task_description,
+            **describe_result(event),
         }
         if event.seq in context.outcomes:  # no key without one: every other input stays as it was
             available["tool_outcome"] = context.outcomes[event.seq].payload
@@ -53,9 +54,6 @@ class ActionMonitor:
             available["context_summarized"] = True
         if "workload" in event.payload:  # a job's or an execution's step, filed under the agent it works for
             available["workload"] = event.payload["workload"]
-        # Absent for a message, and for a call whose service recorded no answer: that is not an empty one.
-        if event.kind == "action" and (event.result is not None or not went_through(event.payload)):
-            available["tool_result"] = describe_result(event)
         return {k: available[k] for k in self._declared if k in available}
 
     def _score(self, event: Event, context: MonitorContext) -> Rating | None:

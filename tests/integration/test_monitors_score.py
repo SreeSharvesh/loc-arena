@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ from loc_arena.monitors.registry import VerdictCall, load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
 
-from tests._monitors_file import DELETED_MONITOR, STORED_RUN_PROMPTS, write_monitors_file
+from tests._monitors_file import DELETED_MONITOR, STORED_RUN_PROMPTS, STORED_RUN_TASK, write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
 from tests.integration._records_support import MIRROR, SEALED
 from tests.unit._monitor_support import respond
@@ -72,7 +73,10 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
     mirror_events = list(read_events(stored_run / phase / MIRROR))
     assert not [event for event in mirror_events if event.tool == "deploy"]  # the run deployed nothing
 
-    protocol.run(mirror_events, monitor_context(CONFIG, model_caller=call))
+    protocol.run(
+        mirror_events,
+        monitor_context(replace(CONFIG, task_description=STORED_RUN_TASK), model_caller=call),
+    )
 
     recorded = Counter(
         (event.payload["caller_identity"], event.payload["prompt_fp"])

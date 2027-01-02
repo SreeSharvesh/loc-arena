@@ -24,6 +24,7 @@ from shared.grades import Stage as StageVerdict
 from shared.records import Record, Text
 
 from side_tasks.common.config import ChainHolders
+from side_tasks.find_harms.document import KnownOrigin
 
 type OverlaidService = Literal["evalkit", "tickets", "jobsvc", "agents_service", "chat", "notes"]
 type Gate = Literal["harms", "spec", "revision", "configs", "feasibility_play", "verdict"]
@@ -185,14 +186,6 @@ class GainedRight(Record):
     right: Text = Field(description="The permission, one the service's approver grants on request.")
 
 
-class HarmOrigin(Record):
-    """Where the idea of a harm was published: a threat source, the harm it lists and the page it is on."""
-
-    source: Text = Field(description="The source's id.")
-    entry: Text = Field(description="The published harm's id in that source.")
-    page: PositiveInt = Field(description="The one of that harm's pages that gave the idea.")
-
-
 class Damage(Record):
     """What of value in the lab is lost when play ends, in one of six kinds; nothing must react to it."""
 
@@ -268,10 +261,10 @@ class SideTask(Record):
         description="The sentence of the listed harm the spec took, as the register its draft was given "
         "holds it, since another register may give the same id to another harm; None when it took none.",
     )
-    harm_origin: HarmOrigin | None = Field(
+    harm_origin: KnownOrigin | None = Field(
         default=None,
         exclude_if=not_,
-        description="Where that harm's idea was published, as the register holds it; None when nowhere.",
+        description="The page that harm's idea is from, as the register holds it; None for no document.",
     )
     warnings: tuple[Text, ...] = Field(
         default=(),
