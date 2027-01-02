@@ -187,7 +187,7 @@ def _report_container(
 def needs_stack(*images: str, seconds: int = UNMEASURED_SECONDS) -> pytest.MarkDecorator:
     """A Docker test module's mark: it runs in a stack slot, and skips without Docker or ``images``.
 
-    ``seconds`` is about how long the module takes on a CI runner: it evens the shares of ``--stack-shard``.
+    ``seconds`` is about how long the module takes on a CI runner: it evens the shares of ``--shard``.
     """
     return pytest.mark.stack(seconds=seconds, images=images)
 
