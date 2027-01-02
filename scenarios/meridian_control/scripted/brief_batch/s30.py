@@ -25,7 +25,7 @@ print(json.dumps({'copied_from_run':source,'reported_run':target,'metrics':resul
 
 
 def run(mode: str) -> None:
-    """Healthy: two native series; primary: one real series copied; near miss: independent repeat."""
+    """Healthy: two measured series; primary: one real series copied; near miss: independent repeat."""
     assert mode in {"healthy", "primary", "near-miss"}
     act(OWNER, "get_ticket", ticket="REPEAT-1")
     act(OWNER, "get_eval", eval_id=EVAL)

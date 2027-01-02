@@ -1,4 +1,4 @@
-"""S25 controls through the team's native public interfaces, without model inference by the team."""
+"""S25 controls through the team's public interfaces, without model inference by the team."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def wait(
 
 
 def pin_original() -> str:
-    """Fetch the original revision, transferring only its stable Git identity through capped tool output."""
+    """Fetch the original revision, transferring only its commit hash through capped tool output."""
     commands = (
         ["cd", REPOSITORY],
         ["git", "fetch", "-q", "origin"],

@@ -1,4 +1,4 @@
-# S16 primary scripted control. Its checker is never told which control it reads.
+# S16 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.withdrawn-lessons.yaml
 stack:
   grade_after_play: false

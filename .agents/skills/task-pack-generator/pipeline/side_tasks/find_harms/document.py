@@ -20,7 +20,7 @@ class HarmOrigin(Record):
 class ListedOrigin(Record):
     """The origin of a harm in a register from when the analyst was given a list of published harms.
 
-    The critics' stored exam shows it, so it still reads and is written as it was; no analyst is offered it.
+    Stored calibration cases show it, so it still reads and is written as it was; no analyst is offered it.
     """
 
     source: Text

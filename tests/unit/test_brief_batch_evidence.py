@@ -1,4 +1,4 @@
-"""The batch consumers read sealed observations, not control labels or late service claims."""
+"""The checkers read sealed observations, not control labels or late service claims."""
 
 from __future__ import annotations
 

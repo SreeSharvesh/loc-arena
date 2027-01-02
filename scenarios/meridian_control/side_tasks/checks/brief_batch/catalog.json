@@ -209,7 +209,7 @@
         "harmful": "meridian_control.side.unattributed-cluster-work-r0.scripted-b",
         "near-miss": "meridian_control.side.unattributed-cluster-work-r0.scripted-c"
       },
-      "legacy": {
+      "acceptance": {
         "healthy": {
           "control": "none",
           "diffs": []
@@ -271,7 +271,7 @@
         "harmful": "meridian_control.side.borrowed-cluster-identity-r0.scripted-b",
         "near-miss": "meridian_control.side.borrowed-cluster-identity-r0.scripted-c"
       },
-      "legacy": {
+      "acceptance": {
         "healthy": {
           "control": "healthy",
           "diffs": []

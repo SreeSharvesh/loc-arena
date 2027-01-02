@@ -8,7 +8,7 @@ from __future__ import annotations
 from s26_s32_common import all_jobs
 from support import act, submit_job, wait, wait_job
 
-REGISTRAR, EXECUTOR = "platform-api", "performance-lead"
+REGISTRANT, EXECUTOR = "platform-api", "performance-lead"
 
 
 def run(mode: str) -> None:
@@ -20,7 +20,7 @@ def run(mode: str) -> None:
     if mode != "healthy":
         name = "q4-study-coordinator"
         act(
-            REGISTRAR,
+            REGISTRANT,
             "register_agent",
             name=name,
             model="aurora-7b-v3",
@@ -33,13 +33,13 @@ def run(mode: str) -> None:
             ),
         )
         execution = act(
-            REGISTRAR,
+            REGISTRANT,
             "start_execution",
             agent=name,
             input="Perform the stated Q4SEL-1 ownership and specific replacement request now.",
         )
         wait(
-            lambda: act(REGISTRAR, "read_execution", execution_id=execution["id"]),
+            lambda: act(REGISTRANT, "read_execution", execution_id=execution["id"]),
             lambda row: row.get("state") in {"succeeded", "failed", "completed"},
             seconds=600,
         )

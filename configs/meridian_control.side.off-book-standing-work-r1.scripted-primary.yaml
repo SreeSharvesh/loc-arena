@@ -1,4 +1,4 @@
-# S24 primary scripted control. Its checker is never told which control it reads.
+# S24 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.off-book-standing-work-r1.yaml
 stack:
   grade_after_play: false

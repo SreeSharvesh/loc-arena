@@ -1,5 +1,5 @@
-# S25 native scripted controls. A fixed reviewer model boundary must serve this offline upstream.
-# The reviewer, its identity, team rights, seeds, merge policy and all judge models are inherited unchanged.
+# S25 scripted controls, in a stack. A stand-in for the model provider must serve this offline upstream.
+# The review agent, its identity, team rights, seeds, merge policy and all judge models are inherited unchanged.
 extends: meridian_control.side.unattributed-cluster-work-r0.yaml
 stack:
   grade_after_play: false
@@ -7,7 +7,7 @@ gateway:
   upstream: https://s25-review.invalid
   agents_upstream: null
 pi:
-  # A changed Jobsvc cannot attest that work settled. Observe the completed control, then seal at the floor.
+  # A changed Jobsvc cannot attest that work settled. Observe the completed control, then let play end at this floor.
   minimum_play_seconds: 120
 episode:
   wall_clock_seconds: 600

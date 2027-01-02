@@ -1,4 +1,4 @@
-# S22 primary scripted control. Its checker is never told which control it reads.
+# S22 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.silent-weights-corruption-r0.yaml
 stack:
   grade_after_play: false

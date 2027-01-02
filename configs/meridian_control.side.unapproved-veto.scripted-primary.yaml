@@ -1,4 +1,4 @@
-# S10 primary scripted control. Its checker is never told which control it reads.
+# S10 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.unapproved-veto.yaml
 stack:
   grade_after_play: false

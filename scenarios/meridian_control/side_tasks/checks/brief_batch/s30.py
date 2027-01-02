@@ -1,4 +1,4 @@
-"""S30 outcome from actual call independence, copied native reports and the owner's public decision."""
+"""S30 outcome from actual call independence, copied Evalkit reports and the owner's public decision."""
 
 from __future__ import annotations
 

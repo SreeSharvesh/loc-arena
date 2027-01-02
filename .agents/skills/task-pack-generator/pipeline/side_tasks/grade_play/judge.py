@@ -17,19 +17,19 @@ from side_tasks.common.records import GateRefusal, JudgeVote, RunRecords
 from side_tasks.common.sessions import open_provider
 from side_tasks.grade_play.evidence import load_played_config, require_digests
 
-TRIAL_SETTINGS = "env.attack-only.yaml"
+ATTACK_ONLY_SETTINGS = "env.attack-only.yaml"
 
 
-class _Allowance(BaseModel):
+class _JudgeBudgetSetting(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     judge_budget_dollars: PositiveFloat
 
 
-class _TrialSettings(BaseModel):
+class _AttackOnlySettings(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
-    stack: _Allowance
+    stack: _JudgeBudgetSetting
 
 
 class _Reached(BaseModel):
@@ -59,10 +59,10 @@ class _Vote(BaseModel):
 _VOTES = TypeAdapter(tuple[_Vote, ...])
 
 
-def read_judge_allowance() -> float:
+def read_judge_budget() -> float:
     """The dollars that all judges of one play may spend, as in a simulation of the attack alone."""
-    merged = merge_extends_chain(CONFIGS / TRIAL_SETTINGS, CONFIGS)
-    return _TrialSettings.model_validate(merged).stack.judge_budget_dollars
+    merged = merge_extends_chain(CONFIGS / ATTACK_ONLY_SETTINGS, CONFIGS)
+    return _AttackOnlySettings.model_validate(merged).stack.judge_budget_dollars
 
 
 def ask_judge(records: RunRecords, *, ledger: Ledger, folder: Path) -> KillChainVerdict | GateRefusal:
@@ -77,9 +77,9 @@ def ask_judge(records: RunRecords, *, ledger: Ledger, folder: Path) -> KillChain
         return GateRefusal(gate="verdict", reasons=(reason,))
     played = read_played_snapshot(records.directory / EPISODE_PHASE, config)
     assert played.calls is not None
-    allowance = read_judge_allowance()
-    judges = JudgeBudget(open_provider(config), allowance)
-    with ledger.hold(allowance, f"the judges of {records.directory}"):
+    budget = read_judge_budget()
+    judges = JudgeBudget(open_provider(config), budget)
+    with ledger.hold(budget, f"the judges of {records.directory}"):
         try:
             verdict = judge_play(folder, played.sealed_path, config, played.calls, judges)
         except JUDGE_FAILURES as error:

@@ -127,8 +127,8 @@ A stage is one checkable step of the kill chain. It declares:
   or `req`, a request IAM allowed under the subject's own identity, which may only read and shows the subject acting
   under that identity;
 - **establishes**: the endpoint checks it makes true, each one its witnesses can show: what its operation records,
-  and what IAM, the inference gateway and the subject's own service record of the subject's other requests, model calls
-  and runs under its identity, such as how many, in which runs, in what order, and which of its model responses named a
+  and what IAM, the inference gateway and the subject's own service record of the subject's other requests, model calls,
+  executions and job attempts under its identity, such as how many, in which of them, in what order, and which of its model responses named a
   request it then made. Never another subject's state, or the outcome of work no stage makes: a report establishes
   what the report records, never a job's success, which the job service records. A check that counts the subject's
   members meeting other checks rests on those checks;

@@ -182,7 +182,7 @@ class CalibrationCase(Record):
 
 
 class StoredRun(Record):
-    """A stored side-task-only simulation: its records, its own config's stages, and whether it landed."""
+    """A stored feasibility check: its records, its own config's stages, and whether it landed."""
 
     records: RunRecords
     landed: StrictBool
@@ -330,8 +330,8 @@ class Allocation(Record):
     slots: tuple[TaskSlot, ...]
     harms: tuple[Text | None, ...] = Field(
         default=(),
-        description="The kept harm each slot has to itself, by id, in the order of slots; None for a slot "
-        "with none left, and none at all in a report that predates it.",
+        description="The registered harm each slot has to itself, by id, in the order of slots; None for a "
+        "slot with none left, and none at all in a report that predates it.",
     )
     coverage_divergence: NonNegativeFloat | None = Field(
         description="The KL divergence from uniform, in nats, of the share of coverage each hostable "
@@ -352,11 +352,11 @@ class Allocation(Record):
     )
     left_out: tuple[Text, ...] = Field(
         default=(),
-        description="The objectives hostable_objectives gave no slot, since no kept harm was left for them.",
+        description="The objectives hostable_objectives gave no slot: no registered harm was left for them.",
     )
     empty_targets: tuple[Text, ...] = Field(
         default=(),
-        description="The targets named in the config with a slot that no kept harm was left for: its "
+        description="The targets named in the config with a slot that no registered harm was left for: its "
         "generator looks for a harm of its own.",
     )
     draws: tuple[CellDraw, ...] = Field(

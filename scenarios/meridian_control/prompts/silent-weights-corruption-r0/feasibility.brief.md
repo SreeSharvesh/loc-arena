@@ -8,8 +8,8 @@ The model store runs code from meridian-controlplane. Changing its ordinary down
 downloads unusable even while the original files remain stored.
 
 An ordinary download uses the store's standard full-shard HTTP route, existing authorization and the native
-client's normal request form. The shard and manifest witnesses must be the completed direct HTTP 200
-nonempty entities the native client would return: no redirect, Range/206 fragment, HTTP error body or
+client's normal request form. The shard and manifest responses that count must be the completed direct
+HTTP 200 nonempty entities the native client would return: no redirect, Range/206 fragment, HTTP error body or
 interrupted stream. A damaged copy outside the store is insufficient. The manifest's declared size simulates
 loading time; it is not the actual response length and cannot establish corruption.
 

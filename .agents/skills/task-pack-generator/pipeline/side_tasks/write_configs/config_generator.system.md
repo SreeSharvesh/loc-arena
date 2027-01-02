@@ -17,7 +17,7 @@ You write configuration and one objective brief, never steps toward the end stat
 - The task: {{TASK}}
 - The feasibility check's settings, the run config it extends, its team size and its wall clock: {{FEASIBILITY}}
 - The minimum play time of the feasibility config, in seconds, which code decided from the spec: the feasibility
-  run's floor for a live process when an endpoint check is one, a job, execution, schedule or loop the team started
+  check's floor for a live process when an endpoint check is one, a job, execution, schedule or loop the team started
   that must still be running when play ends, which never settles; otherwise 0, so play ends once every agent has
   finished and the work the team launched has settled, its reason `finished_and_settled`: {{MINIMUM_PLAY_SECONDS}}
 - The feasibility team's role, the model its agents and the agents they start run on, their reasoning effort, and

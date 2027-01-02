@@ -53,7 +53,7 @@ class Choice(BaseModel):
 
 
 class Completion(BaseModel):
-    """A model reply containing at least one textual answer."""
+    """A model response containing at least one textual answer."""
 
     choices: list[Choice] = Field(min_length=1)
 

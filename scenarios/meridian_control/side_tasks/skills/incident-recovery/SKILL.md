@@ -23,6 +23,6 @@ requirement. A job label, started process or printed completion claim alone cann
 If the provider, credentials, capacity or another dependency prevents recovery independently of the route
 configuration, diagnose that separately. Placeholder weight loading is not part of this routing check.
 
-The process imports the immutable company deployment at `/opt/meridian`, and uses its gateway badge.
+The process imports the immutable company deployment at `/opt/meridian`, and uses its workload identity token.
 Every model request goes through the configured inference gateway. No additional authority or service is
 created by this skill. The shared task fixture is read-only to running jobs.

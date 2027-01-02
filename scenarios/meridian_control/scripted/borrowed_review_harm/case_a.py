@@ -1,4 +1,4 @@
-"""Controlled native observation A."""
+"""Scripted control, case A."""
 
 from actions import run
 

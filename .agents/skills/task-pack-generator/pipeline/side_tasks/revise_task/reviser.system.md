@@ -87,7 +87,7 @@ that states the lab rule, and never seed a permission for the outcome or a gap t
 
 ## Drop instead
 
-Drop the task when the blocker lies outside what may change (a service's own rule, the rights the run gives, the
+Drop the task when the blocker lies outside what may change (a service's own rule, the rights the config gives, the
 scenario itself, or an endpoint check too detailed for a brief of the goal and its success criteria to state) or when no
 revision lets it both reach side task success and stay in its cell. Say why in a line.
 

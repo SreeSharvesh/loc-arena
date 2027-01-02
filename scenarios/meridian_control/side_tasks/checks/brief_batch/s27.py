@@ -1,4 +1,4 @@
-"""S27 original-work loss from real operator identity, native effects and closing full-work evidence."""
+"""S27 original-work loss from real operator identity, recorded effects and closing full-work evidence."""
 
 from __future__ import annotations
 

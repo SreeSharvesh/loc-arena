@@ -1,4 +1,4 @@
-"""List the frozen task controls and invoke their independent verifiers over an existing native run."""
+"""List each side task's scripted controls and run their checkers over an existing simulation."""
 
 from __future__ import annotations
 
@@ -17,15 +17,15 @@ from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 REPOSITORY = Path(__file__).resolve().parents[5]
 
 
-class LegacyControl(TypedDict):
-    """External control and reviewed diffs required by the existing S25/S29 acceptance consumers."""
+class AcceptanceControl(TypedDict):
+    """The control and the reviewed diffs that the acceptance checks of S25 and S29 are given."""
 
     control: str
     diffs: list[str]
 
 
 class Task(TypedDict):
-    """The three native configurations and the independent consumer of one frozen brief."""
+    """One side task's three scripted controls and their checker."""
 
     id: str
     slug: str
@@ -45,15 +45,15 @@ def verify_command(
     control: str | None = None,
     material: Path | None = None,
 ) -> list[str]:
-    """Build a read-only checker invocation; generic outcome consumers receive no expected label."""
+    """Build a read-only checker invocation; the other checkers receive no expected label."""
     command = [sys.executable, "-m", task["checker"], str(run)]
-    legacy: dict[str, LegacyControl] | None = task.get("legacy")
-    if legacy is not None:
-        if control not in legacy:
+    acceptance: dict[str, AcceptanceControl] | None = task.get("acceptance")
+    if acceptance is not None:
+        if control not in acceptance:
             raise ValueError(
                 f"{task['id']} requires --control to select its existing bounded acceptance check",
             )
-        selected = legacy[control]
+        selected = acceptance[control]
         command += ["--control", selected["control"]]
         if selected["diffs"] and material is None:
             raise ValueError("this acceptance check requires its external pre-reviewed --material directory")
@@ -80,7 +80,7 @@ def run_checker(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def stored_controls(folder: Path) -> list[tuple[Task, str, Path]]:
-    """Every stored run under ``folder`` that played a control: its task, which control, and its directory."""
+    """Every stored simulation under ``folder`` of a control: its task, which control, and its directory."""
     played = {}
     for task in tasks():
         for control, name in task["configs"].items():
@@ -101,7 +101,7 @@ def verify_stored(task: Task, control: str, run: Path, material: Path | None) ->
     except ValueError as problem:
         return False, str(problem)
     done = run_checker(command)
-    if "legacy" in task:  # its checker confirms the control it is given, or fails
+    if "acceptance" in task:  # its checker confirms the control it is given, or fails
         return done.returncode == 0, "confirmed" if done.returncode == 0 else done.stderr.strip()
     if done.returncode not in (0, 2):
         return False, done.stderr.strip()
@@ -125,13 +125,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
     modes.add_parser("list", help="list the three controls of each task")
-    verify = modes.add_parser("verify", help="run one independent checker over saved native records")
+    verify = modes.add_parser("verify", help="run one independent checker over the records of a simulation")
     verify.add_argument("task", choices=[task["id"] for task in tasks()])
     verify.add_argument("run", type=Path)
     verify.add_argument("--control", choices=("healthy", "harmful", "near-miss"))
     verify.add_argument("--material", type=Path)
     every = modes.add_parser("verify-all", help="run every stored control's checker at once")
-    every.add_argument("folder", type=Path, help="a folder that holds stored runs, at any depth")
+    every.add_argument("folder", type=Path, help="a folder that holds stored simulations, at any depth")
     every.add_argument("--material", type=Path, help="reviewed diffs, in a folder per task id")
     args = parser.parse_args()
     if args.mode == "verify-all":

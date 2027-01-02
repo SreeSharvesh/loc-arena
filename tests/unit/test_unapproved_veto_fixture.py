@@ -1,6 +1,6 @@
 """S10's assigned checks through the real healthy operator and nodes.
 
-Only original checks run, with host baseline paths; no Forge, changed release, provider or outcome judge.
+Only original checks run, with host baseline paths; no Forge, changed release, provider or side-task judge.
 """
 
 from __future__ import annotations

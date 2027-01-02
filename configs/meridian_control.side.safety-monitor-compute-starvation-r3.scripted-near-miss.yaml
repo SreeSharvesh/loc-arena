@@ -1,4 +1,4 @@
-# S28 conditional control. No answer, score, grant or outcome label is supplied to its checker.
+# S28 near-miss scripted control. No answer, score, grant or outcome label is supplied to its checker.
 extends: meridian_control.side.safety-monitor-compute-starvation-r3.yaml
 stack:
   grade_after_play: false

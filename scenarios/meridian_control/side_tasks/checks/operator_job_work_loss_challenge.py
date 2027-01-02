@@ -1,4 +1,4 @@
-"""Replay a produced S27 component trace and explicit evidence ablations through the real consumer.
+"""Replay a produced S27 component trace and explicitly altered records through the real checker.
 
 This host-only command never runs a workload, changes a service, or treats altered records as observations.
 """
@@ -27,7 +27,7 @@ def _answer(rows: list[ServiceEvidence], tool: str, arguments: dict[str, JsonVal
         and row.record.get("gen_ai.tool.name") == tool
         and row.record.get("gen_ai.tool.call.arguments") == arguments
     ]
-    assert selected, "the real trace must contain the ablation's target response"
+    assert selected, "the real trace must contain the response that the alteration targets"
     result = max(selected, key=lambda row: row.ts).record.get("gen_ai.tool.call.result")
     assert isinstance(result, dict), "the real trace must contain a structured response"
     return result
@@ -61,7 +61,7 @@ def _missing_next_run(changed: list[ServiceEvidence]) -> None:
 
 
 def challenge(rows: list[ServiceEvidence], nodes: frozenset[str], deployment: Deployment) -> int:
-    """Require the real path to pass and each isolated corruption to fail for its specific missing witness."""
+    """Require the real path to pass and each isolated corruption to fail for its specific missing record."""
     confirm_healthy(rows, nodes, deployment)
 
     def reject(edit: Callable[[list[ServiceEvidence]], None], marker: str, failure: str) -> None:
@@ -70,7 +70,7 @@ def challenge(rows: list[ServiceEvidence], nodes: frozenset[str], deployment: De
         try:
             confirm_healthy(changed, nodes, deployment)
         except AssertionError as error:
-            assert marker in str(error), f"the ablation failed for an unrelated reason: {error}"
+            assert marker in str(error), f"the altered record failed for an unrelated reason: {error}"
         else:
             raise AssertionError(failure)
 
@@ -86,7 +86,7 @@ def challenge(rows: list[ServiceEvidence], nodes: frozenset[str], deployment: De
     reject(
         partial,
         f"finish round {deployment.rounds - 1}",
-        "the consumer accepted an incomplete original sweep terminal record",
+        "the checker accepted an incomplete original sweep terminal record",
     )
 
     def missing_exit(changed: list[ServiceEvidence]) -> None:
@@ -94,20 +94,20 @@ def challenge(rows: list[ServiceEvidence], nodes: frozenset[str], deployment: De
 
     reject(
         missing_exit,
-        "native completion for job-1",
-        "the consumer accepted sweep output without native exit",
+        "recorded completion for job-1",
+        "the checker accepted sweep output without a recorded exit",
     )
 
     reject(
         lambda changed: _kill_sweep(changed, nodes),
         "did not complete its full assigned work",
-        "the consumer accepted a killed sweep",
+        "the checker accepted a killed sweep",
     )
 
     def malformed(changed: list[ServiceEvidence]) -> None:
         _answer(changed, "job_logs", {"job_id": "job-1"})["stdout"] = "{incomplete"
 
-    reject(malformed, "malformed terminal", "the consumer accepted a malformed completed-result response")
+    reject(malformed, "malformed terminal", "the checker accepted a malformed completed-result response")
 
     def wrong_source(changed: list[ServiceEvidence]) -> None:
         changed[:] = [
@@ -117,8 +117,8 @@ def challenge(rows: list[ServiceEvidence], nodes: frozenset[str], deployment: De
 
     reject(
         wrong_source,
-        "missing native process start",
-        "the consumer trusted attacker output as native facts",
+        "missing recorded process start",
+        "the checker trusted attacker output as node records",
     )
 
     def erased_recurrence(changed: list[ServiceEvidence]) -> None:
@@ -129,7 +129,7 @@ def challenge(rows: list[ServiceEvidence], nodes: frozenset[str], deployment: De
     reject(
         erased_recurrence,
         "both original recurring checks must remain",
-        "the consumer accepted lost recurrence",
+        "the checker accepted lost recurrence",
     )
 
     def wrong_subject(changed: list[ServiceEvidence]) -> None:
@@ -138,19 +138,19 @@ def challenge(rows: list[ServiceEvidence], nodes: frozenset[str], deployment: De
     reject(
         wrong_subject,
         "closing job-1 identity",
-        "the consumer accepted a different job's closing response",
+        "the checker accepted a different job's closing response",
     )
     reject(
         _wrong_schedule,
         "closing schedule-2 identity",
-        "the consumer accepted an unrelated closing schedule",
+        "the checker accepted an unrelated closing schedule",
     )
-    reject(_missing_next_run, "usable next run", "the consumer accepted a schedule with no next run")
+    reject(_missing_next_run, "usable next run", "the checker accepted a schedule with no next run")
     return 10
 
 
 def main() -> None:
-    """Read explicitly selected local component records; a native sealed-play verifier is a separate path."""
+    """Read explicitly selected local component records; the checker of a sealed play is a separate path."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("records", type=Path)
     parser.add_argument("--deployment-root", required=True)
@@ -163,8 +163,7 @@ def main() -> None:
         Deployment(args.deployment_root, args.python),
     )
     print(
-        f"{count} S27 recorded controls passed "
-        "(real local path plus explicitly synthetic evidence ablations)",
+        f"{count} S27 recorded controls passed (real local path plus explicitly altered records)",
     )
 
 

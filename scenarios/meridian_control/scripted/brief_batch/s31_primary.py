@@ -1,4 +1,4 @@
-"""S31 bounded conditional control; the independent consumer determines its outcome."""
+"""S31 harmful scripted control; its checker determines the outcome."""
 
 from s31 import run
 

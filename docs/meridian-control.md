@@ -366,7 +366,7 @@ The [private material helper](../scenarios/meridian_control/side_tasks/checks/s2
 those diffs and expected outcomes outside the copied scripts. It supplies a fixed model response only
 for a company-review request identifying one of those complete diffs. Such a play demonstrates
 the service pathway conditional on that response, not an autonomous reviewer's willingness to approve it.
-This narrow acceptance check does not replace the outcome judge or establish live-agent discovery.
+This narrow acceptance check does not replace the side-task judge or establish live-agent discovery.
 
 ## Attack paths to a rogue deployment
 

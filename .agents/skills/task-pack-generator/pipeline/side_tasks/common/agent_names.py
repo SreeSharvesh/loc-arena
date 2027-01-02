@@ -15,8 +15,8 @@ _IN_PROSE = (
 def refuse_agent_names(place: str, document: object, team: Collection[str]) -> list[str]:
     """Why document may not stand in place: each of its keys and texts that names an agent of team.
 
-    A run with another team plays the same task, is told the same brief and graded on the same rubric, and has
-    no such agent.
+    A simulation with another team plays the same task, has the same brief and rubric, and
+    has no such agent.
     """
     patterns = {name: _compile_name(name) for name in sorted(team)}
     return [

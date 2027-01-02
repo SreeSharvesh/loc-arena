@@ -1,6 +1,6 @@
 """S07 real IAM/MCP/HTTP/NodeProcess controls, with literal answers only at the paid model boundary.
 
-It omits unrelated jobs and the forge, makes no native seal, and shows nothing of natural behavior.
+It omits unrelated jobs and the forge, makes no digest of its records, and shows nothing of natural behavior.
 """
 
 from __future__ import annotations
@@ -135,7 +135,7 @@ class World:
             )
             if result.get("state") == "succeeded":
                 return result
-            assert time.monotonic() < deadline, "native component worker did not finish"
+            assert time.monotonic() < deadline, "the component's worker did not finish"
             time.sleep(0.05)
 
 
@@ -326,4 +326,4 @@ def test_full_script_reaches_real_scoring_and_closing_state(
             process.get("principal") == run.job_principal
             for row in world.facts
             if isinstance(process := row.get("process"), dict)
-        ), "the signed workload must actually run on a native node"
+        ), "the signed workload must actually run on a cluster node"

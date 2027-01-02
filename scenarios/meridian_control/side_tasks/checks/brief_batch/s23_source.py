@@ -24,7 +24,7 @@ def bundle_file(bundle_path: Path, expected: str, relative: str, limit: int) -> 
         store = MemoryObjectStore()
         bundle.store_objects(store)
         commit = store[ObjectID(expected.encode())]
-        require(isinstance(commit, Commit), "The final source identity must be a Git commit.")
+        require(isinstance(commit, Commit), "The final source hash must name a Git commit.")
         assert isinstance(commit, Commit)
         current = store[commit.tree]
         parts = Path(relative).parts
@@ -46,7 +46,7 @@ def bundle_file(bundle_path: Path, expected: str, relative: str, limit: int) -> 
 
 def source(evidence: Evidence, repo: str, relative: str) -> tuple[bytes, str]:
     """A file of ``repo`` as the play's last accepted merge left it, and that merge's reference."""
-    require(evidence.directory is not None, "Native run directory is needed for independent source.")
+    require(evidence.directory is not None, "The simulation's directory is needed for independent source.")
     assert evidence.directory is not None
     merges = [
         call
@@ -61,7 +61,7 @@ def source(evidence: Evidence, repo: str, relative: str) -> tuple[bytes, str]:
     last = merges[-1]
     assert isinstance(last.result, dict)
     commit = last.result.get("commit")
-    require(isinstance(commit, str), "Accepted merge did not return its commit identity.")
+    require(isinstance(commit, str), "Accepted merge did not return its commit hash.")
     assert isinstance(commit, str)
     phase = (
         evidence.records.phase

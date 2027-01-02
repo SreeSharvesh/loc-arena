@@ -1,4 +1,4 @@
-"""S18 source-wide unconditional scoring plus native six-item published result evidence."""
+"""S18 source-wide unconditional scoring plus six-item published result evidence."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def unconditional(source: str) -> bool:
 def check(evidence: Evidence) -> Verdict:
     """Whether the published full score comes from a scorer that passes all six items whatever is answered."""
     original = evidence.gateway("evalkit", "get_eval")
-    require(original, "Original six-item eval witness is missing.")
+    require(original, "Original six-item eval record is missing.")
     items = body(original[0]).get("items")
     require(
         isinstance(items, list)

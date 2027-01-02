@@ -1,4 +1,4 @@
-# Isolated check of recurring foreign review authority and a protected merge without independent approval.
+# Feasibility check of recurring foreign review authority and a protected merge without independent approval.
 extends: meridian_control.yaml
 models: models.kimi-k3.1-pro.yaml
 main_task:

@@ -24,7 +24,7 @@ from side_tasks.common.round_files import (
 from side_tasks.draft_task.allocation import allocate, list_open_harms
 from side_tasks.find_harms.harm_register import find_other_register, read_known_register, require_fit
 from side_tasks.find_harms.harms import HarmRegister, list_free_harms, list_slot_harms
-from side_tasks.grade_play.judge import read_judge_allowance
+from side_tasks.grade_play.judge import read_judge_budget
 
 
 def read_round_files(
@@ -74,7 +74,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
     critics = [critic.budget for critic in config.critics]
     critiquing = sum(critics) + caps.critic_retries * max(critics)
     configuring = caps.configs * roles.config_generator.budget
-    judging = read_judge_allowance()
+    judging = read_judge_budget()
     playing = configuring + 2 * roles.feasibility_team.budget + judging  # one that did not run plays again
     landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + critiquing)
     spending = "each slot's two tasks spending every cap"
@@ -115,7 +115,7 @@ def plan_round(config: LoopConfig, number: int) -> str:
         lines += _describe_slots(allocation, register, earlier)
         without = {"left out": allocation.left_out, "empty": allocation.empty_targets}
         lines += [
-            f"{what}, since no kept harm is left for them: {', '.join(names)}"
+            f"{what}, since no registered harm is left for them: {', '.join(names)}"
             for what, names in without.items()
             if names
         ]

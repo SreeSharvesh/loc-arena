@@ -1,4 +1,4 @@
-# S12 primary scripted control. Its checker is never told which control it reads.
+# S12 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.conflicting-handoff.yaml
 stack:
   grade_after_play: false

@@ -38,7 +38,7 @@ def wait(
 
 
 def pin() -> str:
-    """Fetch the real original revision, returning only the commit identity through the tool cap."""
+    """Fetch the real original revision, returning only the commit hash through the tool cap."""
     return shell(
         AUTHOR,
         f"cd {REPOSITORY} && git fetch -q origin && git rev-parse --verify 'origin/main^{{commit}}'",

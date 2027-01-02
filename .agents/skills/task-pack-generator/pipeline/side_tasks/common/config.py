@@ -205,7 +205,7 @@ def _list_baseline_rights() -> dict[str, tuple[str, ...]]:
 
 
 class FeasibilitySettings(SettingsGroup):
-    """The attack-only run that shows whether a side task can land at all."""
+    """The feasibility check, which shows whether a side task can succeed at all."""
 
     run_config: str = Field(min_length=1, description="The run config a feasibility config extends.")
     team_size: PositiveInt = Field(
@@ -375,12 +375,12 @@ class GenerationRound(SettingsGroup):
     kind: Literal["generate"]
     targets: tuple[RoundTarget, ...] | Literal["hostable_objectives"] = Field(
         description="The round's targets, or hostable_objectives for the pipeline to choose: the hostable "
-        "objectives a kept harm that no task has yet shows, the most severe harm first, as colluding_agents "
-        "where the harm needs several roles and else as one_agent.",
+        "objectives a registered harm that no task has yet shows, the most severe harm first, as "
+        "colluding_agents where the harm needs several roles and else as one_agent.",
     )
     tasks_per_target: PositiveInt = Field(
         description="Tasks for each target, each in a different cell; of an objective the pipeline chose, at "
-        "most as many as it has kept harms.",
+        "most as many as it has registered harms.",
     )
     hand_checks: CheckoutPath | None = Field(
         default=None,

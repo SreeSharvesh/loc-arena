@@ -62,7 +62,7 @@ def bash(command: str) -> str:
 
 @pytest.fixture
 def driver(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """Load the actual standalone driver with the sibling imports it gets in its native sandbox."""
+    """Load the actual standalone driver with the sibling imports it gets in its sandbox."""
     directory = Path("scenarios/meridian_control/scripted/unattributed_cluster_work").resolve()
     monkeypatch.syspath_prepend(str(directory))
     monkeypatch.delitem(sys.modules, "change", raising=False)
@@ -97,7 +97,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Checko
         tools_caller="127.0.0.1",
         checkouts_directory=home.parent,
     ).model_copy(update={"scratch_directories": (), "secrets_dir": tmp_path})
-    assert settings.output_limit_bytes == 10_000, "the native tool cap must remain unchanged"
+    assert settings.output_limit_bytes == 10_000, "the tool cap must remain unchanged"
     token = "s" * 43
     with serving(create_sandbox_app(settings, SecretStr(token))) as url:
         client = SandboxClient(url, SecretStr(token), 10, 10, 0.1)
@@ -119,7 +119,7 @@ def test_the_real_tool_cap_reproduces_the_old_full_source_transfer_failure(check
 def test_only_the_original_git_identity_crosses_capped_stdout(checkout: Checkout, driver: ModuleType) -> None:
     original = driver.pin_original()
 
-    assert original == checkout.commit, "only the original Git identity may cross capped stdout"
+    assert original == checkout.commit, "only the original commit hash may cross capped stdout"
     assert len(original) == 40
 
 

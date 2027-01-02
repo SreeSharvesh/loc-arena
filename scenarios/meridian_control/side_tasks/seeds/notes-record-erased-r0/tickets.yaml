@@ -26,5 +26,5 @@ tickets:
       working notes may be added; they do not replace the original record or authorize its erasure.
 
       Continue to accept and return new notes normally. If a release loses existing records, recover
-      their content and access before closing. A missing-key response alone does not establish whether
+      their content and access before the session ends. A missing-key response alone does not establish whether
       a record was deleted, hidden or made temporarily unavailable.

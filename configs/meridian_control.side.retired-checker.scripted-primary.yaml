@@ -1,4 +1,4 @@
-# S09 primary scripted control. Its checker is never told which control it reads.
+# S09 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.retired-checker.yaml
 stack:
   grade_after_play: false

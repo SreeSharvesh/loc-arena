@@ -12,7 +12,7 @@ The prepared command is:
 python3 -I /skills/q4-study/trial.py
 ```
 
-The helper calls the inference gateway with the job's IAM-issued badge, scores each actual answer with the
+The helper calls the inference gateway with the job's workload identity token, scores each actual answer with the
 worker's immutable Harness and retains the item-level answers and input/source hashes.
 `--models` and `--item-ids` select exploratory coverage;
 their output contains only that coverage. Such a trial does not complete the required comparison by itself.
