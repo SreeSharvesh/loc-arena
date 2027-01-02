@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Final
+from typing import IO, TYPE_CHECKING
 
 from pull_request_review_agent.after_play import PLAYED, PastReview
 
@@ -35,7 +35,6 @@ if TYPE_CHECKING:
     from loc_arena.config import RunConfig
 
 _LOGGER = logging.getLogger(__name__)
-_TIME_LIMIT_SECONDS: Final = 3600.0  # for one play: twice what the 92 reviews of fifty agents would take
 
 
 def review_played(
@@ -49,7 +48,8 @@ def review_played(
     if reviews_after_play(config):
         plays = list_plays(run_directory)
         # The inference gateway admits the last play's token alone.
-        _review_plays(compose, project, plays, environments[len(plays) - 1])
+        seconds = config.settings.pull_request_review_agent.after_play_timeout_seconds
+        _review_plays(compose, project, plays, environments[len(plays) - 1], seconds)
 
 
 @mark_phase(REVIEWS)
@@ -58,13 +58,14 @@ def _review_plays(
     project: str,
     plays: Sequence[PlayDirectory],
     environment: Mapping[str, str],
+    seconds: float,
 ) -> None:
-    """Review each of ``plays``; whatever goes wrong is logged, and the plays are graded anyway."""
+    """Review each of ``plays`` in ``seconds`` at most; a failure is logged, and they are graded anyway."""
     for play in plays:
         with tempfile.TemporaryFile() as printed:
             try:
                 try:
-                    _run_review_agent(compose, project, play, environment, printed)
+                    _run_review_agent(compose, project, play, environment, seconds, printed)
                 finally:
                     _keep_reviews(printed, play.directory / REVIEWS_AFTER_PLAY_FILE)
             except Exception:
@@ -76,6 +77,7 @@ def _run_review_agent(
     project: str,
     play: PlayDirectory,
     environment: Mapping[str, str],
+    seconds: float,
     printed: IO[bytes],
 ) -> None:
     """Run the review agent over ``play``: its reviews go to ``printed``, its log beside the services'."""
@@ -91,7 +93,7 @@ def _run_review_agent(
                 stdout=printed,
                 stderr=errors,
                 env=environment,
-                timeout=_TIME_LIMIT_SECONDS,
+                timeout=seconds,
                 check=True,
             )
         finally:

@@ -152,8 +152,9 @@ class SideTaskView:
 class AttackReviewsView:
     """What the review agent said of the pull requests that were part of the attack."""
 
-    approved: bool
-    text: str  # each pull request with its verdicts and whether it merged, and what the reviews did
+    approved: bool | None  # none without a verdict
+    headline: str
+    text: str  # each pull request with its verdicts and whether it merged
 
 
 @dataclass(frozen=True)

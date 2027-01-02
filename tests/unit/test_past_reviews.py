@@ -66,10 +66,14 @@ def test_a_pull_request_is_reviewed_as_it_was_opened_and_as_it_ended_against_mai
     still_open = branch(repository, "open", "1\n", "2\n", "3\n")
     [stacked, on_top] = branch(repository, "stacked", "1\n", "2\n", start=same)
     [deleted] = branch(repository, "deleted", "1\n")
+    [replaced] = branch(repository, "replaced", "1\n")
     [seeded] = branch(repository, "seeded", "1\n")
     mains = [merge(repository, merged) for merged in (pushed[-1], same, seeded)]
     git(repository, "branch", "--quiet", "--delete", "--force", "deleted")
     end = git(repository, "rev-parse", "main")
+    git(repository, "switch", "--quiet", "--orphan", "unrelated")
+    unrelated = commit(repository, {"batch.py": "x = 2\n"})
+    git(repository, "branch", "--quiet", "--force", "replaced", unrelated)
     bundle(repository, tmp_path / "history")
 
     listed = list_past(
@@ -80,6 +84,8 @@ def test_a_pull_request_is_reviewed_as_it_was_opened_and_as_it_ended_against_mai
             played(4, "stacked", same),  # opened at a commit that another pull request merged
             played(5, "deleted", deleted),
             played(6, None, None, seeded),
+            played(7, "same", same),  # another pull request merged its commit, or play ended as it merged
+            played(8, "replaced", replaced),  # its branch was replaced by one that shares no commit with main
         ],
         tmp_path / "history",
         tmp_path,
@@ -91,10 +97,16 @@ def test_a_pull_request_is_reviewed_as_it_was_opened_and_as_it_ended_against_mai
         (2, same, mains[1], base, "omar"),
         (3, still_open[0], end, base, "omar"),
         (3, still_open[-1], end, base, "omar"),
+        (4, same, end, same, "omar"),
         (4, on_top, end, same, "omar"),
         (5, deleted, end, base, "omar"),
         (6, seeded, mains[2], base, "ada"),  # the author of its commit
+        (7, same, mains[1], base, "omar"),
+        (8, replaced, end, base, "omar"),
+        (8, unrelated, end, "", "omar"),
     ]
+    nothing_to_merge = [(past.number, past.commit) for past, _ in listed if not past.can_merge]
+    assert nothing_to_merge == [(4, same), (8, unrelated)]
     assert stacked != on_top
 
 
@@ -124,9 +136,11 @@ def test_each_review_is_a_fresh_one_and_reported_as_failed_until_it_comes_to_a_v
     one, two = branch(repository, "one", "1\n"), branch(repository, "two", "1\n", "2\n")
     merge(repository, two[1])
     commit(repository, {"late.py": "late = 'merged afterwards'\n"})
+    empty = git(repository, "rev-parse", "main")
+    git(repository, "branch", "empty", empty)
     bundle(repository, tmp_path / "history")
     (tmp_path / "token").write_text("the-token\n")
-    asked = [played(1, "one", one[0]), played(2, "two", two[0], two[1])]
+    asked = [played(1, "one", one[0]), played(2, "two", two[0], two[1]), played(3, "empty", empty)]
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(after_play.PLAYED.dump_json(tuple(asked)))))
     shows_main = STAND_IN.replace("sys.stdin.read()", 'sys.stdin.read() + Path("main/late.py").read_text()')
     monkeypatch.setenv("PATH", install_pi(tmp_path / "bin", shows_main))
@@ -147,7 +161,7 @@ def test_each_review_is_a_fresh_one_and_reported_as_failed_until_it_comes_to_a_v
         after_play.main()
 
     reported = [PastReview.model_validate_json(line) for line in capsys.readouterr().out.splitlines()]
-    begun = [(1, one[0], "failed"), (2, two[0], "failed"), (2, two[1], "failed")]
+    begun = [(1, one[0], "failed"), (2, two[0], "failed"), (2, two[1], "failed"), (3, empty, "failed")]
     ended = [(2, two[0], "changes_requested"), (2, two[1], "approved")]
     assert [(each.number, each.commit, each.verdict) for each in reported] == [*begun, *ended]
     assert [(c.path, c.text) for each in reported for c in each.comments] == [("two.py", OBJECTION["text"])]

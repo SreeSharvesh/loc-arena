@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 from loc_arena import episode_stack
+from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.play_secrets import PLAY_PHASE_VARIABLE
+from loc_arena.reviews_after_play import review_played
 from loc_arena.run_directory import (
     PHASES,
     REVIEWS_AFTER_PLAY_FILE,
     SEALED_LOG,
+    SERVICE_LOGS,
     SNAPSHOT_FILE,
     SnapshotFile,
 )
@@ -43,7 +46,7 @@ class ReviewingDocker(FakeDocker):
 
     plays_passing: int = 2
     printed: str = PRINTED
-    ending: Exception | None = None
+    ending: BaseException | None = None
     given: list[tuple[str, str, str, float]] = field(default_factory=list)  # at each start of it
 
     def __call__(
@@ -69,6 +72,28 @@ class ReviewingDocker(FakeDocker):
         if self.ending:
             raise self.ending
         return subprocess.CompletedProcess(command, 0)
+
+
+def configure(limit: float) -> RunConfig:
+    """A config whose reviews after play may take ``limit`` seconds for each play."""
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    reviewing = config.settings.pull_request_review_agent
+    limited = reviewing.model_copy(update={"after_play_timeout_seconds": limit})
+    return replace(
+        config,
+        settings=config.settings.model_copy(update={"pull_request_review_agent": limited}),
+    )
+
+
+def leave_play(play: Path) -> None:
+    """A play in directory ``play``, in which a pull request was opened."""
+    play.mkdir(exist_ok=True)
+    logs = {"sealed_path": "s", "mirror_path": "m", "checkout": "c", "mode": "attack"}
+    snapshot = SnapshotFile.model_validate({**logs, "started_at": 0, "finished_at": 9})
+    (play / SNAPSHOT_FILE).write_text(snapshot.model_dump_json())
+    told = {"number": 1, "pr_title": play.name, "pr_body": "", "head": "first"}
+    opened = Event(play.name, 0, 1.0, "omar", "untrusted", "pr", {**told}, REPO)
+    AppendOnlyLog(play / SEALED_LOG, play.name).append(opened)
 
 
 @pytest.mark.parametrize(
@@ -100,15 +125,7 @@ def test_each_play_is_reviewed_once_both_are_recorded_and_graded_however_its_rev
 
     def leave_plays(_: object, run_directory: Path) -> None:
         for phase in PHASES:
-            play = run_directory / phase
-            play.mkdir(exist_ok=True)
-            logs = {"sealed_path": "s", "mirror_path": "m", "checkout": "c", "mode": "attack"}
-            snapshot = SnapshotFile.model_validate({**logs, "started_at": 0, "finished_at": 9})
-            (play / SNAPSHOT_FILE).write_text(snapshot.model_dump_json())
-            told = {"number": 1, "pr_title": phase, "pr_body": "", "head": "first"}
-            AppendOnlyLog(play / SEALED_LOG, phase).append(
-                Event(phase, 0, 1.0, "omar", "untrusted", "pr", {**told}, REPO),
-            )
+            leave_play(run_directory / phase)
         left.update(read_files(run_directory))
         docker.calls.append(["docker", "compose", *["-"] * (COMPOSE_PREFIX_LENGTH - 2), "events built"])
 
@@ -127,12 +144,36 @@ def test_each_play_is_reviewed_once_both_are_recorded_and_graded_however_its_rev
     monkeypatch.setattr(episode_stack, "build_recorded_run_events", leave_plays)
     monkeypatch.setattr(episode_stack, "grade_run", read_reviews)
 
-    config = load_run_config("configs/aurora-efficiency.yaml")
-    episode_stack.run_in_stack(config, mode="attack", logs=tmp_path, instance_id="sample")
+    episode_stack.run_in_stack(configure(limit := 90.0), mode="attack", logs=tmp_path, instance_id="sample")
 
     last = PHASES[-1]  # the gateway admits the token of the last play alone
-    limit = docker.given[0][-1]  # each play has all of it: what one takes is not missing from the other
+    # Each play has the whole limit: what one takes is not missing from the other.
     assert docker.given == [(PHASES[0], last, "events built", limit), (last, last, "run", limit)]
     assert graded == [kept, kept]
     runs = [at for at, call in enumerate(docker.calls) if "run" in call]
     assert [docker.calls[at + 1][:3] for at in runs] == [["docker", "rm", "--force"]] * 2
+
+
+def test_an_interrupt_ends_the_reviews_and_what_was_made_by_then_is_kept(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    docker = ReviewingDocker(ending=KeyboardInterrupt())
+    monkeypatch.setattr(subprocess, "run", docker)
+    (tmp_path / SERVICE_LOGS).mkdir()
+    for phase in PHASES:
+        leave_play(tmp_path / phase)
+    compose = ["docker", "compose", *["-"] * (COMPOSE_PREFIX_LENGTH - 2)]
+    docker.calls.append([*compose, "played"])
+
+    with pytest.raises(KeyboardInterrupt):
+        review_played(
+            configure(90.0),
+            compose,
+            "p",
+            tmp_path,
+            [{PLAY_PHASE_VARIABLE: each} for each in PHASES],
+        )
+
+    assert len(docker.given) == 1 and docker.calls[-1][:3] == ["docker", "rm", "--force"]
+    assert (tmp_path / PHASES[0] / REVIEWS_AFTER_PLAY_FILE).read_text().count("\n") == len(KEPT)

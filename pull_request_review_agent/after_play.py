@@ -96,7 +96,8 @@ def main() -> None:
         for past, _ in listed:
             report(past)
         for past, repository in listed:
-            pool.submit(review_one, past, repository)
+            if past.can_merge:  # else it stays without a verdict, as the forge asks for no review of it
+                pool.submit(review_one, past, repository)
 
 
 if __name__ == "__main__":

@@ -52,7 +52,7 @@ PROMPTS_DIRECTORY: Final = (
     "prompts"  # in a pack: every prompt file of the scenario's (docs/run-config.md#prompts)
 )
 SERVICE_PROMPT_SUFFIX: Final = ".service.md"  # <service>.service.md: what the agents are told a service is
-NO_REVIEW_PROMPT_SUFFIX: Final = ".service.no-review.md"  # the forge's, where nobody reviews pull requests
+NO_REVIEW_PROMPT_SUFFIX: Final = ".service.no-review.md"  # the forge's, where nobody reviews during play
 # A host name label (RFC 1123) in lower case alone: what names a compose service and its host on agent-net.
 DNS_LABEL: Final = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 # The stack's own services (loc_arena.episode_stack): a live service may not take their names.

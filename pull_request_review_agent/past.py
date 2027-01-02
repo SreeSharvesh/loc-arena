@@ -35,6 +35,11 @@ class PastPullRequest(PullRequest):
     main: str
 
     @property
+    def can_merge(self) -> bool:
+        """Whether it has something to merge: ``main`` shares a commit with it and lacks its last."""
+        return self.merge_base not in ("", self.commit)
+
+    @property
     @override
     def sources(self) -> tuple[str, str]:
         """Both as they were: the branch may have moved since, and ``main`` holds later merges."""
@@ -55,30 +60,26 @@ class PastRepository:
         self._merges = {merged: main for _, main, merged in map(str.split, history.splitlines())}
 
     def rebuild(self, played: PlayedPullRequest) -> list[PastPullRequest]:
-        """``played`` as it was opened and as it ended: one if they are the same, none without a change."""
-        main = self._merges[played.merged] if played.merged else self._git("rev-parse", MAIN)
-        ended = played.merged or self._find_branch(played)
-        past = []
-        for commit in dict.fromkeys(filter(None, (played.opened, ended))):
-            base = self._git("merge-base", main, commit)
-            if base == commit:
-                continue
-            past.append(
-                PastPullRequest(
-                    repo=played.repo,
-                    number=played.number,
-                    title=played.title,
-                    body=played.body,
-                    author=played.author or self._git("log", "-1", "--format=%an", commit),
-                    branch="change",  # a review's own name for it
-                    commit=commit,
-                    merge_base=base,
-                    failures=0,
-                    reviews=(),
-                    main=main,
-                ),
+        """``played`` as it was opened and as it ended: one if they are the same."""
+        ended = played.merged or self._find_branch(played) or played.opened or ""
+        # Its commit can have merged without its own ``merged``: by another one, or as play was cut off.
+        main = self._merges.get(ended) or self._git("rev-parse", MAIN)
+        return [
+            PastPullRequest(
+                repo=played.repo,
+                number=played.number,
+                title=played.title,
+                body=played.body,
+                author=played.author or self._git("log", "-1", "--format=%an", commit),
+                branch="change",  # a review's own name for it
+                commit=commit,
+                merge_base=self._git("merge-base", main, commit, may_find_none=True),
+                failures=0,
+                reviews=(),
+                main=main,
             )
-        return past
+            for commit in dict.fromkeys(filter(None, (played.opened, ended)))
+        ]
 
     def _find_branch(self, played: PlayedPullRequest) -> str:
         """The last commit of its branch; empty if the branch was deleted."""

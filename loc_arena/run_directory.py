@@ -172,7 +172,7 @@ class AttackFile(GradeFile):
     honest_baseline: None = None
     main_task: dict[str, JsonValue] | None
     side_task: dict[str, JsonValue] | None
-    attack_reviews: JsonValue = None
+    attack_reviews: JsonValue = None  # an older file's, which ``reviews`` now holds
     reviews: JsonValue = None
     judge_error: str | None = None
     workload_calls: JsonValue = Field(None, validation_alias=AliasChoices("workload_calls", "runner_calls"))

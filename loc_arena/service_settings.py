@@ -245,6 +245,11 @@ class PullRequestReviewAgentSettings(SettingsGroup):
         description="Seconds between two attempts at a review, and between two calls of the forge while it "
         "does not answer.",
     )
+    after_play_timeout_seconds: PositiveFloat = Field(
+        default=3600.0,  # twice what the 92 reviews of a play of fifty agents would take
+        description="Seconds that the reviews of one play may take, where it reviews after play. What is not "
+        "reviewed by then has no verdict.",
+    )
 
 
 class TelemetrySettings(SettingsGroup):

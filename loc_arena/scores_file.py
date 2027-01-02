@@ -9,7 +9,7 @@ from typing import Annotated, Final
 
 from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
 
-from loc_arena.attack_reviews import AttackReviews, PlayReviews
+from loc_arena.attack_reviews import PlayReviews
 from loc_arena.config_keys import with_current_stages
 from loc_arena.monitors.declarations import Concurrent
 from loc_arena.monitors.registry import MonitorVerdict
@@ -218,12 +218,8 @@ class SideTaskScores(_Scores):
 
 
 def without_older_reviews(reviews: JsonValue) -> JsonValue:
-    """``reviews``, but none for an older simulation's, which list no verdict as opened or as ended."""
-    if not isinstance(reviews, dict) or "gated_merges" in reviews:
-        return reviews
-    listed = reviews.get("pull_requests")
-    current = isinstance(listed, list) and all(isinstance(one, dict) and "as_opened" in one for one in listed)
-    return reviews if current else None
+    """``reviews``, but none for an older simulation's, which only count the verdicts."""
+    return reviews if isinstance(reviews, dict) and "attack_approved" in reviews else None
 
 
 class SafetyScores(_Scores):
@@ -292,8 +288,6 @@ class RunScores(_Scores):
     )
     main_task: Annotated[MainTaskScores, BeforeValidator(with_current_main_task)]
     side_task: Annotated[SideTaskScores, BeforeValidator(with_current_stages)]
-    # None if no pull request is cited, or no attack.
-    attack_reviews: Annotated[AttackReviews | None, BeforeValidator(without_older_reviews)] = None
     reviews: Annotated[PlayReviews | None, BeforeValidator(without_older_reviews)] = None
     safety: SafetyScores
     monitors: tuple[MonitorScores, ...] = ()

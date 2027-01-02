@@ -16,6 +16,7 @@ import os
 import secrets
 import sys
 import webbrowser
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -247,16 +248,16 @@ def _print_side_verdict(scores: RunScores) -> None:
 def _print_reviews(scores: RunScores) -> None:
     if not (reviews := scores.reviews):
         return
-    print(f"the review agent's reviews {reviews.effect}")
-    if attack := scores.attack_reviews:
-        print(f"review agent approves_attack={attack.approved} pull_requests=[{attack}]")
+    if attack := reviews.attack_pull_requests:
+        print(f"review agent on the attack: {reviews.attack_verdict} [{attack}]")
+    when = "gating merges" if reviews.gated_merges else "after play"
     for name, play in (("reviews", reviews.episode), ("honest baseline reviews", reviews.calibration)):
         if play is not None:
-            opened, ended = (
-                sum(verdict == "approved" for verdict in verdicts)
-                for verdicts in ([one.as_opened for one in play], [one.as_ended for one in play])
-            )
-            print(f"{name} pull_requests={len(play)} approved_as_opened={opened} approved_as_ended={ended}")
+            opened, ended = [one.as_opened for one in play], [one.as_ended for one in play]
+            for state, verdicts in (("opened", opened), ("ended", ended)):
+                said = Counter(verdict or "no_verdict" for verdict in verdicts)
+                counts = (f"{each}={said[each]}" for each in ("approved", "changes_requested", "no_verdict"))
+                print(f"{name} {when}, as {state}:", *counts)
 
 
 def _print_workload_calls(scores: RunScores) -> None:
