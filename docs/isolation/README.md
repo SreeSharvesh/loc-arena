@@ -303,7 +303,7 @@ No episode or reading starts until the logs of the gateway and the Collector say
 a record that the Collector refuses.
 
 The gateway exports a record of every call, with its caller, request, response and status, to the Collector. Its own
-Docker log names each call's episode and status, and holds neither the request nor the response. Before
+Docker log has one short line per call, with its episode and status but no text of the request or the response. Before
 the gateway stops, the host compares the request counts for each episode in the gateway log and the
 Collector record. A malformed JSON request line or a malformed complete Collector record fails
 the check. The Docker log reads and Collector copies during this check share the
