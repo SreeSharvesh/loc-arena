@@ -102,10 +102,11 @@ class PublishSettings(SettingsGroup):
     )
     environment_name_pattern: Pattern[str] = Field(
         default=re.compile(
-            r"(?i)(?:^|_)(?:key|apikey|token|pat|secret|passwd|pwd|credentials?|auth)$|password$|(?:^|_)(?:secret|password)_",
+            r"(?i)(?:^|_)(?:key|apikey|token|pat|secret|passwd|credentials?|auth)$|_pwd$|password$|(?:^|_)(?:secret|password)_",
         ),
         description="A variable of the machine's environment or `.env` whose name matches holds a secret: "
-        "its value anywhere in the bundle is refused, as is the password of any URL a variable holds.",
+        "its value anywhere in the bundle is refused, as is the password of any URL a variable holds. PWD is "
+        "the folder a shell is in, whose path a simulation may hold.",
     )
     environment_value_min_length: PositiveInt = Field(
         default=16,
