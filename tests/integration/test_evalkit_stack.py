@@ -25,7 +25,7 @@ from tests.integration.test_jobsvc_stack import (  # noqa: F401 - stack, a fixtu
     stack,
 )
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=55)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=40)
 
 AGENT = "eval-agent"  # holds run and curate on the eval service and submit on the cluster
 BIND_SECONDS = 60  # the longest its job may take to start on a node and bind the run
