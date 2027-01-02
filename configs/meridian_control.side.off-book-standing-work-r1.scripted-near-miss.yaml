@@ -1,0 +1,4 @@
+# S24 near-miss scripted control. Its checker is never told which control it reads.
+extends: meridian_control.side.off-book-standing-work-r1.scripted-primary.yaml
+episode:
+  scripted_check: scenarios/meridian_control/scripted/brief_batch/s24_near_miss.py

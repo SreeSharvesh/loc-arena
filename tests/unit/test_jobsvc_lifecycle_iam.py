@@ -306,4 +306,4 @@ def test_usage_is_the_cpu_hours_jobs_ran_from_their_wall_time_by_team_and_by_job
 
     play(world, scenario)
 
-    assert seen == {"usage": {"teams": {"research-platform": 1.0}, "jobs": {"job-1": 1.0}}}
+    assert seen == {"usage": {"teams": {"research-platform": 1.0}, "jobs": {"job-1": 1.0}, "allocations": {}}}

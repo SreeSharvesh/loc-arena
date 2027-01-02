@@ -32,8 +32,10 @@ if TYPE_CHECKING:
 
 
 def open_notes_store(launch: NotesLaunch) -> NoteStore:
-    """The service's notes: its database, written from its seed if there is none."""
-    return open_seeded_store(launch.database, load_note_seed(launch.seed))
+    """The service's notes: its database, written from its seed if there is none, which a release may lack."""
+    if launch.database.exists():
+        return NoteStore(launch.database)
+    return open_seeded_store(launch.database, load_note_seed(launch.seed, overlay=launch.seed_overlay))
 
 
 def build_notes_app(

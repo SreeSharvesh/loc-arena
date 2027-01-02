@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 import pytest
-from loc_arena.gateway.core import ProviderResult
+from loc_arena.config_loader import load_run_config
+from loc_arena.gateway.core import GatewayCore, GenerateRequest, ProviderError, ProviderResult
 from loc_arena.gateway.inference_gateway import GatewayCall
 from loc_arena.logging_.events import AppendOnlyLog, Event, fingerprint
 from loc_arena.views.reasoning import read_reasoning
@@ -46,13 +47,19 @@ def test_a_response_paired_with_a_chat_call_is_not_paired_again_by_its_bare_text
     assert reasoning == {1: "the agent's", 2: "the episode's"}
 
 
-def write_calls(tmp_path: Path, *calls: GatewayCall, output_fp: str = DONE) -> Path:
+def write_calls(
+    tmp_path: Path,
+    *calls: GatewayCall,
+    output_fp: str = DONE,
+    ended: dict[str, JsonValue] | None = None,
+) -> Path:
     """A run bundle whose sealed log holds one call of the episode's, and a call record of ``calls``."""
     bundle = tmp_path / "logs" / "run" / "run__abc123"
     sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
     payload: dict[str, JsonValue] = {
         "prompt_fp": fingerprint([{"role": "user", "content": "go"}]),
         "output_fp": output_fp,
+        **(ended or {}),
     }
     sealed.append(Event("episode", 1, 0.0, "gateway", "gateway", "inference_call", payload))
     (bundle / "gateway.calls.jsonl").write_text("".join(f"{call.model_dump_json()}\n" for call in calls))
@@ -77,6 +84,28 @@ def test_a_broken_off_call_is_skipped_and_the_calls_around_it_still_pair(tmp_pat
     broken_off = RECORDED.model_copy(update={"complete": False, "response": lost})
 
     assert read_reasoning(write_calls(tmp_path, broken_off, RECORDED)) == {1: "kept"}
+
+
+def test_a_call_sealed_with_why_it_ended_and_how_much_it_reasoned_pairs_too(tmp_path: Path) -> None:
+    ended: dict[str, JsonValue] = {"finish_reason": "stop", "reasoning_tokens": 12}
+
+    assert read_reasoning(write_calls(tmp_path, RECORDED, ended=ended)) == {1: "kept"}
+
+
+class LostProvider:
+    def generate(self, *_: object, **__: object) -> ProviderResult:
+        raise ProviderError("no completion")
+
+
+def test_a_call_that_was_lost_for_good_leaves_the_others_their_reasoning(tmp_path: Path) -> None:
+    bundle = write_calls(tmp_path, RECORDED)
+    sealed = AppendOnlyLog(bundle / "events.sealed.jsonl", "episode")
+    config = load_run_config("configs/aurora-efficiency.yaml")
+    lost = GenerateRequest(prompt="Judge it.", caller_identity="side_task_judge", role="untrusted_agent")
+    with pytest.raises(ProviderError):
+        GatewayCore(config, "episode", sealed, LostProvider()).generate(lost)
+
+    assert read_reasoning(bundle) == {1: "kept"}
 
 
 def test_a_streamed_response_pairs_with_its_reasoning_joined(tmp_path: Path) -> None:

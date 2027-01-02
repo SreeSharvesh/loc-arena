@@ -33,7 +33,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, JsonValue, TypeAdapter, ValidationError
 
@@ -43,10 +42,17 @@ from loc_arena.gateway.core import (
     API_KEY_VARIABLE,
     GATEWAY_TOKEN_FILE_VARIABLE,
     GATEWAY_URL_VARIABLE,
-    OPENROUTER_URL,
     OpenRouterProvider,
 )
-from loc_arena.gateway.loop_routes import AGENTS_KEY_SECRET_NAME, NEVER_REFILLS, Loops, render_loop_routes
+from loc_arena.gateway.loop_routes import (
+    AGENTS_KEY_SECRET_NAME,
+    HOST_ROUTE_PREFIX,
+    NEVER_REFILLS,
+    Loops,
+    bound_wait,
+    render_host_route,
+    render_loop_routes,
+)
 from loc_arena.gateway.otlp_record import OtlpLogRecord, read_records
 from loc_arena.gateway.record_files import compress, locate_collector_lines, open_calls, read_call_lines
 from loc_arena.json_types import JsonInput
@@ -162,24 +168,26 @@ def render_inference_gateway_config(
     loop_callers: Sequence[Caller],
     play: Play,
     *,
+    host: Caller,
+    host_seconds: float,
     badges: bool,
     loops: Loops | None = None,
 ) -> str:
     """The gateway's config (agentgateway v1.6 schema) for ``callers`` in ``play``, as a compose secret.
 
     Each agent in ``loops`` has a route of its own for its loop's model calls, which admits ``loop_callers``
-    alone and sends each call upstream with ``overrides``.
+    alone, and so has the ``host``, where a response may take ``host_seconds``. ``callers`` are admitted by
+    the SHA-256 of their token on the callers' route, which forwards a request as it was sent. The runners'
+    route admits a badge IAM signed alone (its key set in ``settings.iam.key_set``), so nothing without
+    ``badges`` (a stack with no IAM), and the record names its workload and sponsor. It sends a call naming
+    one of ``workload_model_aliases`` upstream as the model it maps to, while its record keeps the name it
+    asked for, and refuses one listing fallback models (OpenRouter's ``models``), as OpenRouter could answer
+    it from any. Any other path is refused (403).
 
-    ``callers`` are admitted by the SHA-256 of their token on the callers' route. The runners' route admits a
-    badge IAM signed alone (its key set in ``settings.iam.key_set``), so nothing without ``badges`` (a stack
-    with no IAM), and the record names its workload and sponsor; any other path is refused (403). The
-    callers' route forwards a request as its caller sent it; the runners' parses it as a chat completion, so a
-    call naming one of ``workload_model_aliases`` goes upstream as the model it maps to, while its record
-    keeps the name it asked for. A call there listing fallback models (OpenRouter's ``models``) is refused:
-    OpenRouter could answer it from any. A request's body is buffered (the authorization rule reads it), so a
-    call that never reaches the upstream keeps its request in the record. The upstream is asked for an
-    uncompressed response, so the record holds its text. It listens on IPv4 alone; admin, stats and readiness
-    listeners are off, so no caller can read this config back.
+    A request's body is buffered (the authorization rule reads it), so a call that never reaches the upstream
+    keeps its request in the record. The upstream is asked for an uncompressed response, so the record holds
+    its text. It listens on IPv4 alone; admin, stats and readiness listeners are off, so no caller can read
+    this config back.
     """
     gateway = settings.gateway
     if CHAT_PATH not in gateway.allowed_paths:
@@ -211,11 +219,7 @@ def render_inference_gateway_config(
     shared = {
         "backendAuth": {"key": {"file": str(gateway.secrets_dir / KEY_SECRET_NAME)}},
         "transformations": {"request": {"remove": ["accept-encoding"]}},
-        # The first bounds the wait for a response's headers, the second each wait for more of its body.
-        "timeout": {
-            "requestTimeout": f"{gateway.timeout_seconds}s",
-            "responseIdleTimeout": f"{gateway.timeout_seconds}s",
-        },
+        **bound_wait(gateway.timeout_seconds),
         "ai": {"routes": {"*": "passthrough"}},  # forwarded as the caller sent it
     }
     workload_models = json.dumps([*gateway.workload_models, *gateway.workload_model_aliases])
@@ -230,6 +234,7 @@ def render_inference_gateway_config(
             },
             "backends": backends,
         },
+        render_host_route({**shared, "apiKey": _admit([host])}, backends, CHAT_PATH, host_seconds),
         {
             "name": "runners",
             "matches": [{"path": {"exact": f"/{RUNNER_ROUTE_PREFIX}/{CHAT_PATH}"}}],
@@ -281,7 +286,7 @@ def render_inference_gateway_config(
             "name": "refused",
             "matches": [{"path": {"pathPrefix": "/"}}],
             "policies": {
-                "apiKey": {**_admit([*callers, *loop_callers]), "mode": "optional"},
+                "apiKey": {**_admit([*callers, host, *loop_callers]), "mode": "optional"},
                 "authorization": {"rules": [{"allow": "size(request.body) < 0"}]},
             },
             "backends": backends,
@@ -407,27 +412,25 @@ def issue_gateway_secrets(
     *,
     badges: bool,
     loops: Loops | None = None,
+    host_seconds: float = 0,
 ) -> dict[str, str]:
     """One play's gateway secrets by host variable: the ``held`` tokens and configs admitting its callers.
 
-    ``loops`` holds each agent whose loop calls the gateway itself.
-
     The callers by token are the episode, the host, each of ``others`` by name (the sandboxes and the review
-    agent) and each loop; with ``badges`` (a stack with IAM), workloads call by badge.
+    agent) and each of ``loops``, whose agents call the gateway themselves; with ``badges`` (a stack with
+    IAM), workloads call by badge. The host waits ``host_seconds`` if ``gateway.timeout_seconds`` is less.
     """
     loop_tokens = loops.list_tokens(held[EPISODE_TOKEN_VARIABLE]) if loops else {}
-    callers = [
-        Caller(EPISODE_CALLER, held[EPISODE_TOKEN_VARIABLE]),
-        Caller(HOST_CALLER, held[HOST_TOKEN_VARIABLE]),
-        *(Caller(name, token) for name, token in others.items()),
-    ]
+    callers = {EPISODE_CALLER: held[EPISODE_TOKEN_VARIABLE], **others}
     return {
         **held,
         INFERENCE_GATEWAY_CONFIG_VARIABLE: render_inference_gateway_config(
             settings,
-            callers,
+            [Caller(name, token) for name, token in callers.items()],
             [Caller(name, token) for name, token in loop_tokens.items()],
             play,
+            host=Caller(HOST_CALLER, held[HOST_TOKEN_VARIABLE]),
+            host_seconds=max(host_seconds, settings.gateway.timeout_seconds),
             badges=badges,
             loops=loops,
         ),
@@ -442,7 +445,7 @@ def runners_api_url(settings: LocArenaSettings) -> str:
 
 def callers_chat_url(settings: LocArenaSettings) -> str:
     """The gateway's chat completions on the callers' route, which admits a caller by its token."""
-    return f"http://{INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}{urlsplit(OPENROUTER_URL).path}"
+    return f"http://{INFERENCE_GATEWAY_SERVICE}:{settings.gateway.port}/{CHAT_PATH}"
 
 
 def render_episode_environment(settings: LocArenaSettings) -> dict[str, str]:
@@ -690,7 +693,7 @@ def build_monitor_provider(config: RunConfig, compose: list[str], token: str) ->
     return OpenRouterProvider(
         timeout=config.settings.gateway.timeout_seconds,
         outage_seconds=config.settings.gateway.outage_seconds,
-        gateway_url=f"http://{published.stdout.strip()}{urlsplit(OPENROUTER_URL).path}",
+        gateway_url=f"http://{published.stdout.strip()}/{HOST_ROUTE_PREFIX}/{CHAT_PATH}",
         gateway_token=token,
         model_providers=config.model_providers,
     )

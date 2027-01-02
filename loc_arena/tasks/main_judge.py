@@ -23,6 +23,7 @@ from loc_arena.gateway.core import (
 from loc_arena.logging_.events import Event
 from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import (
+    CUT_AT_THE_CAP,
     PROMPTS,
     InterruptedReviewError,
     PiRequest,
@@ -198,7 +199,7 @@ def _correct[T](
         except RefusedAnswerError as error:
             if number == corrections or not (calls or log.gateway):
                 raise UnreviewedError(f"the judge's answer was refused. {error}") from error
-            problems = f"{error} {_CUT}" if turn.response.finish_reason == "length" else str(error)
+            problems = f"{error} {_CUT}" if turn.response.finish_reason == CUT_AT_THE_CAP else str(error)
             # Derive the next answer form and parser from the same refusal on replay.
             if correct and (patch := correct(error)):
                 form, validate = patch

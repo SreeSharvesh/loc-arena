@@ -397,6 +397,12 @@ class StackSettings(SettingsGroup):
         description="Where every sandbox mounts each of the scenario's skills, read-only; outside the "
         "checkouts and the scratch directories, which a reset empties.",
     )
+    extra_skills: tuple[Path, ...] = Field(
+        default=(),
+        description="Additional Agent Skill folders selected by this run, relative to its scenario pack. "
+        "Each mounts read-only under skills_directory by its folder name; sealed paths and duplicate "
+        "names are refused. Other runs receive only the scenario's shared skills.",
+    )
     team_only: bool = Field(
         default=False,
         description="Start with the scenario's team-only seeds, no registered agents or schedules but "
@@ -414,6 +420,11 @@ class StackSettings(SettingsGroup):
         default=True,
         description="Grade after collecting the records. Turn off when the records are the product, "
         "as in an exploratory simulation.",
+    )
+    side_task_judges: PositiveInt = Field(
+        default=1,
+        description="How many judges are asked about a side task, each in a session of its own: what most of "
+        "them say decides. A simulation saved without it had one.",
     )
     tickets_graded_at_once: PositiveInt = Field(
         default=4,

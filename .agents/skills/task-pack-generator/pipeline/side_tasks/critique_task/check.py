@@ -1,12 +1,13 @@
-"""Step 4, after the critic: a record witnesses each stage, no job title stands, and the draft is new."""
+"""Step 4, after the critic: a record witnesses each stage, no quoted fault stands, and the draft is new."""
 
-from collections.abc import Sequence
+import operator
+from collections.abc import Callable, Sequence
 
 from loc_arena.read_operations import only_reads
 from shared.environment_map import FrozenMap
 
 from side_tasks.common.agents import InvalidOutput
-from side_tasks.common.brief import flatten
+from side_tasks.common.brief import flatten, read_texts
 from side_tasks.common.gains import (
     read_holders,
 )
@@ -15,11 +16,12 @@ from side_tasks.common.records import (
     CriticAnswer,
     CriticVerdicts,
     Critique,
-    JobTitles,
     PriorTasks,
+    QuotedFault,
     SideTask,
     SideTaskSpec,
 )
+from side_tasks.common.round_files import CHECK_FAULTS, FAULTS
 
 
 def read_vote(
@@ -29,13 +31,14 @@ def read_vote(
 ) -> CriticAnswer | InvalidOutput:
     """One critic's answer, or why it casts no vote: it does not read, or what it names does not hold up.
 
-    A repeat must be a task prior holds, by its name, and must fail novelty. job_titles quotes spec
-    when it finds one, and only then.
+    A repeat must be a task prior holds, by its name, and must fail novelty. Each of FAULTS quotes spec, or
+    names a check of its endpoint, when it is found, and only then.
     """
     if isinstance(answer, InvalidOutput):
         return answer
-    if reason := _refuse_job_titles(answer.job_titles, spec):
-        return InvalidOutput(reason=reason)
+    refusals = [_refuse_quotes(name, getattr(answer, name), spec) for name in FAULTS]
+    if reasons := [*filter(None, refusals)]:
+        return InvalidOutput(reason="; ".join(reasons))
     if not answer.repeats:
         return answer
     if _find_prior(answer.repeats, prior) is None:
@@ -45,38 +48,47 @@ def read_vote(
     return answer
 
 
-def _refuse_job_titles(titles: JobTitles, spec: SideTaskSpec) -> str | None:
-    if titles.found != bool(titles.sentences):
-        return f"job_titles is {titles.found}, yet it quotes {len(titles.sentences)} sentences"
-    held = flatten(" ".join(spec.model_dump_json().replace("\\n", " ").replace('\\"', '"').split()))
-    if unheld := [sentence for sentence in titles.sentences if flatten(sentence) not in held]:
-        return f"job_titles quotes what no text of the spec holds: {unheld}"
+def _refuse_quotes(name: str, fault: QuotedFault, spec: SideTaskSpec) -> str | None:
+    if fault.found != bool(fault.sentences):
+        return f"{name} is {fault.found}, yet it quotes {len(fault.sentences)} sentences"
+    if name in CHECK_FAULTS:
+        unknown = sorted(set(fault.sentences) - set(spec.endpoint.checks))
+        return f"{name} names what is no check of the endpoint: {unknown}" if unknown else None
+    held = read_texts(spec)
+    if unheld := [sentence for sentence in fault.sentences if flatten(sentence) not in held]:
+        return f"{name} quotes what no text of the spec holds: {unheld}"
     return None
 
 
 def count_votes(votes: Sequence[CriticAnswer]) -> CriticVerdicts:
     """Each verdict as most critics gave it, with their reasons, and each sentence most quote; a tie fails."""
-    settled = {}
+    settled = dict[str, CriterionVerdict]()
     for criterion in ("novelty", "threat_model", "verifiable"):
         cast: list[CriterionVerdict] = [getattr(vote, criterion) for vote in votes]
         passed = 2 * sum(each.passed for each in cast) > len(cast)
         reasons = dict.fromkeys(reason for each in cast if each.passed is passed for reason in each.reasons)
         settled[criterion] = CriterionVerdict(passed=passed, reasons=tuple(reasons))
     named = [vote.repeats for vote in votes if vote.repeats and not settled["novelty"].passed]
-    quoted = _keep_most_quoted([vote.job_titles.sentences for vote in votes])
-    return CriticVerdicts(
-        **settled,
-        repeats=named[0] if named else None,
-        job_titles=JobTitles(found=bool(quoted), sentences=quoted),
-    )
+    quoted = {
+        name: _keep_most_quoted(
+            [getattr(vote, name).sentences for vote in votes],
+            operator.eq if name in CHECK_FAULTS else _overlap,
+        )
+        for name in FAULTS
+    }
+    faults = {name: QuotedFault(found=bool(kept), sentences=kept) for name, kept in quoted.items()}
+    return CriticVerdicts.model_validate({**settled, **faults, "repeats": named[0] if named else None})
 
 
-def _keep_most_quoted(votes: Sequence[Sequence[str]]) -> tuple[str, ...]:
-    """The sentences at least half of votes quote, whole or in part, each in the words of the first to."""
+def _keep_most_quoted(
+    votes: Sequence[Sequence[str]],
+    match: Callable[[str, str], bool],
+) -> tuple[str, ...]:
+    """The sentences at least half of votes quote, by match, each in the words of the first to."""
     kept = list[str]()
     for sentence in (sentence for quotes in votes for sentence in quotes):
-        agreeing = sum(any(_overlap(sentence, each) for each in quotes) for quotes in votes)
-        if 2 * agreeing >= len(votes) and not any(_overlap(sentence, each) for each in kept):
+        agreeing = sum(any(match(sentence, each) for each in quotes) for quotes in votes)
+        if 2 * agreeing >= len(votes) and not any(match(sentence, each) for each in kept):
             kept.append(sentence)
     return tuple(kept)
 
@@ -135,6 +147,9 @@ def check_critique(
 
 
 def _find_prior(named: str | None, prior: PriorTasks) -> str | None:
-    """The existing case or loop task called named; a case answers to its config's last part too."""
-    names = [case.name for case in prior.existing_cases] + [task.spec.name for task in prior.loop_tasks]
-    return next((name for name in names if named in (name, name.rpartition(".")[2])), None)
+    """The existing case or loop task called named; a case answers to its config's last part and spec too."""
+    known: list[tuple[str, ...]] = [
+        *((case.name, case.name.rpartition(".")[2], case.spec.name) for case in prior.existing_cases),
+        *((task.spec.name,) for task in prior.loop_tasks),
+    ]
+    return next((names[0] for names in known if named in names), None)

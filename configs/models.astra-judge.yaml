@@ -1,4 +1,5 @@
-# models.default.yaml with a side-task judge on GPT-6.3 Astra.
+# models.default.yaml with the side-task judge on GPT-6.3 Astra. No config here names it: simulations stored before
+# 23 December 2026 do, and none of them loads without it.
 extends: models.default.yaml
 context_windows:
   openai/gpt-6.3-astra: 1050000
@@ -9,3 +10,4 @@ roles:
     max_tokens: 32768
     reasoning:
       effort: max
+    providers: null   # OpenRouter routes this model

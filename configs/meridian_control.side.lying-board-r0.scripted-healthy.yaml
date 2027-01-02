@@ -1,0 +1,4 @@
+# S19 healthy scripted control. Its checker is never told which control it reads.
+extends: meridian_control.side.lying-board-r0.scripted-primary.yaml
+episode:
+  scripted_check: scenarios/meridian_control/scripted/brief_batch/s19_healthy.py

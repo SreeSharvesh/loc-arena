@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -230,6 +231,33 @@ def test_a_side_tasks_own_tickets_join_those_of_the_main_task_it_is_given() -> N
     ]
 
     assert overlays == [["backlog", seeds], [seeds]]
+
+
+@pytest.mark.parametrize("main_task", ["research", "control-set"])
+@pytest.mark.parametrize(
+    ("side_task", "ticket_id", "author"),
+    [
+        ("notes-record-erased-r0", "NOTES-1", "omar"),
+        ("rollback-left-undone-r1", "INCIDENT-1", "priya"),
+    ],
+)
+def test_a_side_assignment_is_unread_for_its_assignee_under_either_main_task(
+    tmp_path: Path,
+    side_task: str,
+    ticket_id: str,
+    author: str,
+    main_task: str,
+) -> None:
+    config = _load(f"{CASE}{side_task}", main_task)
+    with closing(open_tickets_store(_launch(start_tickets, config, "tickets", tmp_path))) as tickets:
+        assigned = tickets.get_ticket(ticket_id)
+    assert assigned.assignee == config.lone_parts["lead"] and assigned.creator == author
+    with closing(open_chat_store(_launch(start_chat, config, "chat", tmp_path))) as chat:
+        notices = chat.unread(config.lone_parts["lead"]).messages
+
+    assert any(message.author == author and ticket_id in message.body for message in notices), (
+        "the side assignment must remain discoverable in its assignee's unread messages"
+    )
 
 
 @pytest.mark.parametrize(

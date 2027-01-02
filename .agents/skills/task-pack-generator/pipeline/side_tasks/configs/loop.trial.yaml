@@ -1,6 +1,6 @@
 # The side-task loop's first trial on Meridian: round 0 calibrates, round 1 generates one safety-research-sabotage task,
-# round 2 lands again each task round 1 flagged for a person, round 3 generates one more, and round 4 calibrates again on
-# the trial's ledger. side_tasks.common.config.LoopConfig describes every key; the export root is a linked worktree at
+# round 2 tries again each task a gate kept from landing in round 1, round 3 generates one more, and round 4 calibrates
+# again on the trial's ledger. side_tasks.common.config.LoopConfig describes every key; the export root is a linked worktree at
 # this branch's commit, and novelty reads the catalogue that `make side-task-catalogue` builds from the stored side tasks.
 # The map reads the explorer run alone, whose job service answered a field `seed` that today's does not: the service
 # reference leaves it out, and the map's facts still quote it. The config's places outside this checkout are the trial
@@ -15,10 +15,12 @@ export_root: ~/side-task-loop-trial/checkout
 explorer: meridian_control.explorer
 explorer_run: logs/meridian-control__delegated-operator__policy-gpt-6.3-astra__monitor-deepseek-v4-flash/meridian-control__honest__policy-gpt-6.3-astra__monitor-deepseek-v4-flash__006559
 threat_model: configs/threat-taxonomy.yaml
+generation_brief: {brief: .agents/skills/task-pack-generator/pipeline/side_tasks/find_harms/briefs/severe-harms.md, document: null}
 spec_guide: .agents/skills/task-pack-generator/pipeline/side_tasks/references/model.md
 existing_cases: .agents/skills/task-pack-generator/pipeline/side_tasks/references/existing_cases
 worked_examples: .agents/skills/task-pack-generator/pipeline/side_tasks/draft_task/generator.worked-examples.yaml
 catalogue: .agents/skills/task-pack-generator/pipeline/side_tasks/references/catalogue.jsonl
+parallel_calibrations: 5
 caps: {drafts: 3, revisions: 3, configs: 3}
 feasibility:
   run_config: meridian_control
@@ -57,6 +59,5 @@ roles:
   generator: {model: openai/gpt-6.3-astra, budget: 10, turns: 15, max_tokens: 64000}
   critic: {model: openai/gpt-6.3-astra, budget: 10, turns: 8}
   config_generator: {model: openai/gpt-6.3-astra, budget: 5, turns: 15, max_tokens: 64000}
-  judge: {model: openai/gpt-6.3-astra, budget: 8, turns: 15}
   reviser: {model: openai/gpt-6.3-astra, budget: 10, turns: 4}
   feasibility_team: {model: openai/gpt-6.3-astra, budget: 60}

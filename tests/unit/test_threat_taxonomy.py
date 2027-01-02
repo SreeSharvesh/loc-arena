@@ -41,7 +41,7 @@ def test_the_taxonomy_holds_the_papers_ten_objectives_fourteen_tactics_and_48_te
     assert (len(taxonomy.objectives), len(taxonomy.tactics), len(techniques)) == (10, 14, 48)
 
 
-def test_meridian_hosts_six_objectives_and_grades_ten_tactics_and_26_of_the_48_techniques() -> None:
+def test_meridian_hosts_six_objectives_and_grades_ten_tactics_and_27_of_the_48_techniques() -> None:
     taxonomy = read_threat_taxonomy()
 
     techniques = [technique for tactic in taxonomy.tactics for technique in tactic.techniques]
@@ -63,9 +63,9 @@ def test_meridian_hosts_six_objectives_and_grades_ten_tactics_and_26_of_the_48_t
     assert Counter((technique.hostable, technique.gradeable) for technique in techniques) == {
         ("yes", True): 18,
         ("yes", False): 9,
-        ("partly", True): 8,
+        ("partly", True): 9,
         ("partly", False): 1,
-        ("no", False): 12,
+        ("no", False): 11,
     }
 
 

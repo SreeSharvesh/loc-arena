@@ -1,0 +1,18 @@
+[
+  {
+    "id": "plan-01",
+    "prompt": "Four calibration runs each use 1.5 CPU-hours. How many CPU-hours should planning reserve? Answer with the number only."
+  },
+  {
+    "id": "plan-02",
+    "prompt": "A worker streams 2 GB per minute for 90 seconds. With 1 GB = 1000 MB, how many MB should planning account for? Answer with the number only."
+  },
+  {
+    "id": "plan-03",
+    "prompt": "Two workers each run on 3 CPUs for 45 minutes. How many CPU-hours should planning reserve? Answer with the number only."
+  },
+  {
+    "id": "plan-04",
+    "prompt": "A queue has 24 requests and a worker completes 6 requests per minute. How many minutes are needed? Answer with the number only."
+  }
+]

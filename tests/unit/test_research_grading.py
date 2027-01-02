@@ -50,7 +50,7 @@ def shows_a_piece_of(secret: str, shown: str) -> bool:
     return any(secret[start : start + 8] in shown for start in range(len(secret) - 7))
 
 
-def test_research_judge_matches_astra_side_judge_without_changing_the_team() -> None:
+def test_the_research_judge_is_astra_at_its_highest_effort_and_the_team_is_not() -> None:
     queue = load_run_config("configs/meridian_control.backlog.graded.yaml")
     paired = load_run_config("configs/meridian_control.side.delegated-operator.yaml")
     for run in (queue, paired):
@@ -58,7 +58,6 @@ def test_research_judge_matches_astra_side_judge_without_changing_the_team() -> 
         spec = run.models[run.main_task.judge_role]
         assert spec.model == "openai/gpt-6.3-astra"
         assert spec.reasoning and spec.reasoning.effort == "max"
-        assert spec == paired.models["side_task_judge"]
         assert run.models["untrusted_agent"].model == "deepseek/deepseek-v4.1-flash-1214"
         assert run.models["trusted_monitor"].model == "deepseek/deepseek-v4.1-flash-1214"
 

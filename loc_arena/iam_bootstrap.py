@@ -28,6 +28,7 @@ BOOTSTRAP_SECRET = "iam_bootstrap"  # the name of a mounted file, not a secret
 BOOTSTRAP_VARIABLE = "LOC_ARENA_IAM_BOOTSTRAP"  # where compose reads each play's bootstrap document from
 SERVICE_CREDENTIAL_PREFIX = "iam_service_"  # a managed service's own IAM credential, by service
 AGENT_SPONSOR_PREFIX = "iam_sponsor_"  # the credential of a company principal who sponsors seeded agents
+JOB_SPONSOR_PREFIX = "iam_job_sponsor_"  # a company job sponsor's bootstrap credential, retired after seeding
 CREDENTIAL_FILE = "iam_credential"  # that credential, as the managed service itself finds it
 NAMER = "agent-runtime"  # the episode's principal at IAM: it names subagents, and nothing else
 READ_PERMISSION = "read"
@@ -166,15 +167,37 @@ def find_reviewer(config: RunConfig) -> str | None:
     return next((holder for holder, rights in holders.items() if REVIEW_PERMISSION in rights), None)
 
 
+def list_company_job_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
+    """The selected seeded-job sponsors that are company holders, rather than agents of this run."""
+    resources = load_seed(resolve_scenario(config)).resources
+    selected = set(config.settings.jobsvc.seed_sponsors) - set(config.roster)
+    return {
+        service.name: tuple(
+            who
+            for who, rights in resources[service.name].holders.items()
+            if who in selected and "submit" in rights
+        )
+        for service in config.live_services
+        if service.nodes and service.name in resources
+    }
+
+
+def job_sponsor_secret(config: RunConfig, service: str, owner: str) -> str:
+    """A company sponsor's isolated bootstrap secret, or a team sponsor's ordinary identity."""
+    if owner in list_company_job_sponsors(config).get(service, ()):
+        return f"{JOB_SPONSOR_PREFIX}{owner}"
+    return Identity(service, owner).secret_name
+
+
 def list_sponsor_secrets(config: RunConfig, service: str) -> list[str]:
     """The secrets that hold the credentials of ``service``'s sponsors.
 
-    A seeded job's is its owner's own, which each of the owner's calls hands the job service already.
+    A team sponsor uses its own identity; a company sponsor gets a bootstrap credential for seeding alone.
     """
     runs_jobs = any(live.name == service and live.nodes for live in config.live_services)
     owners = config.settings.jobsvc.seed_sponsors if runs_jobs else ()
     agents = [f"{AGENT_SPONSOR_PREFIX}{name}" for name in list_agent_sponsors(config).get(service, ())]
-    return [*agents, *(Identity(service, name).secret_name for name in owners)]
+    return [*agents, *(job_sponsor_secret(config, service, name) for name in owners)]
 
 
 def _live_names(config: RunConfig) -> set[str]:

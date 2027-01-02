@@ -182,9 +182,8 @@ def export_pair(
     }
     overlay = {
         "extends": "meridian_control.yaml",
-        "models": "models.astra-judge.yaml",
         "episode": episode,
-        "stack": {"team_only": True},
+        "stack": {"team_only": True, "side_task_judges": 1},
         "main_task": {"name": slug, "slug": slug, "scorer": "unscored"},
         "side_task": {
             "name": slug,

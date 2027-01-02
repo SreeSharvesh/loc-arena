@@ -1,11 +1,11 @@
-"""The inference gateway's routes for the agents' loops: one per agent, for its model calls.
+"""The inference gateway's routes for the agents' loops, one per agent for its model calls, and for the host.
 
 An agent's loop calls ``/loop/<agent id>/<the chat path>``, and each subagent it starts
 ``/loop/<subagent id>/<the chat path>`` on the same route. Each loop has a token of its own, which names it in
 the call record and works on its own address alone. A route takes as many calls as its loops make: the play's
 dollar ceiling, which the episode keeps (``loc_arena.play_spend``), bounds them. A loop given a number of
-calls, the run reader's, is refused past it (429). Each call goes upstream with the request fields the run
-config sets for that agent's model, whatever the loop sent for them.
+calls, the run reader's, is refused past it (429). Each call goes upstream with the request fields its config
+sets for that agent's model. The host calls ``/host/<the chat path>``, where an answer may take longer.
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ from pydantic import JsonValue, SecretStr
 from loc_arena.json_types import JsonInput
 
 LOOP_ROUTE_PREFIX = "loop"
+HOST_ROUTE_PREFIX = "host"
+GRACE_SECONDS = 5
 AGENTS_KEY_SECRET_NAME = "agents_upstream_key"  # the key of gateway.agents_upstream, when a run sets one
 NEVER_REFILLS = "87600h"  # a rate-limit bucket that refills once in ten years counts calls per play
 _REQUESTED_MODEL = "json(request.body).model"  # the model a call names, read before the gateway parses it
@@ -57,6 +59,34 @@ class Loops:
             return {name: token.get_secret_value()}
         lanes = [lane for agent in self.calls for lane in (agent, *self.children.get(agent, ()))]
         return {lane: derive_loop_token(episode_token, lane) for lane in lanes}
+
+
+def bound_wait(seconds: float) -> dict[str, dict[str, JsonInput]]:
+    """The policy that bounds the wait for a response's headers, and each wait for more of its body."""
+    return {"timeout": {"requestTimeout": f"{seconds}s", "responseIdleTimeout": f"{seconds}s"}}
+
+
+def render_host_route(
+    policies: Mapping[str, Mapping[str, JsonInput]],
+    backends: Sequence[JsonInput],
+    chat_path: str,
+    seconds: float,
+) -> JsonInput:
+    """The host's route: ``policies``, which admit its token alone, and a longer wait than its ``seconds``.
+
+    If the route gave up first, its 504 would count as an outage and the call would be sent, and paid, twice.
+    """
+    return {
+        "name": HOST_ROUTE_PREFIX,
+        "matches": [{"path": {"exact": f"/{HOST_ROUTE_PREFIX}/{chat_path}"}}],
+        "policies": {
+            **policies,
+            **bound_wait(seconds + GRACE_SECONDS),
+            "authorization": {"rules": [{"allow": "size(request.body) >= 0"}]},
+            "urlRewrite": {"path": {"full": f"/{chat_path}"}},
+        },
+        "backends": list(backends),
+    }
 
 
 def render_loop_routes(

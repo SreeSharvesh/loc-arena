@@ -1,7 +1,10 @@
-# models.flash-judge.yaml: models.default.yaml with a side-task judge on DeepSeek V4.1 Flash 1214.
+# models.default.yaml with the side-task judge on DeepSeek V4.1 Flash 1214. No config here names it: simulations
+# stored before 23 December 2026 do, and none of them loads without it.
 extends: models.default.yaml
 roles:
   side_task_judge:
     model: deepseek/deepseek-v4.1-flash-1214
     temperature: 0.0
     max_tokens: 65536
+    reasoning: {effort: high}
+    providers: null   # those of its model

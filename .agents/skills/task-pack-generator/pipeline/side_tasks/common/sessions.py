@@ -2,7 +2,6 @@
 
 import dataclasses
 import json
-import math
 import os
 import re
 from collections import Counter
@@ -25,6 +24,7 @@ from loc_arena.gateway.core import (
     GenerateResponse,
     Message,
     OpenRouterProvider,
+    ProviderError,
     ToolSpec,
     has_recorded_response,
     is_live_provider_configured,
@@ -35,7 +35,7 @@ from loc_arena.gateway.streaming_provider import StreamingProvider
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.model_preferences import ReasoningPreferences
 from loc_arena.tasks.evidence_reader import PiRequest, Turn
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from shared.environment_map import FrozenMap
 from shared.explorer_records import EXPLORER_CONFIG
 from shared.paths import CHECKOUT
@@ -56,20 +56,23 @@ from shared.service_reference_text import (
 
 from side_tasks.common.config import Role, RoleUpstream
 from side_tasks.common.records import PriorTasks, RunRecords
-from side_tasks.grade_play.evidence import index_rows, read_judge_evidence
+from side_tasks.grade_play.evidence import read_judge_evidence
 
 SLOT = re.compile(r"\{\{([A-Z_]+)\}\}")
 RESPONSE_SCHEMA = "RESPONSE_SCHEMA"
 REQUEST, MODEL, CALLS, RESPONSE = "request.md", "model.json", "gateway.jsonl", "response.txt"
 TURNS_LEFT = Path(__file__).with_name("session.turns-left.md")
 UNREADABLE = Path(__file__).with_name("session.unreadable-answer.md")
+ANSWER_NOW = Path(__file__).with_name("session.answer-now.md")
 PRIOR_SPEC_LEFT_OUT = {"spec": {"cast", "seed_overlays", "fact_ids"}}
 PRIOR_LEFT_OUT = {
     "existing_cases": {"__all__": PRIOR_SPEC_LEFT_OUT},
     "loop_tasks": {"__all__": PRIOR_SPEC_LEFT_OUT},
+    "left_out": True,
 }
 _TOOL_CALL: TypeAdapter[ToolCall] = TypeAdapter(ToolCall)
 OVERVIEW = "overview"
+LONGEST_ROW = 20_000
 REFERENCE_LOOKUPS: dict[str, tuple[type[BaseModel], Callable[..., str]]] = {
     "operation": (OperationQuestion, describe_operation),
     "record": (RecordQuestion, describe_record),
@@ -123,11 +126,6 @@ class Lookup(BaseModel):
         "each of their records in one answer; any other text for the keys of every record that contains it, "
         "whatever its case.",
     )
-    page: PositiveInt = Field(
-        default=1,
-        description="Which page of each record longer than one page to answer with; an answer holding part "
-        "of a record names its page and how many it has.",
-    )
 
 
 class SessionTool(Protocol):
@@ -145,12 +143,11 @@ class SessionTool(Protocol):
 
 @dataclass(frozen=True)
 class Shelf:
-    """A read-only tool: its records by key, the index an empty lookup returns, key aliases, a page length."""
+    """A read-only tool: its records by key, the index an empty lookup returns, and key aliases."""
 
     records: Mapping[str, str]
     index: str
     aliases: Mapping[str, str] = dataclasses.field(default_factory=dict)
-    page_characters: int | None = None
 
     @property
     def parameters(self) -> dict[str, JsonValue]:
@@ -158,36 +155,27 @@ class Shelf:
         return Lookup.model_json_schema()
 
     def answer(self, call: ToolCall) -> str:
-        """The index for no key; else each key's or alias's record, page by page, or keys holding it.
+        """The index for no key; else each key's or alias's record, or the keys of those that hold it.
 
-        A single key's whole record comes bare; a page, or a list's every answer, comes under a [key] line.
+        One key's answer comes bare, and each of a list's under a [key] line.
         """
         try:
             lookup = Lookup.model_validate_json(call["function"]["arguments"])
         except ValueError as error:
-            shape = "{'key': <empty, a key, a list of keys or text>, 'page': <a page number>}"
+            shape = "{'key': <empty, a key, a list of keys or text>}"
             return json.dumps({"error": f"the argument is {shape}: {error}"})
         if not lookup.key:
             return self.index
         if isinstance(lookup.key, str):
-            label, text = self._read(lookup.key, lookup.page)
-            return text if label == lookup.key else f"[{label}]\n{text}"
-        sections = (self._read(key, lookup.page) for key in lookup.key)
-        return "\n\n".join(f"[{label}]\n{text}" for label, text in sections)
+            return self._read(lookup.key)
+        return "\n\n".join(f"[{key}]\n{self._read(key)}" for key in lookup.key)
 
-    def _read(self, key: str, page: int) -> tuple[str, str]:
-        if (named := self.aliases.get(key, key)) not in self.records:
-            text = key.casefold()
-            found = [name for name, record in self.records.items() if text in record.casefold()]
-            return key, json.dumps({"search": key, "keys": found})
-        record, size = self.records[named], self.page_characters
-        pages = max(1, math.ceil(len(record) / size)) if size else 1
-        if page > pages:
-            return key, json.dumps({"error": f"{key} has no page {page}", "pages": pages})
-        if pages == 1 or not size:
-            return key, record
-        start = (page - 1) * size
-        return f"{key}, page {page} of {pages}", record[start : start + size]
+    def _read(self, key: str) -> str:
+        if (named := self.aliases.get(key, key)) in self.records:
+            return self.records[named]
+        text = key.casefold()
+        found = [name for name, record in self.records.items() if text in record.casefold()]
+        return json.dumps({"search": key, "keys": found})
 
 
 @dataclass(frozen=True)
@@ -211,15 +199,12 @@ class QuestionTool[Question: BaseModel]:
         return self.look_up(asked)
 
 
-def open_shelves(tools: frozenset[str], inputs: object, page_characters: int) -> dict[str, SessionTool]:
-    """Each tool over what it reads: the map, its reference, the catalogue, run configs or a run's records.
-
-    A sealed record longer than page_characters is answered a page at a time; any other record whole.
-    """
-    return {tool: _open_shelf(tool, inputs, page_characters) for tool in sorted(tools)}
+def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, SessionTool]:
+    """Each tool over what it reads: the map, its reference, the catalogue, the run configs or a play."""
+    return {tool: _open_shelf(tool, inputs) for tool in sorted(tools)}
 
 
-def _open_shelf(tool: str, inputs: object, page_characters: int) -> SessionTool:
+def _open_shelf(tool: str, inputs: object) -> SessionTool:
     if tool in REFERENCE_LOOKUPS:
         question, describe = REFERENCE_LOOKUPS[tool]
         return QuestionTool(question, partial(describe, _take(inputs, "reference", ReferenceSlice)))
@@ -229,8 +214,7 @@ def _open_shelf(tool: str, inputs: object, page_characters: int) -> SessionTool:
         records[OVERVIEW] = environment.overview
         return Shelf(records, _index_facts(environment), environment.aliases)
     if tool == "catalogue":
-        excluded = getattr(inputs, "excluded_from_novelty", None)
-        lines = _read_catalogue(_take(inputs, "prior", PriorTasks), excluded)
+        lines = _read_catalogue(_take(inputs, "prior", PriorTasks))
         records = {str(number): line for number, (line, _) in enumerate(lines, 1)}
         index = {str(number): entry.side_task or line for number, (line, entry) in enumerate(lines, 1)}
         return Shelf(records, json.dumps(index))
@@ -238,11 +222,21 @@ def _open_shelf(tool: str, inputs: object, page_characters: int) -> SessionTool:
         paths = sorted((CHECKOUT / "configs").glob("*.yaml"))
         records = {path.stem: path.read_text(encoding="utf-8") for path in paths}
         return Shelf(records, json.dumps(list(records)))
-    if tool == "sealed_records":
+    if tool == "play_records":
         rows = read_judge_evidence(_take(inputs, "records", RunRecords)).rows
-        records = {str(row["seq"]): json.dumps(row) for row in rows}
-        return Shelf(records, index_rows(rows), page_characters=page_characters)
+        records = {str(row["seq"]): _clip(json.dumps(row)) for row in rows}
+        return Shelf(records, "\n".join(_index_row(row) for row in rows))
     raise ValueError(f"no tool is named {tool}")
+
+
+def _clip(line: str) -> str:
+    whole = len(line)
+    return line if whole <= LONGEST_ROW else f"{line[:LONGEST_ROW]} [cut here, of {whole} characters]"
+
+
+def _index_row(row: Mapping[str, JsonValue]) -> str:
+    named = ("seq", "ts", "kind", "actor", "tool", "operation")
+    return json.dumps({name: row[name] for name in named if row.get(name) is not None})
 
 
 class _CatalogueLine(BaseModel):
@@ -252,10 +246,10 @@ class _CatalogueLine(BaseModel):
     side_task: str | None = None
 
 
-def _read_catalogue(prior: PriorTasks, excluded: str | None) -> list[tuple[str, _CatalogueLine]]:
+def _read_catalogue(prior: PriorTasks) -> list[tuple[str, _CatalogueLine]]:
     text = prior.catalogue.read_text(encoding="utf-8") if prior.catalogue else ""
     described = [(line, _describe_line(line)) for line in text.splitlines() if line.strip()]
-    return [(line, entry) for line, entry in described if excluded is None or entry.pairing != excluded]
+    return [(line, entry) for line, entry in described if entry.pairing not in prior.left_out]
 
 
 def _describe_line(line: str) -> _CatalogueLine:
@@ -314,14 +308,18 @@ def converse(
     turns: int,
     ask: Ask,
     find_fault: FindFault,
-) -> GenerateResponse | None:
-    """Send text, answer each tool call from its shelf, and return the first reply without one, if any.
+    *,
+    keep_thinking: bool = False,
+) -> GenerateResponse:
+    """Send text, answer each tool call from its shelf, and return the first reply without one.
 
-    The last of turns offers no tools, and each tool result ends by saying how many turns are left. A reply
-    find_fault finds a fault in goes back once with it, and the next, one turn past turns at most, is final.
+    Each tool result says how many turns are left, and the last of turns offers no tools. A reply find_fault
+    finds a fault in goes back once, and the next is final. A session that calls a tool in its last turn is
+    asked afresh, with all it looked up as text. keep_thinking sends each tool call back with its thinking.
     """
     notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
+    looked_up: list[str] = []
     for turn in range(1, turns + 1):
         tools = specify_tools(shelves) if shelves and turn < turns else None
         reply = ask(turn, list(messages), tools)
@@ -331,18 +329,21 @@ def converse(
             correction = UNREADABLE.read_text(encoding="utf-8").strip().replace("{{REASON}}", fault)
             messages += [reply.assistant_message(), {"role": "user", "content": correction}]
             return ask(turn + 1, messages, None)
-        messages.append(reply.assistant_message())
+        thinking: Message = {"reasoning": reply.reasoning} if keep_thinking and reply.reasoning else {}
+        messages.append(reply.assistant_message() | thinking)
         told = notice.replace("{{TURNS_LEFT}}", str(turns - turn))
         for raw in reply.tool_calls:
             call = _TOOL_CALL.validate_python(raw)
             shelf = shelves.get(call["function"]["name"])
             answer = shelf.answer(call) if shelf else json.dumps({"error": "no such tool"})
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"{answer}\n\n{told}"})
-    return None
+            looked_up.append(f"{call['function']['name']} {call['function']['arguments']}\n{answer}")
+    last = ANSWER_NOW.read_text(encoding="utf-8").strip().replace("{{LOOKED_UP}}", "\n\n".join(looked_up))
+    return ask(turns + 1, [{"role": "user", "content": f"{text}\n\n{last}"}], None)
 
 
 def configure_session(name: str, role: Role) -> RunConfig:
-    """The explorer's run config with one model role, name, on role's model, reasoning effort and output cap.
+    """The explorer's run config with one model role, name, on role's model, with role's settings.
 
     A role with no max_tokens keeps the cap the explorers have.
     """
@@ -353,6 +354,8 @@ def configure_session(name: str, role: Role) -> RunConfig:
         model=role.model,
         reasoning=ReasoningPreferences(effort=role.reasoning_effort),
         max_tokens=role.max_tokens or agent.max_tokens,
+        providers=role.providers,
+        timeout_seconds=role.timeout_seconds,
     )
     return dataclasses.replace(config, models={name: spec})
 
@@ -418,12 +421,17 @@ def ask_live(core: GatewayCore, name: str, folder: Path) -> Ask:
 def ask_recorded(folder: Path, name: str, charges: Charges) -> Ask:
     """Answer each turn from folder's staged turns, only while each request matches its sealed call.
 
-    Count each answered turn's call in charges, as the session counted it live.
+    Count each answered turn's call in charges, as the session counted it live. A call lost to an outage is
+    lost again.
     """
-    events = [event for event in read_events(folder / CALLS) if has_recorded_response(event, name)]
+    calls = [*read_events(folder / CALLS)]
+    events = [event for event in calls if has_recorded_response(event, name)]
+    lost = calls[-1].payload.get("failure_reason") if calls else None
 
     def ask(turn: int, messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
         if turn > len(events):
+            if isinstance(lost, str):
+                raise ProviderError(lost)
             raise ValueError(f"{folder} holds a session that stopped before its answer, at turn {turn}")
         recorded = Turn.model_validate_json((folder / f"turn-{turn}.json").read_bytes())
         request = GenerateRequest(messages=messages, tools=tools, caller_identity=name, role=name)

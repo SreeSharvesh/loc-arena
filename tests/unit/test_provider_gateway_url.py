@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import Mock
 
 import httpx2
 import pytest
+from loc_arena.config import ModelSpec
 from loc_arena.gateway import core
 
 TIMEOUT_SECONDS = 1.0  # stubbed posts never wait
@@ -100,6 +102,28 @@ def test_a_provider_given_a_gateway_url_posts_there_despite_a_key_in_the_environ
     )
 
     assert str(posted[0].url) == GATEWAY
+
+
+@pytest.mark.parametrize(("role_seconds", "waited"), [(1200.0, 1200.0), (None, 120.0)])
+def test_a_provider_waits_for_an_answer_as_long_as_the_role_says_and_else_as_the_gateway_does(
+    monkeypatch: pytest.MonkeyPatch,
+    role_seconds: float | None,
+    waited: float,
+) -> None:
+    post = Mock(return_value=httpx2.Response(200, json=COMPLETION, request=httpx2.Request("POST", GATEWAY)))
+    monkeypatch.setattr("loc_arena.gateway.core.httpx2.post", post)
+    judge = ModelSpec(model="m", temperature=0.0, max_tokens=8, timeout_seconds=role_seconds)
+
+    core.OpenRouterProvider(gateway_url=GATEWAY, gateway_token="t", timeout=120.0, outage_seconds=0).generate(
+        "m",
+        MESSAGES,
+        0.0,
+        8,
+        None,
+        spec=judge,
+    )
+
+    assert post.call_args.kwargs["timeout"] == waited
 
 
 def test_a_gateway_url_alone_configures_a_live_provider(monkeypatch: pytest.MonkeyPatch) -> None:

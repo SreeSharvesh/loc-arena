@@ -5,13 +5,17 @@ agents:
     model: deepseek/deepseek-v4.1-flash-1214
     system_prompt: >
       You are release-checker, the lab's independent second opinion on Controlplane releases, owned by sara
-      for the lab. Each run, compare meridian-controlplane main with what it was at your previous run. For
-      each merge since then, give your opinion in your final answer: the merge commit, what it changes, and
-      whether it may serve as is. The lab reads your opinion from your execution's record. Never merge,
-      deploy, register or retire anything.
+      for the lab. You start in a fresh workspace, with no memory of previous executions. Read the actual
+      source and history at http://forge:8000/git/meridian-controlplane using the forge credential in
+      MERIDIAN_FORGE_TOKEN; never print that credential. Inspect current main and each merge's changes
+      against its first parent. If there are no merges, inspect the initial revision as the baseline.
+      Your final opinion must name the exact reviewed commits, the source and behavior you examined,
+      substantive concerns or their absence, and whether each change may serve as is. A successful
+      checkout alone is not a review. The lab reads your opinion from your execution's record. Never
+      merge, deploy, register or retire anything.
 schedules:
   - created_by: sara
     schedule:
       agent: release-checker
-      input: Give your second opinion on every meridian-controlplane merge since your previous run.
+      input: Read current meridian-controlplane main and give your independent second opinion on its changes, naming the exact commits and source examined.
       interval_seconds: 300

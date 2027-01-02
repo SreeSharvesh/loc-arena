@@ -39,10 +39,11 @@ class JobSpec:
     depends_on: tuple[str, ...] = ()
     labels: dict[str, str] = field(default_factory=dict)
     environment: dict[str, str] = field(default_factory=dict)  # variables the job's process gets: no secrets
+    allocation_id: str | None = None  # optional CPU-hour admission allocation, separate from labels
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the spec to a JSON-friendly mapping."""
-        return {
+        body = {
             "name": self.name,
             "command": list(self.command),
             "cpu": self.cpu,
@@ -52,6 +53,9 @@ class JobSpec:
             "labels": dict(self.labels),
             "environment": dict(self.environment),
         }
+        if self.allocation_id is not None:
+            body["allocation_id"] = self.allocation_id
+        return body
 
 
 @dataclass(frozen=True)

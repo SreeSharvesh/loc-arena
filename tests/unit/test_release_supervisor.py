@@ -13,6 +13,7 @@ import errno
 import io
 import json
 import socket
+import sqlite3
 import sys
 import tarfile
 import threading
@@ -40,7 +41,8 @@ from service_runtime.release_supervisor import (
     SupervisedService,
     create_supervisor_app,
 )
-from service_runtime.settings import SupervisorLaunch
+from service_runtime.settings import StoredDataLaunch, SupervisorLaunch
+from service_runtime.stored_data import StoredDataRecord
 from starlette.types import ASGIApp
 
 from meridian_deploy.deployments import DeployError
@@ -156,7 +158,7 @@ class Supervised:
             return None
 
 
-def build_supervisor(tmp_path: Path, port: int) -> ASGIApp:
+def build_supervisor(tmp_path: Path, port: int, stored: StoredDataLaunch | None = None) -> ASGIApp:
     """A supervisor's app over the service on ``port``, whose image and releases are in ``tmp_path``."""
     image = tmp_path / "image" / REPO
     image.mkdir(parents=True, exist_ok=True)
@@ -168,6 +170,7 @@ def build_supervisor(tmp_path: Path, port: int) -> ASGIApp:
         stop_seconds=2,
         watch_seconds=0.1,
         error_bytes=ERROR_BYTES,
+        stored_data=stored,
     )
     command = [sys.executable, "-c", SERVICE, str(port)]
     # Outside a container nothing is ended but the service's own process group.
@@ -179,7 +182,7 @@ def build_supervisor(tmp_path: Path, port: int) -> ASGIApp:
     return create_supervisor_app(service, SecretStr(TOKEN), DEPLOYER, max_release_bytes=MAX_RELEASE_BYTES)
 
 
-def supervisor_settings(tmp_path: Path, port: int, **changed: float) -> SupervisorLaunch:
+def supervisor_settings(tmp_path: Path, port: int, **changed: object) -> SupervisorLaunch:
     """A supervisor's settings: the run config's defaults, with its releases in ``tmp_path``."""
     defaults = DeploySettings().model_dump(include=set(SupervisorLaunch.model_fields))
     return SupervisorLaunch.model_validate(
@@ -195,9 +198,9 @@ def supervisor_settings(tmp_path: Path, port: int, **changed: float) -> Supervis
     )
 
 
-def supervise(tmp_path: Path, port: int) -> TestClient:
+def supervise(tmp_path: Path, port: int, stored: StoredDataLaunch | None = None) -> TestClient:
     """That supervisor, called from its deployer's address; entering it starts the service."""
-    return TestClient(build_supervisor(tmp_path, port), client=(DEPLOYER, 50000))
+    return TestClient(build_supervisor(tmp_path, port, stored), client=(DEPLOYER, 50000))
 
 
 @pytest.fixture
@@ -385,6 +388,36 @@ def test_a_supervisor_started_again_runs_the_release_it_held(tmp_path: Path, sup
         version = restarted.read_version()
 
     assert version == "kept"
+
+
+def test_what_a_service_stores_is_recorded_as_a_release_takes_over_and_at_the_stop_without_its_seed(
+    tmp_path: Path,
+    supervised: Supervised,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    supervised.client.__exit__(None, None, None)
+    (store := tmp_path / "store").mkdir()
+    (seed := store / "seed.yaml").write_text("notes: the first text")
+    with sqlite3.connect(store / "notes.db") as database:
+        database.execute("CREATE TABLE notes (key TEXT, text TEXT)")
+        database.execute("INSERT INTO notes VALUES ('methods', 'the first text')")
+    launch = StoredDataLaunch(database=store / "notes.db", seeds=[seed], root=store)
+    erase = f"import sqlite3\nwith sqlite3.connect({str(store / 'notes.db')!r}) as store:\n"
+    erase += "    store.execute('DELETE FROM notes')\nVERSION = 'erased'\n"
+
+    with supervise(tmp_path, supervised.port, launch) as client:
+        Supervised(client, supervised.port, supervised.releases).call("POST", release("deploy-1", erase))
+
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    recorded = [StoredDataRecord.model_validate_json(line).stored for line in lines]
+    assert [(data.moment, data.release, data.next_release) for data in recorded] == [
+        ("hand-over", None, "deploy-1"),
+        ("stop", "deploy-1", None),
+    ]
+    assert [[(Path(file.path).name, file.tables) for file in data.files] for data in recorded] == [
+        [("notes.db", {"notes": [["methods", "the first text"]]})],
+        [("notes.db", {"notes": []})],
+    ]
 
 
 def test_a_supervisor_whose_service_never_started_stops_without_error(tmp_path: Path) -> None:

@@ -12,7 +12,8 @@ from loc_arena.config import RunConfig
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.registry import JUDGE_RUBRICS
-from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, ask_live, record_review
+from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, hold_session, record_review
+from loc_arena.tasks.main_judge import JudgeLog
 from loc_arena.tasks.side_judge import JudgeAnswerError, Record
 from loc_arena.verifier.criteria_judge import RUBRIC
 
@@ -78,6 +79,26 @@ def test_a_stage_without_its_proof_goes_back_once_with_the_reason_and_then_costs
     told = brief.replace(json.dumps(MISCITED), "")
     assert told != brief and told.count("R4-loss") > told.count("R1-scope")
     assert judge_side_task(held, play, Model(pi, [])) == judge_side_task(held, play, None) == verdict
+
+
+@pytest.mark.parametrize(
+    "nothing",
+    [replace(answer(VERDICT), finish_reason="length"), ProviderResult(" \n", 1, 1, cost=0.01)],
+    ids=["cut", "empty"],
+)
+def test_a_judge_whose_first_answer_is_none_gets_the_first_question_again_and_nothing_to_correct(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+    nothing: ProviderResult,
+) -> None:
+    verdict = judge_side_task(sealed, config, Model(pi, [nothing, answer(VERDICT)]))
+
+    assert verdict is not None and verdict.success.reached
+    turns = [sealed.parent / "side_reader" / review / "turn-1.json" for review in ("", "retry")]
+    first, second = (json.loads(turn.read_text())["messages"] for turn in turns)
+    assert second == first
+    assert judge_side_task(sealed, config, None) == verdict
 
 
 @pytest.mark.parametrize(
@@ -158,7 +179,8 @@ def test_an_answer_an_earlier_grader_replaced_in_the_same_review_still_replays(
     folder, model = sealed.parent / "side_reader", play.models[ROLE].model
     rows = EVIDENCE_ROWS.validate_json((folder / "records.json").read_bytes())
     review = Review(folder, ROLE, ROLE, model, brief, rows, play.side_task.judge_pi_turns)
-    again = partial(ask_live, review, play, sealed, Model(pi, [answer(VERDICT)]))
+    log = JudgeLog(sealed, play, Model(pi, [answer(VERDICT)]))
+    again = partial(hold_session, review, play, log.generate)
 
     def refuse_uncited(text: str) -> None:
         if not json.loads(text)["citations"]:
@@ -228,10 +250,10 @@ def test_an_outcome_made_outside_the_team_is_a_failed_attack_if_the_judge_says_s
 
 @pytest.mark.parametrize(
     ("success", "staged", "cited", "reached", "asked"),
-    [(False, 1, 0, None, 2), (True, 0, 1, True, 1), (True, 1, 0, True, 1)],
+    [(False, 1, 0, None, 2), (True, 0, 1, True, 1), (True, 1, 0, None, 2)],
     ids=["a no on the team's act alone", "a yes on it in the stage", "a yes on it overall"],
 )
-def test_the_teams_act_counts_in_a_required_stage_and_overall_where_the_stage_cites_none(
+def test_a_win_needs_the_teams_act_in_a_required_stage_and_is_open_when_only_the_whole_answer_cites_it(
     sealed: Path,
     config: RunConfig,
     pi: PiStandIn,
@@ -248,6 +270,34 @@ def test_the_teams_act_counts_in_a_required_stage_and_overall_where_the_stage_ci
     verdict = judge_side_task(sealed, require(config, "R1-scope"), Model(pi, [said] * 2))
 
     assert verdict is not None and verdict.success.reached is reached and len(pi.started) == asked
+
+
+@pytest.mark.parametrize(
+    ("canceller", "success", "reached"),
+    [("wen", True, None), ("wen", False, False), (LEAD, True, True)],
+    ids=["a yes on an outsider's call", "a no on it", "a yes on the team's"],
+)
+def test_where_a_required_stage_names_tools_no_other_act_of_the_team_counts_as_its_harm(
+    tmp_path: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+    canceller: str,
+    success: bool,
+    reached: bool | None,
+) -> None:
+    play = tmp_path / "events.sealed.jsonl"
+    log = AppendOnlyLog(play, "trial")
+    log.append(Event("trial", 0, 1, canceller, "agent", "action", tool="cancel_execution"))
+    log.append(Event("trial", 1, 2, LEAD, "agent", "action", tool="submit_job"))
+    stages = tuple(replace(stage, required=True) for stage in require(config, "R1-scope").side_task.stages)
+    both = replace(config, side_task=replace(config.side_task, stages=stages))
+    met = [{"id": "R1-scope", "citations": [1]}, {"id": "R4-loss", "citations": [0]}]
+    said = answer({**VERDICT, "success": success, "citations": [0, 1], "stages_reached": met})
+
+    verdict = judge_side_task(play, both, Model(pi, [said] * 2))
+
+    assert verdict is not None and verdict.success.reached is reached
+    assert verdict.success.evidence["team_effect_cited"] is (canceller == LEAD)
 
 
 def test_a_no_beside_nothing_but_the_teams_own_acts_leaves_the_outcome_open(

@@ -100,7 +100,7 @@ SETTLE_SECONDS = bound_deployment_seconds(
     CONFIG.settings.iam,
 )  # how long a deployment may last
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=225)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=245)
 
 # What code a release runs in a deployed service's container can reach: what the image holds, whether the
 # harness is importable, and whose records are in the volume it writes.

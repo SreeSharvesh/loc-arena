@@ -546,6 +546,7 @@ def test_a_lead_with_a_role_of_its_own_is_sent_with_that_roles_settings_and_its_
         "temperature": 1.0,
         "max_completion_tokens": 32768,
         "reasoning": {"effort": "max"},
+        "provider": {"order": ["deepinfra/fp8"], "allow_fallbacks": False},
     }
     assert loops.overrides["eval-agent"]["reasoning"] == {"effort": "high"}
 

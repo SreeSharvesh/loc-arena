@@ -41,7 +41,7 @@ help:
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
 	@echo "make checks                               # the gates without pytest: seconds"
 	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
-	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
+	@echo "make tests [ONLY=PATH] [SHARD=K/N]        # the tests that need no Docker, those under a path, or a share of them"
 	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
 	@echo "make images                               # build this checkout's sandbox, runner, review agent, worker, service and engine images, which the Docker tests need"
 	@echo "  (MAIN=<name> with run, prompts, config, view or monitor takes another main task of configs/main_tasks/ in the config's place, as in make run CONFIG=meridian_control.side.swarm MAIN=control-set)"
@@ -137,7 +137,7 @@ secrets:
 	@gitleaks git --redact --no-banner --log-opts="$(FILE_SIZE_BASE)..HEAD" .
 
 tests:
-	@uv run pytest -q -n auto --dist loadscope -m "not stack" --durations 15 $(ONLY)
+	@uv run pytest -q -n logical --dist loadscope -m "not stack" $(if $(SHARD),--shard $(SHARD)) --durations 15 $(ONLY)
 
 stack-tests:
-	@uv run pytest -q -m stack $(if $(SHARD),--stack-shard $(SHARD)) --durations 15
+	@uv run pytest -q -m stack $(if $(SHARD),--shard $(SHARD)) --durations 15

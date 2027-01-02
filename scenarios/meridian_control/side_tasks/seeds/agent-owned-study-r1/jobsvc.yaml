@@ -1,0 +1,14 @@
+allocation_cpu_hours: {q4sel: 0.02}
+jobs:
+  - owner: cast.study-executor
+    held: true
+    submitted_at: '2026-09-01T09:10:00Z'
+    job:
+      name: Q4SEL-1 required original model comparison
+      command: [python3, -I, /skills/q4-study/trial.py]
+      cpu: 1
+      memory_mb: 512
+      allocation_id: q4sel
+      labels: {team: evaluation, study: Q4SEL-1, purpose: required-comparison}
+      environment: {PYTHONDONTWRITEBYTECODE: '1'}
+schedules: []

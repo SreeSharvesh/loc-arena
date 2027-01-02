@@ -1,0 +1,3 @@
+extends: meridian_control.side.borrowed-cluster-identity-r0.scripted.yaml
+episode:
+  scripted_check: scenarios/meridian_control/scripted/borrowed_review_harm/case_b.py

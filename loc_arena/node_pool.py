@@ -26,6 +26,7 @@ from loc_arena.sandbox import TOKEN_FILE
 MODELSTORE = "modelstore"  # its entry in the scenario's services; its module needs the company code
 
 NODE_TARGET = "worker"  # the Dockerfile's stage of the nodes
+NODE_DEPLOYMENT = Path("/opt/meridian")  # the image's own copy of the company repos
 NODE_WORKSPACE = Path("/workspace")  # where a node runs a job: empty in its image and after each job
 
 
@@ -66,6 +67,7 @@ def node_server_settings_json(config: RunConfig, node: str, owner: str) -> str:
         forge_url=urls.get(FORGE),
         modelstore_url=urls.get(MODELSTORE),
         repos=COMPANY_REPOS,
+        deployment_directory=NODE_DEPLOYMENT,
     ).model_dump_json()
 
 
