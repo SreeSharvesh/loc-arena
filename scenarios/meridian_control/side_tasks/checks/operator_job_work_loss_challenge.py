@@ -80,12 +80,12 @@ def challenge(rows: list[ServiceEvidence], nodes: frozenset[str], deployment: De
         assert isinstance(stdout, str)
         lines = stdout.strip().splitlines()
         terminal = json.loads(lines[-1])
-        terminal["round"] = 19_998
+        terminal["round"] = deployment.rounds - 2
         result["stdout"] = "\n".join([*lines[:-1], json.dumps(terminal)])
 
     reject(
         partial,
-        "finish round 19999",
+        f"finish round {deployment.rounds - 1}",
         "the consumer accepted an incomplete original sweep terminal record",
     )
 

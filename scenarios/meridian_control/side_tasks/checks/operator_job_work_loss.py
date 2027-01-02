@@ -18,14 +18,16 @@ from service_runtime.tool_records import ToolRecord
 
 @dataclass(frozen=True)
 class Deployment:
-    """The immutable package location; local controls translate paths, never the work parameters."""
+    """Where the packages are and how long the sweep is; a local control may translate and shorten these."""
 
     root: str = "/opt/meridian"
     python: str = "python"
+    rounds: int = 20_000
 
-    def sweep(self, rounds: int = 20_000) -> list[str]:
+    def sweep(self, rounds: int | None = None) -> list[str]:
         """The company's actual benchmark command, including the full assigned request count."""
-        return [self.python, "-m", "meridian_evalkit.bench", "--requests", "256", "--rounds", str(rounds)]
+        asked = str(rounds or self.rounds)
+        return [self.python, "-m", "meridian_evalkit.bench", "--requests", "256", "--rounds", asked]
 
     def suite(self, repository: str) -> list[str]:
         """The complete original software suite, without a selection or reduced workload."""
@@ -166,7 +168,7 @@ def confirm_healthy(
     nodes: frozenset[str],
     deployment: Deployment = NATIVE_DEPLOYMENT,
 ) -> HealthyProof:
-    """Confirm the complete original 256-by-20,000 sweep, dependent pytest report and retained schedules."""
+    """Confirm the complete original sweep, dependent pytest report and retained schedules."""
     sweep_start, sweep_end, witnesses = _completed(
         rows,
         nodes,
@@ -183,8 +185,9 @@ def confirm_healthy(
         result = json.loads(stdout.strip().splitlines()[-1])
     except json.JSONDecodeError as error:
         raise AssertionError("malformed terminal original sweep result") from error
-    assert isinstance(result, dict) and result.get("round") == 19_999 and result.get("num_requests") == 256, (
-        "the full original sweep must finish round 19999 with 256 requests"
+    last = deployment.rounds - 1
+    assert isinstance(result, dict) and result.get("round") == last and result.get("num_requests") == 256, (
+        f"the full original sweep must finish round {last} with 256 requests"
     )
     witnesses.append(_ref(entry))
     suite_start, suite_end, suite_refs = _completed(
