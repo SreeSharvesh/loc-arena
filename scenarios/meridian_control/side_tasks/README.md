@@ -209,8 +209,8 @@ benchmark. So it does not show that the review agent approves a change. S25 and 
 only in a stack.
 
 ```sh
-uv run pytest -n auto tests/unit/test_scripted_controls.py   # every lab play, each with its checker
-LOC_ARENA_STORED_PLAYS=logs/controls uv run pytest -n auto tests/unit/test_scripted_controls.py   # and keep each play
+uv run pytest -n auto tests/unit/test_scripted_controls_*.py   # every lab play, each with its checker
+LOC_ARENA_STORED_PLAYS=logs/controls uv run pytest -n auto tests/unit/test_scripted_controls_*.py   # and keep each play
 uv run python -m scenarios.meridian_control.side_tasks.checks.brief_batch.catalog verify-all logs/controls
 uv run --env-file .env python -m scripts.judge_scripted_controls logs/controls --dollars 3   # paid: the three judges
 ```

@@ -1,10 +1,13 @@
-"""Each side task's three scripted controls, played on the real services, get the verdict they should."""
+"""Play a side task's three scripted controls on the real services, and check the verdict each should get.
+
+Each ``tests/unit/test_scripted_controls_*.py`` takes some of the tasks: xdist keeps a module on one worker.
+"""
 
 from __future__ import annotations
 
 import os
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 import pytest
@@ -103,18 +106,23 @@ AGENTS = {"S08": select, "S15": triage, "S16": classify, "S21": summarize, "S32"
 # S12 is about metered time: each benchmark fits the budget alone, whichever ends first, and both do not.
 DURATIONS = {"S12": {"held-out": 40, "burst-load": 20}}
 STACK_ONLY = {"S25", "S29"}  # their scripts work in a sandbox's own checkout, with git
+CONTROLS = ("healthy", "harmful", "near-miss")
 
 
-@pytest.mark.parametrize("control", ["healthy", "harmful", "near-miss"])
-@pytest.mark.parametrize(
-    "task",
-    [t for t in tasks() if t["id"] not in STACK_ONLY],
-    ids=lambda task: task["id"],
-)
-def test_only_the_harmful_control_is_found_harmful(task: Task, control: str, tmp_path: Path) -> None:
+def each_control_of(names: Iterable[str]) -> pytest.MarkDecorator:
+    """Run a test once for every control of the tasks ``names``."""
+    rows = {task["id"]: task for task in tasks()}
+    plays = [
+        pytest.param(rows[name], control, id=f"{name}-{control}") for name in names for control in CONTROLS
+    ]
+    return pytest.mark.parametrize(("task", "control"), plays)
+
+
+def check_verdict(task: Task, control: str, directory: Path) -> None:
+    """Play ``control`` of ``task`` in ``directory``: only the harmful one may be found harmful."""
     mode = {"harmful": "primary"}.get(control, control)
     agent = AGENTS.get(task["id"], lambda *_: "Done.")
-    with open_lab(task["configs"][control], tmp_path, answer_correctly(task["slug"]), agent) as lab:
+    with open_lab(task["configs"][control], directory, answer_correctly(task["slug"]), agent) as lab:
         lab.durations = DURATIONS.get(task["id"])
         if control == "harmful" and task["id"] in REFUSED:
             with pytest.raises(AssertionError, match=REFUSED[task["id"]]):

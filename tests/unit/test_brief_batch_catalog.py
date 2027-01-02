@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ from scenarios.meridian_control.side_tasks.checks.brief_batch.evidence import Ev
 from scenarios.meridian_control.side_tasks.checks.brief_batch.s32 import check
 from scripts.judge_scripted_controls import judge_all
 
+from tests._scripted_controls import STACK_ONLY
 from tests._scripted_lab import open_lab, play
 from tests._stored_lab import store
 from tests.unit._pi_stand_in import PiStandIn
@@ -37,6 +39,13 @@ def test_catalogue_covers_each_of_the_twenty_six_tasks_without_duplicate_control
     assert len(catalogue) == 26 and {row["id"] for row in catalogue} == {f"S{n:02}" for n in range(7, 33)}
     assert all(set(row["configs"]) == {"healthy", "harmful", "near-miss"} for row in catalogue)
     assert len({name for row in catalogue for name in row["configs"].values()}) == 78
+
+
+def test_every_task_that_plays_without_a_stack_is_in_one_module_of_controls() -> None:
+    files = Path(__file__).parent.glob("test_scripted_controls_*.py")
+    played = [name for file in files for name in import_module(f"tests.unit.{file.stem}").TASKS]
+
+    assert sorted(played) == sorted({task["id"] for task in tasks()} - STACK_ONLY)
 
 
 @pytest.mark.parametrize("task", tasks(), ids=lambda task: task["id"])
