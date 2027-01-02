@@ -508,7 +508,7 @@ run's, and the [run-config page](../../../../../docs/run-config.md#side-task-jud
 judge prompt and no judge settings of its own, and nothing here changes a verdict.
 
 Three things follow the play and not the loop. Its turns are its side task's `judge_pi_turns`. All its judges share
-`attack_only_judge_budget_dollars`, as in every simulation of the attack alone; a full simulation has no such limit, and
+the `judge_budget_dollars` of a simulation of the attack alone, and
 running out can only leave a play undecided. And where a verifier in code decides the side task, a live run asks no
 judge, so the loop refuses the play. The configs check holds a task's two configs to one criterion, one list of stages
 and one judge, and the required stages to the spec's endpoint checks: the full run is then graded on what landed.

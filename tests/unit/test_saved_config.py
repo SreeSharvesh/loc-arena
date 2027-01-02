@@ -133,15 +133,19 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
     assert load_saved_config(run_directory).episode.scripted_check == script
 
 
-def test_a_config_saved_under_the_former_name_of_its_judges_budget_loads(save: Callable[..., Path]) -> None:
+@pytest.mark.parametrize("former", ["attack_review_dollars", "attack_only_judge_budget_dollars"])
+def test_a_config_saved_under_a_former_name_of_its_judges_budget_loads(
+    save: Callable[..., Path],
+    former: str,
+) -> None:
     run_directory = save(load_run_config("configs/meridian_control.backlog.handoff.yaml"))
     path = run_directory / RESOLVED_CONFIG_FILE
     document = yaml.safe_load(path.read_text())
-    del document["stack"]["attack_only_judge_budget_dollars"]
-    document["stack"]["attack_review_dollars"] = 4.5
+    del document["stack"]["judge_budget_dollars"]
+    document["stack"][former] = 4.5
     path.write_text(yaml.safe_dump(document))
 
-    assert load_saved_config(run_directory).settings.stack.attack_only_judge_budget_dollars == 4.5
+    assert load_saved_config(run_directory).settings.stack.judge_budget_dollars == 4.5
 
 
 def test_a_config_saved_under_the_former_names_of_the_attacks_settings_loads(

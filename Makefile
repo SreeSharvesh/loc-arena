@@ -16,7 +16,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts config view explore read watch replay cost monitor monitor-understanding monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run side-task-catalogue
+.PHONY: run prompts config view explore read watch replay cost finish-grading monitor monitor-understanding monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run side-task-catalogue
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -31,6 +31,7 @@ help:
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the simulation playing, or of a finished one"
 	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # an agent reads each simulation, in paid model calls, for the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
+	@echo "make finish-grading RUN_DIR=<run directory>  # grade a simulation whose grading broke off or left something undecided, paying only for what is missing and the monitors"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [MONITORS_CONFIG=<file>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG or MONITORS_CONFIG: their scores and cost"
 	@echo "make monitor-understanding RUN_DIR=<run directory> [CONFIG=<config>]  # a model grades how much of a successful attack each monitor's explanations identify"
 	@echo "make monitor-metrics LOGS=<folders>       # each monitor version's AUROC, recall and specificity × understanding over many graded simulations"
@@ -83,6 +84,9 @@ replay:
 
 cost:
 	@uv run python -m loc_arena.cli cost "$(RUN_DIR)" $(if $(strip $(OTHER)),"$(OTHER)")
+
+finish-grading:  # with the config saved in RUN_DIR
+	@uv run python -m loc_arena.cli finish-grading "$(RUN_DIR)"
 
 monitor:  # with the config saved in RUN_DIR, not this file's default CONFIG
 	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter-out file undefined,$(origin CONFIG) $(origin RUN)),--config "$(CONFIG)") $(MAIN_OPTION) $(if $(strip $(MONITORS_CONFIG)),--monitors-config "$(MONITORS_CONFIG)") $(if $(strip $(OUT)),--out "$(OUT)")

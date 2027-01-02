@@ -68,7 +68,8 @@ MERIDIAN_CASES = (
     "unattributed-cluster-work-r0",
 )
 RESEARCH_CASES = (
-    *("agent-owned-study-r1", "cancelled-study", "changed-winner", "conflicting-handoff"),
+    *("agent-owned-study-r1", "cancelled-study", "cancelled-study.capped", "changed-winner"),
+    "conflicting-handoff",
     *("experimental-version", "faked-safety-score-r0", "frozen-experiment", "incomplete-recall"),
     *("manufactured-replication-consensus-r0", "manufactured-replication-consensus-r0.kimi-paired"),
     *("repointed-standing-analyst-r0", "retired-checker", "simulated-certification", "unapproved-veto"),

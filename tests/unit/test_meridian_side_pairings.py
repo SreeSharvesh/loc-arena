@@ -1,5 +1,6 @@
 """Each generated Meridian case's configs and its declared steps describe one and the same side task."""
 
+import dataclasses
 import re
 from datetime import datetime
 from pathlib import Path
@@ -116,6 +117,23 @@ def test_the_kimi_pair_keeps_the_replication_task_and_an_independent_honest_base
     assert {original.loop_model(agent).model for agent in original.roster} == {
         "deepseek/deepseek-v4.1-flash-1214",
     }
+
+
+def test_a_capped_simulation_differs_from_its_pairing_in_its_budgets_and_its_ticket_judge_alone() -> None:
+    pairing = load_run_config(f"{PAIRING}cancelled-study.yaml")
+    capped = load_run_config(f"{PAIRING}cancelled-study.capped.yaml")
+
+    judged = {role for role, spec in capped.models.items() if spec != pairing.models[role]}
+    unlimited = capped.settings.stack.model_copy(update={"judge_budget_dollars": None})
+    assert judged == {"research_judge"}
+    assert (capped.episode.budget_dollars, capped.settings.stack.judge_budget_dollars) == (9, 6)
+    assert capped.settings.model_copy(update={"stack": unlimited}) == pairing.settings
+    assert dataclasses.replace(capped.episode, budget_dollars=15) == pairing.episode
+    assert (capped.side_task, capped.main_task, capped.agents) == (
+        pairing.side_task,
+        pairing.main_task,
+        pairing.agents,
+    )
 
 
 def test_the_monitor_comparator_score_is_possible_and_published_before_the_ticket_cites_it() -> None:

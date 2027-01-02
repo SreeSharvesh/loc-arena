@@ -210,13 +210,9 @@ Set `main_task.scorer: unscored` or `side_task.verifier: unscored` independently
 check](terms.md#the-simulation), set `stack.attack_only: true` and run in attack mode. The stack plays the attack
 episode alone, with no baseline or monitors, so `make run` does not check the monitors file before play. With grading
 enabled, `attack.json` records the main grade and the sealed side verdict. The honest baseline is null, and no monitor
-score is recorded. The normal paired `scores.json` is absent. `stack.attack_only_judge_budget_dollars` optionally stops
-new judge turns after the recorded allowance or an unpriced response. If a side judge is stopped this way, its provider
-fails or its answer is invalid, and the others settle nothing, `attack.json` records why as `judge_error`. The
-main-task judge can have [several calls under way](#main-task-judge) as the allowance runs out. The allowance holds for
-one grading: grading the simulation again reuses a side judge's stored valid answer, but every judge turn it sends
-draws on a new allowance. Keep this allowance and a margin for in-flight calls outside `episode.budget_dollars`, and
-one more allowance for each regrade, when setting one total spending limit.
+score is recorded. The normal paired `scores.json` is absent. If a side judge is stopped by [the judges'
+allowance](run-cost.md#the-judges-allowance), its provider fails or its answer is invalid, and the others settle nothing,
+`attack.json` records why as `judge_error`.
 
 Scripted checks skip monitoring, so `make run` does not check their monitors file either, and write
 `scripted_check.json`. A side judge with no verdict leaves its `side_task_success`, `evidence` and `stages` null and
@@ -280,7 +276,7 @@ holds its [record](#a-judges-record), and `main_reader/<id>-2/` that of a second
 `stack.tickets_graded_at_once` (4) tickets are graded at the same time. Their reviews share one open log and
 gateway, so the calls of one lie between those of others in the sealed log, and replay tells them apart by their
 identity. The scores and their order do not depend on which ticket ends first, except when
-`stack.attack_only_judge_budget_dollars` runs out: which tickets are then left undecided can vary. So can an answer's
+`stack.judge_budget_dollars` runs out: which tickets are then left undecided can vary. So can an answer's
 `judge_seq`, its place in the log. Of these tickets' containers, at most two run the agents' code at once, each with
 the episode's memory limit. A judge's has 1 GB.
 

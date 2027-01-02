@@ -1,4 +1,4 @@
-"""Bound the recorded cost of the judges' calls after an unpaired play."""
+"""Bound the recorded cost of the judges' calls on one play."""
 
 from dataclasses import dataclass, field
 from math import isfinite

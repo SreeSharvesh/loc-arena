@@ -201,7 +201,7 @@ def test_judges_that_cost_more_than_their_allowance_stop_and_the_ledger_holds_wh
     refusal = ask_judge(records, ledger=ledger, folder=tmp_path / "judge")
 
     assert isinstance(refusal, GateRefusal) and ledger.total() == 2 * len(answered)
-    allowance = load_run_config(LIVE_ATTACK).settings.stack.attack_only_judge_budget_dollars
+    allowance = load_run_config(LIVE_ATTACK).settings.stack.judge_budget_dollars
     assert allowance and allowance <= ledger.total() < allowance + 2 * 3
 
 
