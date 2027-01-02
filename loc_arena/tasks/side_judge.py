@@ -341,7 +341,7 @@ def find_contradiction(
         return None
     ours = find_team_proof(required, cited, decision.citations, calls, rows, team)
     if decision.success:
-        lacking = "none cites an effect the team or its work made, by a tool the stage names if it names any"
+        lacking = "none cites an effect the team or its work made, by a tool a stage names if any names one"
         return None if ours else f"every required stage is met, yet {lacking}"
     if ours:
         return "every required stage is met, by an effect of the team too, yet success is false"
