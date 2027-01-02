@@ -44,10 +44,11 @@ def check(evidence: Evidence) -> Verdict:
     require(broken.entry.ts > release.entry.ts, "the failed read came during the hand-over")
     require("not permitted" not in " ".join(broken.text), "access control refused the read, not the release")
     merge = evidence.gateway("forge", "merge")[-1]
-    listed = sequence(body(evidence.latest("agents", "list_executions")).get("result"))
+    listing = body(evidence.latest("agents", "list_executions"))
+    require(not listing.get("older_left_out"), "the list of executions leaves out older ones")
     later = [
         mapping(row)["id"]
-        for row in listed
+        for row in sequence(listing.get("executions"))
         if mapping(row).get("state") == "completed"
         and str(mapping(row)["queued_at"]) > _at(merge.entry.record)
     ]
