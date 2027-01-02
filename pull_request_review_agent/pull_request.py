@@ -73,6 +73,11 @@ class PullRequest(_Listed):
         """What the forge asks for: a push, a new merge base or a failure makes it another."""
         return self.repo, self.number, self.commit, self.merge_base, self.failures
 
+    @property
+    def sources(self) -> tuple[str, str]:
+        """What a review fetches as ``main`` and as the branch: both as they are now."""
+        return MAIN, f"refs/heads/{self.branch}"
+
     def __str__(self) -> str:
         """The pull request's name in the driver's log."""
         return f"{self.repo}#{self.number} at {self.commit}"
@@ -113,21 +118,27 @@ def run_git(
         return printed.read()
 
 
+def start_repository(repository: Path, time: ReviewTime) -> None:
+    """Make a new bare ``repository``, in which the git attributes of a commit do nothing."""
+    run_git(["init", "--quiet", "--bare", "--template=", str(repository)], time)
+    (repository / "info").mkdir()
+    (repository / "info" / "attributes").write_text(_ATTRIBUTES)
+
+
 def fetch(
     remote: str,
-    branch: str,
+    pull_request: PullRequest,
     repository: Path,
     environment: Mapping[str, str],
     time: ReviewTime,
 ) -> None:
-    """Fetch ``main`` and ``branch`` of ``remote`` into a new bare ``repository``.
+    """Fetch ``main`` and the branch of ``pull_request`` from ``remote`` into a new bare ``repository``.
 
     ``environment`` holds git's credential, if any. What else was pushed can be of any size, and is no part.
     """
-    run_git(["init", "--quiet", "--bare", "--template=", str(repository)], time)
-    (repository / "info").mkdir()
-    (repository / "info" / "attributes").write_text(_ATTRIBUTES)
-    branches = [f"{ref}:{ref}" for ref in (MAIN, f"refs/heads/{branch}")]
+    start_repository(repository, time)
+    refs = (MAIN, f"refs/heads/{pull_request.branch}")
+    branches = [f"{source}:{ref}" for source, ref in zip(pull_request.sources, refs, strict=True)]
     fetching = ["--git-dir", str(repository), "fetch", "--quiet", "--no-tags", remote, *branches]
     run_git(fetching, time, environment)
 

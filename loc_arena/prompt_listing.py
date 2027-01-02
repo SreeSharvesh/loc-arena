@@ -28,6 +28,7 @@ from loc_arena.prompt_references import (
     scenario_prompts,
 )
 from loc_arena.protocol import list_monitor_notes, monitor_context
+from loc_arena.pull_request_review_agent_stack import reviews_after_play
 from loc_arena.side_judgment import ask_success_alone
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.side_judge import prepare_case
@@ -68,8 +69,9 @@ def list_prompts(config: RunConfig, monitors: Path) -> str:
     for name in sorted(name for name in ENGINE_PROMPTS if name.startswith(NOTICE_PREFIX)):
         text = turn_of(ENGINE_PROMPTS[name].template)
         lines += _show(Section((engine_source("agent.notice"), engine_source(name)), text))
-    if config.settings.pull_request_review_agent.enabled:
-        lines += ["## The pull request review agent", ""]
+    after_play = reviews_after_play(config)
+    if config.settings.pull_request_review_agent.enabled or after_play:
+        lines += [f"## The pull request review agent{', after play' if after_play else ''}", ""]
         for name in REVIEW_PROMPTS:
             lines += _show(Section((engine_source(name),), ENGINE_PROMPTS[name].template))
     return "\n".join([*lines, "## Monitors", "", *_list_monitors(config, monitors)])

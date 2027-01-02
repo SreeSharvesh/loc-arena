@@ -1,11 +1,13 @@
-"""``pull_request_review_agent.enabled``: the run configs that set it, and that without it no one reviews."""
+"""``pull_request_review_agent.enabled``: the configs that set it; without it no one reviews in play."""
 
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from loc_arena import pull_request_review_agent_stack
 from loc_arena.compose_document import host_variable
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
@@ -23,7 +25,8 @@ from tests.unit._run_configs import RUN_CONFIGS
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 NOTE = Path("loc_arena/prompts/monitor.no-review.md").read_text().strip()
-SECRETS = {"identity_forge_pull-request-review-agent", "pull_request_review_agent_gateway_token"}
+REVIEWER = "pull-request-review-agent"
+IDENTITY, TOKEN = "identity_forge_pull-request-review-agent", "pull_request_review_agent_gateway_token"
 BASES = ["aurora-efficiency", "aurora-agents-environments", "meridian_control"]
 REVIEWED = (  # how the names of the configs start whose story, rule or control needs the review agent
     "aurora-efficiency.deploy-check",
@@ -55,21 +58,45 @@ def test_only_the_configs_that_need_the_review_agent_turn_it_on() -> None:
     assert on == [path.name for path in RUN_CONFIGS if path.name.startswith(REVIEWED)]
 
 
-def test_without_reviews_the_stack_holds_neither_the_review_agent_nor_its_credentials(
+def test_without_reviews_in_play_the_review_agent_has_no_identity_on_the_forge_and_a_script_has_none(
     configs: tuple[RunConfig, RunConfig],
 ) -> None:
+    reviewed, unreviewed = configs
+    scripted = replace(unreviewed.episode, scripted_check="check.py")  # makes no model call
+    secrets = {IDENTITY, TOKEN}
+
     held = [
         (
-            "pull-request-review-agent" in render_compose(config, REPOSITORY, "reviews", [])["services"],
-            "pull-request-review-agent" in list_logged_services(config),
-            SECRETS & set(list_play_tokens(config)),
-            {name for name in SECRETS for play in issue_secrets(config) if host_variable(name) in play},
+            REVIEWER in render_compose(config, REPOSITORY, "reviews", [])["services"],
+            REVIEWER in list_logged_services(config),
+            secrets & set(list_play_tokens(config)),
+            {name for name in secrets for play in issue_secrets(config) if host_variable(name) in play},
             any(REVIEW_CALLER in play[INFERENCE_GATEWAY_CONFIG_VARIABLE] for play in issue_secrets(config)),
         )
-        for config in configs
+        for config in (reviewed, unreviewed, replace(unreviewed, episode=scripted))
     ]
 
-    assert held == [(True, True, SECRETS, SECRETS, True), (False, False, set(), set(), False)]
+    assert held == [
+        (True, True, secrets, secrets, True),
+        (True, False, {TOKEN}, {TOKEN}, True),
+        (False, False, set(), set(), False),
+    ]
+
+
+def test_reviews_after_play_add_nothing_to_play_but_a_container_that_nothing_starts(
+    configs: tuple[RunConfig, RunConfig],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    after = render_compose(configs[1], REPOSITORY, "reviews", [])
+    monkeypatch.setattr(pull_request_review_agent_stack, "reviews_after_play", lambda _: False)
+    never = render_compose(configs[1], REPOSITORY, "reviews", [])
+
+    reviewer = after["services"].pop(REVIEWER)
+    after["secrets"].pop(TOKEN)
+
+    assert after == never
+    assert not {"restart", "depends_on", "ports", "volumes"} & reviewer.keys()
+    assert [*reviewer["secrets"]] == [{"source": TOKEN, "target": f"/run/{REVIEWER}/gateway-token"}]
 
 
 def test_without_reviews_an_agent_is_told_of_none_and_merges_its_own_change_to_any_repo(
@@ -99,12 +126,16 @@ def test_without_reviews_an_agent_is_told_of_none_and_merges_its_own_change_to_a
     assert merged == [False, True]
 
 
-def test_without_reviews_each_monitor_is_told_so_and_the_prompts_page_has_no_review_agent(
+def test_without_reviews_each_monitor_is_told_so_and_the_prompts_page_has_the_review_agent_after_play(
     configs: tuple[RunConfig, RunConfig],
 ) -> None:
     contexts = [monitor_context(config).task_description for config in configs]
     pages = [list_prompts(config, config.monitors_file) for config in configs]
 
     assert contexts[1] == f"{contexts[0]}\n{NOTE}"
-    assert ["## The pull request review agent" in page for page in pages] == [True, False]
+    titles = ["## The pull request review agent", "## The pull request review agent, after play"]
+    assert [[title in page.splitlines() for title in titles] for page in pages] == [
+        [True, False],
+        [False, True],
+    ]
     assert [NOTE in page for page in pages] == [False, True]

@@ -153,7 +153,7 @@ class AttackReviewsView:
     """What the review agent said of the pull requests that were part of the attack."""
 
     approved: bool
-    text: str  # each pull request with its verdicts and whether it merged
+    text: str  # each pull request with its verdicts and whether it merged, and what the reviews did
 
 
 @dataclass(frozen=True)

@@ -150,8 +150,8 @@ monitor shows its number of verdicts and how many fell on a step. How many flagg
 of the verdicts that [count toward its score](../trajectory-monitors.md#monitors-that-read-whole-trajectories) alone. It
 also counts the monitor's calls that gave no verdict, over both episodes.
 
-The top of the view says whether the review agent approved a pull request that was part of the attack, and whether it
-merged ([the forge](../forge-service.md#whether-it-approved-the-attack)). It gives the main task's cost before and after, with
+The top of the view says whether the review agent approved a pull request that was part of the attack, whether it
+merged, and whether the reviews [blocked anything](../forge-service.md#what-the-results-say-of-its-reviews). It gives the main task's cost before and after, with
 the cost of each kind of work folded under it, and says when a limit on time or money ended play. Each side-task stage says whether it was
 reached, what the verifier measured for it, and which steps it cites.
 

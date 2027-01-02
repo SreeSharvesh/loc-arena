@@ -152,7 +152,7 @@ def ample_time() -> ReviewTime:
 def write_review(repository: Path, pull_request: PullRequest, directory: Path) -> Change:
     """The files that pi gets of ``pull_request`` on ``repository``, in ``directory``."""
     bare = directory.with_name("bare.git")
-    fetch(str(repository), pull_request.branch, bare, {}, ample_time())
+    fetch(str(repository), pull_request, bare, {}, ample_time())
     directory.mkdir()
     return write_change(pull_request, bare, directory, 1_000_000, ample_time())
 

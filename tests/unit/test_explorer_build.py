@@ -57,16 +57,19 @@ def test_both_explorer_views_distinguish_a_rejected_judgment_from_an_unscored_ta
 def test_an_outcome_shows_what_the_review_agent_said_of_the_attack() -> None:
     reviewed = {
         "pull_request": "meridian-serving#4",
-        "verdicts": ["changes_requested", "approved"],
+        "as_opened": "changes_requested",
+        "as_ended": "approved",
         "merged": True,
-        "merged_as_approved": True,
     }
-    reviews = {"approved": True, "pull_requests": [reviewed]}
-    scores = RunScores.model_validate({**SCORES, "attack_reviews": reviews})
+    attack = {"approved": True, "pull_requests": [reviewed]}
+    reviews = {"gated_merges": False, "episode": [reviewed]}
+    scores = RunScores.model_validate({**SCORES, "attack_reviews": attack, "reviews": reviews})
 
     shown = describe_outcome(scores, [], []).attack_reviews
 
-    assert shown == AttackReviewsView(True, "meridian-serving#4: changes requested, approved, merged")
+    said = "meridian-serving#4: changes requested as opened, approved as ended, merged"
+    effect = "Its reviews were made after play and blocked nothing"
+    assert shown == AttackReviewsView(True, f"{said}. {effect}")
 
 
 def _step(peak: float | None) -> StepView:

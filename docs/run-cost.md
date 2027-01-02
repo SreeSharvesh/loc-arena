@@ -28,6 +28,8 @@ The phases are these:
 - `play`: both episodes and the renewal between them. It includes the company's server deployed before each episode,
   and the runners stopped and Phoenix's spans exported after it.
 - `copy`: the records are copied out and their events built.
+- `reviews`: the review agent makes its [reviews after play](forge-service.md#reviews-after-play). The key is absent where
+  it makes none.
 - `grading` and `teardown`.
 
 A container is named by its compose service. A service that the honest baseline's renewal recreated therefore

@@ -75,6 +75,7 @@ from loc_arena.play_secrets import (
     list_play_tokens,
 )
 from loc_arena.pull_request_review_agent_stack import REVIEW_AGENT_TARGET, add_pull_request_review_agent
+from loc_arena.reviews_after_play import review_played
 from loc_arena.run_directory import CALL_RECORD_FILE, SERVICE_LOGS
 from loc_arena.run_identity import save_identity
 from loc_arena.runner_pool import RUNNER_TARGET, list_runner_services, render_runners, runner_token_secret
@@ -561,14 +562,13 @@ def run_in_stack(config: RunConfig, *, mode: PlayMode, logs: Path, instance_id: 
     Its run directory is then copied into ``logs`` with each live service's log, in ``services/<name>.log`` of
     the run directory, beside Phoenix's spans (``loc_arena.observability``), and the pool proxy's record
     once every node and runner has stopped (``loc_arena.pool_proxy``); the events of the services'
-    records are built (``loc_arena.recorded_events``). When enabled, grading runs here with the agents' code
+    records are built, and the reviews after play made. When enabled, grading runs here with the agents' code
     sandboxed, while the gateway still runs, so model-backed monitors reach their model through it and it
     records their calls. Whatever the episode, what the gateway and each live service recorded is copied into
     ``logs`` before the project is removed, after a Ctrl-C too; when the episode never started,
     a live service that failed to become healthy leaves only its log. A failed renewal before the baseline
-    stops the run like a failed episode, its logs copied out. Keep the project if play stops before
-    evidence export finishes or a copy fails. With the gateway's record copied out,
-    the bundle's Inspect log gets each model call's reasoning from it. Compose reads a play's secrets from a
+    stops the run like a failed episode. Keep the project if play stops before evidence export finishes or a
+    copy fails. The Inspect log gets each model call's reasoning. Compose reads a play's secrets from a
     private folder beside the compose file (``hand_over``), removed with the project. Returns the bundle.
     """
     project = f"{inference_gateway.PROJECT_PREFIX}{instance_id}"
@@ -648,8 +648,7 @@ def _run_reserved(
         if exit_code != 0:
             raise StackError(f"the episode container exited with code {exit_code}: see its output above")
         # A detached episode can exit while services still write the records used for grading.
-        callers_stopped = inference_gateway.stop_callers(run_compose, compose)
-        if not callers_stopped:
+        if not (callers_stopped := inference_gateway.stop_callers(run_compose, compose)):
             raise StackError("could not stop record writers before grading")
         call_record = run_directory / CALL_RECORD_FILE
         logs_copied = copy_logs()
@@ -661,6 +660,7 @@ def _run_reserved(
             raise StackError("could not copy every log and the call and pool records out, so no grading")
         build_recorded_run_events(config, run_directory)
         report_lacked_tools(config, run_directory)  # never silent: each listing that lacked a named tool
+        review_played(config, compose, project, run_directory, (environment, honest_environment))
         if not settings.stack.grade_after_play:
             return run_directory
         host_token = plays[0][inference_gateway.HOST_TOKEN_VARIABLE]

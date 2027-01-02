@@ -134,7 +134,11 @@ def test_records_are_sized_by_each_entry_of_the_run_directory(tmp_path: Path) ->
 
 
 @pytest.mark.usefixtures("no_daemon")
-def test_wall_time_is_split_at_the_marks_of_play_and_grading(tmp_path: Path) -> None:
+@pytest.mark.parametrize("reviews", [{}, {"reviews": 9.0}], ids=["none after play", "reviews after play"])
+def test_wall_time_is_split_at_the_marks_of_play_reviews_and_grading(
+    tmp_path: Path,
+    reviews: dict[str, float],
+) -> None:
     now = [100.0]
 
     @mark_phase("play")
@@ -149,12 +153,15 @@ def test_wall_time_is_split_at_the_marks_of_play_and_grading(tmp_path: Path) -> 
         now[0] += 7.0  # the images and the stack
         play()
         now[0] += 3.0  # the records copied out
+        for phase, seconds in reviews.items():
+            mark_phase(phase)(lambda seconds=seconds: now.append(now.pop() + seconds))()
         grade()
         now[0] += 5.0  # the stack removed
     cost = recorder.write(tmp_path, tmp_path / "absent.jsonl")
 
-    assert cost.phases == {"stack_start": 7.0, "play": 40.0, "copy": 3.0, "grading": 20.0, "teardown": 5.0}
-    assert cost.wall_seconds == 75.0
+    others = {"stack_start": 7.0, "play": 40.0, "copy": 3.0, "grading": 20.0, "teardown": 5.0}
+    assert cost.phases == {**others, **reviews}
+    assert cost.wall_seconds == sum(cost.phases.values())
 
 
 @pytest.mark.usefixtures("no_daemon")

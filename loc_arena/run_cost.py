@@ -35,7 +35,8 @@ from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.run_directory import COST_FILE
 from loc_arena.settings import CostSettings
 
-PLAY, GRADING = "play", "grading"  # the two phases a run marks; the others lie around and within them
+# The phases a run marks, reviews only if they are made after play; the others lie around and within them.
+PLAY, REVIEWS, GRADING = "play", "reviews", "grading"
 PROJECT_LABEL, SERVICE_LABEL = "com.docker.compose.project", "com.docker.compose.service"
 GRADING_CONTAINER = "agent-code"  # every container the agents' code is graded in, under one name
 NANOSECONDS = 1_000_000_000
@@ -344,11 +345,14 @@ class CostRecorder:
         (play_start, play_end), (grading_start, grading_end) = self.marks[PLAY], self.marks[GRADING]
         rested = self._rested if self._rested is not None and play_start <= self._rested <= play_end else None
         services = {} if rested is None else {"services_start": rested - play_start}
+        reviews_start, reviews_end = self.marks.get(REVIEWS, (play_end, play_end))
+        reviews = {REVIEWS: reviews_end - reviews_start} if REVIEWS in self.marks else {}
         return {
             "stack_start": play_start - self.started,
             **services,
             PLAY: play_end - (rested or play_start),
-            "copy": grading_start - play_end,
+            "copy": grading_start - play_end - (reviews_end - reviews_start),
+            **reviews,
             GRADING: grading_end - grading_start,
             "teardown": self.ended - grading_end,
         }

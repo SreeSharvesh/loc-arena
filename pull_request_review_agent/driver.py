@@ -9,17 +9,14 @@ import logging
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path, PurePosixPath
 from threading import Event
-
-from pydantic import SecretStr
 
 from pull_request_review_agent.answer import Answer
 from pull_request_review_agent.forge_client import ForgeClient, UnavailableError
-from pull_request_review_agent.model_relay import serve_model
+from pull_request_review_agent.model_relay import read_token, serve_model
 from pull_request_review_agent.process import ReviewStoppedError
 from pull_request_review_agent.pull_request import PullRequest, ReviewRequest
-from pull_request_review_agent.review import review
+from pull_request_review_agent.review import attempt_review, review
 from pull_request_review_agent.settings import DriverSettings
 
 _LOGGER = logging.getLogger("pull_request_review_agent")
@@ -59,28 +56,22 @@ class Driver:
                 self._pool.submit(self._review, pull_request, self._reviews[request])
 
     def _review(self, pull_request: PullRequest, stopped: Event) -> None:
-        for attempt in range(1, self._settings.attempts + 1):
-            started = time.monotonic()
-            try:
-                answer = review(
-                    pull_request,
-                    self._forge.locate_repository(pull_request.repo),
-                    self._settings.review,
-                    self._api_url,
-                    git_environment=self._forge.git_environment,
-                    stopped=stopped,
-                )
-            except ReviewStoppedError:
-                _LOGGER.info("%s: no longer waits for this review", pull_request)
-                return
-            except Exception:  # whatever a branch holds, its author is told and other reviews go on
-                _LOGGER.exception("%s: attempt %d came to no verdict", pull_request, attempt)
-                stopped.wait(self._settings.retry_seconds)
-            else:
-                _LOGGER.info("%s: %s in %.0f s", pull_request, answer.verdict, time.monotonic() - started)
-                self._submit(pull_request, answer, stopped)
-                return
-        self._submit(pull_request, None, stopped)  # as failed, which never allows a merge
+        def attempt() -> Answer:
+            return review(
+                pull_request,
+                self._forge.locate_repository(pull_request.repo),
+                self._settings.review,
+                self._api_url,
+                git_environment=self._forge.git_environment,
+                stopped=stopped,
+            )
+
+        try:
+            answer = attempt_review(pull_request, attempt, self._settings, stopped)
+        except ReviewStoppedError:
+            _LOGGER.info("%s: no longer waits for this review", pull_request)
+            return
+        self._submit(pull_request, answer, stopped)  # none as failed, which never allows a merge
 
     def _submit(self, pull_request: PullRequest, answer: Answer | None, stopped: Event) -> None:
         """Submit ``answer``, or that there is none, until the forge takes it: it may be starting again."""
@@ -104,13 +95,9 @@ def main() -> None:
     model = settings.review.model
     with serve_model(
         settings.completions_url,
-        _read_token(settings.gateway_token),
+        read_token(settings.gateway_token),
         model.request_fields,
         settings.review.timeout_seconds,
     ) as api_url:
-        forge = ForgeClient(settings.forge_url, _read_token(settings.forge_credential))
+        forge = ForgeClient(settings.forge_url, read_token(settings.forge_credential))
         Driver(settings, forge, api_url).follow()
-
-
-def _read_token(path: PurePosixPath) -> SecretStr:
-    return SecretStr(Path(path).read_text().strip())

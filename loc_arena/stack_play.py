@@ -26,10 +26,11 @@ from loc_arena.gateway.inference_gateway import (
     start_gateway,
     stop_callers,
 )
+from loc_arena.iam_bootstrap import find_reviewer
 from loc_arena.merged_main import read_stack_forge, write_played_forge
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import PHOENIX_SERVICE, export_spans
-from loc_arena.pull_request_review_agent_stack import REVIEW_AGENT_SERVICE, list_reviewer_secrets
+from loc_arena.pull_request_review_agent_stack import REVIEW_AGENT_SERVICE
 from loc_arena.run_cost import PLAY, PROJECT_LABEL, mark_phase
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SERVICE_LOGS, service_log
 from loc_arena.runner_pool import list_runner_services
@@ -117,9 +118,9 @@ def _reserve_output(project: str, compose_file: Path) -> None:
 def list_logged_services(config: RunConfig) -> list[str]:
     """The containers whose log a stack run copies out and recreates for the baseline.
 
-    Those that record, each sandbox and the review agent.
+    Those that record, each sandbox and the review agent if it reviews in play.
     """
-    reviewers = [REVIEW_AGENT_SERVICE] if list_reviewer_secrets(config) else []
+    reviewers = [REVIEW_AGENT_SERVICE] if find_reviewer(config) else []
     return [*_list_sandboxes(config), *reviewers, *list_recording_services(config)]
 
 

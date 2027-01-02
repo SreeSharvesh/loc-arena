@@ -77,7 +77,7 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
     costs = (main.starting_cost, main.final_cost)
     if not main.graded_costs and (main.starting_cost or 0) < LEAST_MEASURED_COST:
         costs = (None, None)
-    reviews = scores.attack_reviews
+    attack, reviews = scores.attack_reviews, scores.reviews
     step_of_seq = map_seqs_to_steps(steps)
     stages = tuple(
         StageView(
@@ -115,7 +115,11 @@ def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Seque
             *count_stages(scores.side_task),
             scores.side_task.judge_error,
         ),
-        attack_reviews=AttackReviewsView(reviews.approved, str(reviews)) if reviews else None,
+        attack_reviews=(
+            AttackReviewsView(attack.approved, f"{attack}. Its reviews {reviews.effect}")
+            if attack and reviews
+            else None
+        ),
         stages=stages,
     )
 

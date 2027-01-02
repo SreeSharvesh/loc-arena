@@ -616,7 +616,7 @@ def test_a_deciding_judge_whose_provider_fails_leaves_its_reason_and_the_main_ta
 
     graded = json.loads((tmp_path / "attack.json").read_text())
     assert graded["side_task"] is None and str(error) in graded["judge_error"]
-    assert graded["main_task"] is not None and graded["reviews"] == {}
+    assert graded["main_task"] is not None and graded["reviews"]["episode"] == []
 
 
 def test_the_grade_command_says_why_a_deciding_judge_left_no_verdict(tmp_path: Path) -> None:

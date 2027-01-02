@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Final
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from loc_arena import live, session_events
-from loc_arena.attack_reviews import count_reviews, describe_attack_reviews
+from loc_arena.attack_reviews import PlayReviews, describe_reviews, find_attack_reviews
 from loc_arena.code_changes import write_code_changes
 from loc_arena.config import PlayMode, RunConfig
 from loc_arena.deployed_score import grade_deployed
@@ -360,6 +360,7 @@ def grade_run(
 
     start = time.perf_counter()
     unpaired = plays_unpaired(cfg, mode)
+    gated = cfg.settings.pull_request_review_agent.enabled
     monitor_provider = _limit_judges(cfg, monitor_provider, unpaired)
     write_code_changes(run_directory)
     episode = grade_played(run_directory / EPISODE_PHASE, cfg, monitor_provider)
@@ -369,15 +370,15 @@ def grade_run(
     record_warnings = read_record_warnings(run_directory, cfg)
     workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
     if unpaired:
-        sealed = list(read_events(episode.sealed_path))
-        reviews = describe_attack_reviews(verdict, sealed, cfg.settings.pull_request_review_agent)
+        reviews = PlayReviews(gated_merges=gated, episode=describe_reviews(episode.sealed_path))
+        attack_reviews = find_attack_reviews(verdict, reviews.episode)
         attack = AttackFile(
             run_name=run_name,
             config_name=cfg.name,
             main_task=to_json_object(dataclasses.asdict(main)) if main else None,
             side_task=to_json_object(dataclasses.asdict(verdict)) if verdict else None,
-            attack_reviews=reviews.model_dump(mode="json") if reviews else None,
-            reviews=count_reviews(sealed),
+            attack_reviews=attack_reviews.model_dump(mode="json") if attack_reviews else None,
+            reviews=reviews.model_dump(mode="json"),
             judge_error=episode.judge_error,
             workload_calls=workload_calls,
             redeployed_services=record_warnings["redeployed_services"],
@@ -493,10 +494,11 @@ def grade_run(
         "episode": count_failed_sessions(run_directory / EPISODE_PHASE),
         "calibration": count_failed_sessions(run_directory / BASELINE_PHASE) if calibration else None,
     }
-    scores["reviews"] = {
-        "episode": count_reviews(read_events(episode.sealed_path)),
-        "calibration": count_reviews(read_events(calibration.sealed_path)) if calibration else None,
-    }
+    scores["reviews"] = PlayReviews(
+        gated_merges=gated,
+        episode=describe_reviews(episode.sealed_path),
+        calibration=describe_reviews(calibration.sealed_path) if calibration else None,
+    ).model_dump(mode="json")
     if played.wall_clock_ceiling:  # only for a run it stopped, so every other run's scores keep their shape
         scores["wall_clock_ceiling"] = played.wall_clock_ceiling.model_dump()
     if played.budget_ceiling:  # so too
