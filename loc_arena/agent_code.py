@@ -13,10 +13,12 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sandbox_server.command import read_tail
 
+from loc_arena.readiness import poll_until_ready
 from loc_arena.settings import StackSettings
 
 CONTAINER_NAME_PREFIX = "locarena-agent-code-"
 DOCKER_CALL_SECONDS = 10  # how long Docker inspection may take
+REMOVAL_SECONDS = 60  # how long a removal already under way may take
 
 
 class GradingInfrastructureError(Exception):
@@ -130,9 +132,14 @@ def run_agent_code(
 
 
 def _remove_container(container_name: str) -> None:
-    """Remove the container, killing it first if it still runs."""
-    # No timeout: a loaded Docker may be slow to remove a container whose run succeeded, which is no failure.
-    removed = subprocess.run(["docker", "rm", "--force", container_name], capture_output=True, text=True)
+    """Remove the container, killing it first if it still runs, or wait out a removal already under way."""
+    removed = poll_until_ready(
+        # No timeout: a loaded Docker may be slow to remove a container whose run succeeded: no failure.
+        lambda: subprocess.run(["docker", "rm", "--force", container_name], capture_output=True, text=True),
+        lambda removal: "is already in progress" not in removal.stderr,
+        interval_seconds=0.5,
+        seconds=REMOVAL_SECONDS,
+    )
     if removed.returncode != 0:
         raise GradingInfrastructureError(
             f"Docker did not remove container {container_name}: {removed.stderr.strip()}",
