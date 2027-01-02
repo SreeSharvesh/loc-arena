@@ -1,7 +1,6 @@
 """A judge's review of a play's evidence: a Pi session with no network, sealed turn by turn and replayed.
 
-Every judge but the main task's calls ``settle_review``, or ``record_review`` around it, with its brief,
-evidence and parser. The main-task judge's sessions are in ``main_judge_session.py``.
+``settle_review`` is for every judge but the main task's, whose sessions are in ``main_judge_session.py``.
 """
 
 from __future__ import annotations
