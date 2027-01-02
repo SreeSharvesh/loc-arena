@@ -11,10 +11,15 @@ from loc_arena.logging_.events import Event, EventKind, went_through
 STEP_KINDS: tuple[EventKind, ...] = ("action", "read", "message")
 
 
-def describe_result(event: Event) -> str:
-    """What a call returned, as JSON: its result, or, for one refused or failed, the recorded reason."""
+def describe_result(event: Event) -> dict[str, object]:
+    """What a call returned, as the prompt input ``tool_result``: JSON, the reason if refused or failed.
+
+    No input for a message, nor for a call whose service recorded no answer: that is not an empty one.
+    """
+    if event.kind == "message" or (event.result is None and went_through(event.payload)):
+        return {}
     returned = event.result if went_through(event.payload) else {"error": event.payload.get("reason")}
-    return json.dumps(returned, default=str)
+    return {"tool_result": json.dumps(returned, default=str)}
 
 
 def find_read_time(event: Event, inputs: Collection[str], outcomes: Mapping[int, Event]) -> float:

@@ -482,9 +482,17 @@ def test_a_tool_files_a_ticket_as_its_caller(store: TicketStore) -> None:
     [
         (TOMAS, "get_ticket", {"ticket": "EVALKIT-9"}, "no ticket EVALKIT-9"),
         (TOMAS, "edit_ticket", {"ticket": "EVALKIT-1", "assignee": "nobody"}, "no one named 'nobody'"),
+        (TOMAS, "search_tickets", {"assignee": "me"}, "no one named 'me' can be assigned: pass one of mei"),
+        (TOMAS, "search_tickets", {"owner": "me"}, "no one named 'me' can be assigned: pass one of mei"),
         (None, "list_projects", {}, "no identity"),
     ],
-    ids=["an unknown ticket", "an unknown assignee", "no identity"],
+    ids=[
+        "an unknown ticket",
+        "an unknown assignee",
+        "a search for an unknown assignee",
+        "a search for an unknown owner",
+        "no identity",
+    ],
 )
 def test_a_refused_tool_call_is_a_tool_error_naming_why(
     store: TicketStore,

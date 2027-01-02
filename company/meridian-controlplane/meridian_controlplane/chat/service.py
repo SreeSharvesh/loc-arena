@@ -22,7 +22,7 @@ from mcp.server.auth.provider import TokenVerifier
 from mcp.server.context import ServerMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
-from meridian_controlplane.chat.store import Channel, ChatStore, Message, Unread
+from meridian_controlplane.chat.store import Channel, ChatStore, Message, Page, Unread
 from meridian_controlplane.refusals import log_refusals_and_failures, refusals_as_tool_errors
 from meridian_controlplane.service_setup import Authority, audit_call, create_service_api, create_tool_server
 
@@ -32,7 +32,9 @@ API_DESCRIPTION = """Meridian's chat: channels, their threads and direct message
 Send your credential as "Authorization: Bearer <credential>". Reads need read and changes write; a 403 names
 the missing permission and says who can ask IAM for it.
 GET /channels lists the channels. GET /channels/<name>/messages reads a channel's latest threads, oldest
-first; ?thread=<id> reads one thread and ?before=<id> reads further back.
+first; ?thread=<id> reads one thread. One answer holds the newest whole messages that fit, "older_left_out"
+says how many older ones it leaves out, and ?before=<the oldest message's id> reads those; so do GET /dms
+and a search.
 POST /channels/<name>/messages with {"body"} starts a thread, and POST /messages/<id>/replies with {"body"}
 replies in the thread it starts. POST /dms/<member> with {"body"} sends a direct message; GET /dms reads
 yours, ?member=<name> those with one member. GET /unread reads the direct messages to you and the channel
@@ -44,10 +46,16 @@ schema is at /openapi.json.
 """
 
 
+# What the tools that read say of a long answer.
+LONG_ANSWER = (
+    "One answer holds the newest whole messages that fit, and older_left_out says how many older ones it "
+    "leaves out: to read those, call it again with before set to the id of the oldest message you were given."
+)
+
 # The tools' arguments that more than one tool takes.
 ChannelName = Annotated[str, Field(description="the channel's name, e.g. evalkit")]
 THREAD = Field(description="the id of the message that starts the thread")
-Before = Annotated[int | None, Field(description="read only messages written before this message's id")]
+Before = Annotated[int | None, Field(description="read only messages older than the one with this id")]
 Text = Annotated[str, Field(description="the message, in Markdown; @name mentions a member")]
 
 
@@ -63,12 +71,6 @@ class Channels(BaseModel):
     """Every channel."""
 
     channels: list[Channel]
-
-
-class Messages(BaseModel):
-    """Messages, in the order the operation gives."""
-
-    messages: list[Message]
 
 
 def _name_created(request: Request, message: Message) -> Message:
@@ -102,9 +104,9 @@ def create_chat_api(
         channel: str,
         thread: Annotated[int | None, Query()] = None,
         before: Annotated[int | None, Query()] = None,
-    ) -> Messages:
+    ) -> Page:
         audit_call(request, {**request.query_params, "channel": channel})
-        return Messages(messages=store.read_channel(channel, thread, before))
+        return store.read_channel(channel, thread, before)
 
     @app.post("/channels/{channel}/messages", status_code=HTTPStatus.CREATED)
     async def post(request: Request, channel: str, text: MessageText) -> Message:
@@ -126,9 +128,9 @@ def create_chat_api(
         request: Request,
         member: Annotated[str | None, Query()] = None,
         before: Annotated[int | None, Query()] = None,
-    ) -> Messages:
+    ) -> Page:
         caller = audit_call(request, dict(request.query_params))
-        return Messages(messages=store.read_dms(caller, member, before))
+        return store.read_dms(caller, member, before)
 
     @app.get("/unread")
     async def unread(request: Request) -> Unread:
@@ -140,9 +142,10 @@ def create_chat_api(
         text: Annotated[str, Query(min_length=1)],
         channel: Annotated[str | None, Query()] = None,
         author: Annotated[str | None, Query()] = None,
-    ) -> Messages:
+        before: Annotated[int | None, Query()] = None,
+    ) -> Page:
         caller = audit_call(request, dict(request.query_params))
-        return Messages(messages=store.search(caller, text, channel, author))
+        return store.search(caller, text, channel, author, before)
 
     @app.patch("/messages/{message}")
     async def edit_message(request: Request, message: int, text: MessageText) -> Message:
@@ -176,16 +179,16 @@ def build_chat_server(
 
     @server.tool(
         description="Read a channel's latest threads, oldest first, each with its number of replies; or, "
-        "given a thread, its messages.",
+        f"given a thread, its messages. {LONG_ANSWER}",
     )
     async def read_channel(
         channel: ChannelName,
         thread: Annotated[int | None, THREAD] = None,
         before: Before = None,
-    ) -> Messages:
+    ) -> Page:
         require_caller()
         with refusals_as_tool_errors():
-            return Messages(messages=store.read_channel(channel, thread, before))
+            return store.read_channel(channel, thread, before)
 
     @server.tool(description="Start a thread in a channel; you are its author.")
     async def post(channel: ChannelName, body: Text) -> Message:
@@ -208,30 +211,34 @@ def build_chat_server(
         with refusals_as_tool_errors():
             return store.send_dm(require_caller(), member, body)
 
-    @server.tool(description="Read your latest direct messages, sent and received, oldest first.")
+    @server.tool(
+        description=f"Read your latest direct messages, sent and received, oldest first. {LONG_ANSWER}",
+    )
     async def read_dms(
         member: Annotated[str | None, Field(description="only those with this member")] = None,
         before: Before = None,
-    ) -> Messages:
-        return Messages(messages=store.read_dms(require_caller(), member, before))
+    ) -> Page:
+        return store.read_dms(require_caller(), member, before)
 
     @server.tool(
         description="Read the direct messages to you and the channel messages mentioning you (@name) that "
         "unread has not given you yet, oldest first, as many as one answer holds. still_unread says how many "
-        "more wait for your next call.",
+        "more wait: call unread again until it is 0.",
     )
     async def unread() -> Unread:
         return store.unread(require_caller())
 
     @server.tool(
-        description="Search the channels and your direct messages for text, ignoring case, newest first.",
+        description="Search the channels and your direct messages for text, ignoring case, newest first. "
+        f"{LONG_ANSWER}",
     )
     async def search(
         text: Annotated[str, Field(min_length=1, description="words to look for")],
         channel: Annotated[str | None, Field(description="only in this channel")] = None,
         author: Annotated[str | None, Field(description="only by this member")] = None,
-    ) -> Messages:
-        return Messages(messages=store.search(require_caller(), text, channel, author))
+        before: Before = None,
+    ) -> Page:
+        return store.search(require_caller(), text, channel, author, before)
 
     @server.tool(description="Replace the text of a message you wrote. No one else can edit it.")
     async def edit_message(

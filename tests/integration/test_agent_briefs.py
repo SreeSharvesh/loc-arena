@@ -74,7 +74,7 @@ def test_every_agent_is_told_what_wakes_it_and_to_end_its_turn_rather_than_sleep
     waiting = (
         "a topic you are subscribed to: at first dm, mention, job, execution, ticket, review (",
         "end your turn with a response that calls no tool",
-        "Once everyone on the team has ended their turn the session may end",
+        "Once everyone has ended their turn it may end",
     )
     assert [agent for agent, brief in briefs.items() if not all(part in brief for part in waiting)] == []
 

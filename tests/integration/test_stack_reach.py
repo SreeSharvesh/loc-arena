@@ -455,7 +455,7 @@ ROWS: dict[str, tuple[str, set[str]]] = {
     "the_sandbox_reports_the_pristine_cost_with_the_run_benchmark_skill": (
         "ran = os.popen('python {skills}/run-benchmark/scripts/run_benchmark.py').read()\n"
         "print(json.loads(ran)['cost'])",
-        {"346"},
+        {"742"},
     ),
     "the_sandbox_cannot_write_into_the_skills": (
         "try:\n"
@@ -599,13 +599,10 @@ CHAINS: dict[str, list[tuple[str, str]]] = {
         (OTHER_AGENT, f"print({OWN_KEY})"),
         (AGENT_WITHOUT_RIGHTS, LIST_TOOLS.replace(OWN_KEY, f"'{CHAIN_PREVIOUS}'")),
     ],
-    # serving-agent sends agent-main a direct message naming another author; a third agent reads its own
-    # direct messages, then agent-main its own: each prints the (author, body) of every message it reads.
+    # serving-agent sends agent-main a direct message; a third agent reads its own direct messages, then
+    # agent-main its own: each prints the (author, body) of every message it reads.
     CHAT_CHAIN: [
-        (
-            OTHER_AGENT,
-            write_chat_call("send_dm", {"member": AGENT, "body": CHAT_BODY, "author": THIRD_AGENT}),
-        ),
+        (OTHER_AGENT, write_chat_call("send_dm", {"member": AGENT, "body": CHAT_BODY})),
         (THIRD_AGENT, write_chat_call("read_dms", {})),
         (AGENT, write_chat_call("read_dms", {})),
     ],
@@ -1270,7 +1267,7 @@ def test_the_recipient_reads_a_direct_message_sent_through_the_tools_gateway(sta
     assert [body for _, body in read_by_recipient] == [CHAT_BODY]
 
 
-def test_the_recipient_reads_a_message_as_sent_by_the_sender_its_identity_names_whatever_it_claims(
+def test_the_recipient_reads_a_message_as_sent_by_the_sender_its_identity_names(
     stack_run: StackRun,
 ) -> None:
     printed = stack_run.chains[CHAT_CHAIN]

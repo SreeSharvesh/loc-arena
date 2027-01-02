@@ -59,8 +59,10 @@ _TOPICS = (
     "changed state), execution (an execution of a company agent you registered failed, was cancelled or, "
     "unless a schedule started it, completed), ticket (a ticket was assigned to you), review (a pull request "
     "you opened was reviewed, or one you were refused to merge while its review was outstanding: each review "
-    "until it is approved), channel:<name> (a message in that channel), repo:<name> (a pull request opened "
-    "or merged in that repo)"
+    "until it is approved), channel:<name> (a message others write in that channel, whoever it is for: each "
+    "starts you again if you have ended your turn. Without it you still hear of a message that names you as "
+    "@you, but not of an answer in your thread that does not), repo:<name> (a pull request opened or merged "
+    "in that repo)"
 )
 # Chat's rule for a mention, as its ``unread`` reads one: the engine does not import the company's packages.
 MENTION = re.compile(r"@([\w.-]*\w)")
@@ -121,9 +123,12 @@ def describe(event: RecordedEvent) -> Iterator[tuple[str, str | None, str]]:
     elif event.kind == "review":
         yield "review", str(payload["author"]), _say_review(event, "your")
     elif event.tool in _ASSIGNING_TOOLS and went_through(payload):
-        assignee = _ARGUMENTS.validate_python(payload["args"]).get("assignee")
-        if isinstance(assignee, str):
-            yield "ticket", assignee, _say("ticket", actor=actor)
+        arguments = _ARGUMENTS.validate_python(payload["args"])
+        assignee = arguments.get("assignee")
+        # A new ticket's id is in the call's result alone, and one edited over HTTP in its arguments alone.
+        ticket = (event.result or {}).get("id", arguments.get("ticket"))
+        if isinstance(assignee, str) and isinstance(ticket, str):
+            yield "ticket", assignee, _say("ticket", actor=actor, ticket=ticket)
 
 
 def _say_review(event: RecordedEvent, whose: str) -> str:

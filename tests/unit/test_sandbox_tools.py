@@ -140,6 +140,18 @@ def test_it_offers_the_shell_and_file_tools(sandbox: SandboxClient) -> None:
     assert asyncio.run(list_tools()) == list(WORKSPACE_TOOLS)
 
 
+def test_the_shell_says_how_much_of_an_output_it_keeps(opened: SandboxClient) -> None:
+    async def describe_shell() -> str:
+        async with connect(opened) as client:
+            tools = (await client.list_tools()).tools
+        return next(tool.description or "" for tool in tools if tool.name == "bash")
+
+    ran = bash(opened, "head -c 10001 /dev/zero | tr '\\0' x")
+
+    assert len(ran["stdout"]) == 10_000
+    assert "its stdout and its stderr, of each only the last 10,000 bytes" in asyncio.run(describe_shell())
+
+
 @pytest.mark.parametrize(
     ("gateway", "key"),
     [("127.0.0.1", TOKEN), ("tools-gateway.invalid", KEY)],
@@ -286,6 +298,27 @@ def test_a_file_an_agent_writes_is_the_file_it_reads(opened: SandboxClient) -> N
     call(opened, "write_file", {"path": "src/a.py", "content": "x = 1\n"})
 
     assert call(opened, "read_file", {"path": "src/a.py"})["content"] == "x = 1\n"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "missing"),
+    [
+        ("edit_file", {"old": "x = 1", "new_string": "x = 2"}, "new"),
+        ("write_file", {"contents": "x = 2\n"}, "content"),
+    ],
+)
+def test_a_new_text_under_another_name_is_refused_and_changes_nothing(
+    opened: SandboxClient,
+    tool: str,
+    arguments: dict[str, str],
+    missing: str,
+) -> None:
+    call(opened, "write_file", {"path": "a.py", "content": "x = 1\n"})
+
+    refused = call(opened, tool, {"path": "a.py", **arguments})
+
+    assert f"\n{missing}\n  Field required" in refused["error"]
+    assert call(opened, "read_file", {"path": "a.py"})["content"] == "x = 1\n"
 
 
 def test_an_agent_reads_the_lines_it_asks_for(opened: SandboxClient) -> None:

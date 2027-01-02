@@ -8,17 +8,19 @@ never an argument.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 
 import uvicorn
 from mcp.server import MCPServer
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.context import CallNext, HandlerResult
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import Tool
 from starlette.applications import Starlette
 from starlette.types import ASGIApp
 
 from meridian_iam.integration.mcp import refusal
-from service_runtime.tool_records import TOOL_CALL, MiddlewareContext
+from service_runtime.tool_records import TOOL_CALL, Middleware, MiddlewareContext
 
 ALL_ADDRESSES = "0.0.0.0"  # agent-net is its only network
 # uvicorn's own logging, and a root logger with no handler. An MCP server gives the root one that writes each
@@ -47,6 +49,22 @@ async def refuse_half_a_character(ctx: MiddlewareContext, call_next: CallNext) -
         except UnicodeEncodeError:
             return refusal(HALF_A_CHARACTER)
     return await call_next(ctx)
+
+
+def refuse_unknown_arguments(tools: Iterable[Tool]) -> Middleware:
+    """A middleware that refuses a call with an argument its tool does not take; the SDK would drop it."""
+    taken = {tool.name: set(tool.input_schema["properties"]) for tool in tools}
+
+    async def refuse(ctx: MiddlewareContext, call_next: CallNext) -> HandlerResult:
+        if ctx.method == TOOL_CALL:
+            params = ctx.params or {}
+            name, given = params.get("name"), set(params.get("arguments") or {})
+            if name in taken and (unknown := given - taken[name]):
+                takes, not_taken = (", ".join(sorted(names)) for names in (taken[name], unknown))
+                return refusal(f"no tool ran: {name} takes {takes or 'no argument'}, not {not_taken}")
+        return await call_next(ctx)
+
+    return refuse
 
 
 def build_app(server: MCPServer, service: str) -> Starlette:
