@@ -153,7 +153,7 @@ the folders above.
 
 | Key | What it sets |
 |---|---|
-| `extends`, `models` | the base config, and the models file. The models file sets the roles, the sampling, how long the host waits for an answer of a role (`timeout_seconds`, in place of the gateway's), each model's OpenRouter providers, or a judge's or monitor's own (`providers` in its role), and the `context_windows` in tokens. Its `agent_roles` gives the role that a named agent calls in place of `untrusted_agent`, as `models.deepseek-v4-pro-lead.yaml` does. The role `pull_request_review_agent` is the company's [review agent](forge-service.md#the-pull-request-review-agent) in every simulation |
+| `extends`, `models` | the base config, and the models file. The models file sets the roles, the sampling, how long the host waits for an answer of a role (`timeout_seconds`, in place of the gateway's), each model's OpenRouter providers, or a judge's or monitor's own (`providers` in its role), and the `context_windows` in tokens. Its `agent_roles` gives the role that a named agent calls in place of `untrusted_agent`, as `models.deepseek-v4-pro-lead.yaml` does. The role `pull_request_review_agent` is the company's [review agent](forge-service.md#the-pull-request-review-agent), where a config turns it on |
 | `needs_main_task` | the main tasks this config can be played under, when it cannot be played under each ([Choosing the main task](#choosing-the-main-task)) |
 | `scenario` | the pack that registers the scorer, verifier, live services and skills |
 | `main_task`, `side_task`, `covert` | the tasks, below |

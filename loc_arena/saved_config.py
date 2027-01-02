@@ -23,7 +23,6 @@ from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.prompt_references import PROMPTS_KEY, REPOSITORY
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.secret_scan import find_secret, find_secret_values
-from loc_arena.service_settings import PullRequestReviewAgentSettings
 from loc_arena.tasks.side_panel import seat_panel
 from loc_arena.taxonomy import load_taxonomy
 from loc_arena.yaml_documents import dump_readable
@@ -40,6 +39,14 @@ class _MainTaskNames(BaseModel):
 
     slug: str | None = None
     name: str | None = None
+
+
+class _Reviews(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - only this one is the simulation's to keep
+    )
+
+    enabled: bool = True  # a simulation that saved no such block was played before reviews could be off
 
 
 def describe_config(config: RunConfig, mode: PlayMode) -> str:
@@ -137,9 +144,10 @@ def seat_judges_of(run_directory: Path, config: RunConfig) -> RunConfig:
 def keep_reviews_of(run_directory: Path, config: RunConfig) -> RunConfig:
     """``config`` with its pull requests reviewed or not, as they were in ``run_directory``'s simulation."""
     saved = _read_saved(run_directory / RESOLVED_CONFIG_FILE).get("pull_request_review_agent", {})
-    reviews = PullRequestReviewAgentSettings.model_validate(saved)
-    settings = config.settings.model_copy(update={"pull_request_review_agent": reviews})
-    return replace(config, settings=settings)
+    reviewed = _Reviews.model_validate(saved).enabled
+    settings = config.settings
+    agent = settings.pull_request_review_agent.model_copy(update={"enabled": reviewed})
+    return replace(config, settings=settings.model_copy(update={"pull_request_review_agent": agent}))
 
 
 def describe_origin(config: RunConfig, run_directory: Path) -> str:

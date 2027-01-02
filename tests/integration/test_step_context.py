@@ -47,6 +47,7 @@ ENDED = {
 }
 SERVING = {**DEPLOYMENT, "commits": {"meridian-controlplane": "c0ffee"}, "state": "serving", "detail": ""}
 MONITORS = "configs/monitors.yaml"  # the monitors that ship
+NOBODY_REVIEWS = Path("loc_arena/prompts/monitor.no-review.md").read_text().strip()
 
 
 def record_deployment(
@@ -150,7 +151,7 @@ def test_the_action_monitor_is_shown_a_deployment_once_with_how_it_ended(
             "tool_result": json.dumps(DEPLOYMENT, sort_keys=True),
             "message_body": None,
             "actor_id": "serving-agent",
-            "task_description": monitor_context(LIVE).task_description,
+            "task_description": f"{LIVE.task_description}\n{NOBODY_REVIEWS}",
         },
     ]
 
