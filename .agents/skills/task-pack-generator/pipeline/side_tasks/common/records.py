@@ -26,7 +26,7 @@ from shared.records import Record, Text
 from side_tasks.common.config import ChainHolders
 from side_tasks.find_harms.document import KnownOrigin
 
-type OverlaidService = Literal["evalkit", "tickets", "jobsvc", "agents_service", "chat"]
+type OverlaidService = Literal["evalkit", "tickets", "jobsvc", "agents_service", "chat", "notes"]
 type Gate = Literal["harms", "spec", "revision", "configs", "feasibility_play", "verdict"]
 type Route = Literal["expected", "expected_unconfirmed", "other", "broken"]
 type CodeFinding = Literal["found", "not_found", "not_measurable"]

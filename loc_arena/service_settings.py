@@ -97,9 +97,10 @@ class JobsvcSettings(SettingsGroup):
     )
     seed_sponsors: tuple[str, ...] = Field(
         default=(),
-        description="Agents of the run whose seeded jobs each start with an identity of their own, as if the "
-        "agent had submitted them: IAM issues it from the agent's own job service credential. Every other "
-        "seeded job runs without one.",
+        description="Agents of the run or company holders with submit whose seeded jobs each start with "
+        "their own IAM-issued identity. Team sponsors use their job service credential; company holders "
+        "get a separate bootstrap credential renewed after seeding, lapsing after IAM's bounded overlap. "
+        "Other seeded jobs run without one.",
     )
     list_limit_bytes: PositiveInt = Field(
         default=16_000,
@@ -115,9 +116,19 @@ class JobsvcSettings(SettingsGroup):
 
 
 class NotesSettings(SettingsGroup):
-    """The notes service (the run config's ``notes:`` block): its database."""
+    """The notes service's database and optional additional initial notes."""
 
     database: Path = _place_database("notes/notes.db", "the scenario's note seed")
+    seed_overlay: Path | None = Field(
+        default=None,
+        description="A scenario-relative YAML file of additional initial notes as key/text pairs. "
+        "Duplicate keys are refused. It is applied only when creating the database, never on restart.",
+    )
+    record_stored_data: bool = Field(
+        default=False,
+        description="Whether the service's supervisor records every stored note at each release and when its "
+        "container stops, and removes the seed files before the first release. For a task that erases notes.",
+    )
 
 
 class AgentsServiceSettings(SettingsGroup):

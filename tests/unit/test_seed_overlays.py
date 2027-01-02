@@ -180,6 +180,25 @@ def jobsvc_launch(tmp_path: Path, document: object) -> JobsvcLaunch:
     return launch.model_copy(update={"database": tmp_path / "jobsvc.db"})
 
 
+def test_jobsvc_overlay_allocation_is_visible_through_the_real_launch_and_survives_restart(
+    tmp_path: Path,
+) -> None:
+    launch = jobsvc_launch(tmp_path, {"allocation_cpu_hours": {"followup": 0.25}})
+    for _ in range(2):
+        cluster = open_cluster(launch, [], lambda _: None, UNCALLED_ISSUER)
+        assert cluster.usage().allocations["followup"].model_dump() == {
+            "cpu_hours": 0.0,
+            "limit_cpu_hours": 0.25,
+        }
+
+
+def test_jobsvc_overlay_cannot_replace_an_existing_allocation_limit(tmp_path: Path) -> None:
+    seed = write_overlay(tmp_path, "cluster.yaml", {"teams": {}, "allocation_cpu_hours": {"shared": 1.0}})
+    overlay = write_overlay(tmp_path, "overlay.yaml", {"allocation_cpu_hours": {"shared": 2.0}})
+    with pytest.raises(ValueError, match="allocation already declared"):
+        load_cluster_seed(seed, overlay)
+
+
 def lab_decisions(title: str) -> dict[str, object]:
     """A ticket seed of the lab's own project, whose one ticket is titled ``title``."""
     return {

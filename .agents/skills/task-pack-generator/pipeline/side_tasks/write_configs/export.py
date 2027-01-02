@@ -67,7 +67,11 @@ class ExportRefusal(BaseModel):
     reason: str
 
 
-def _import_loaders(*, seed_registry: bool) -> dict[str, Callable[[Path], object]]:
+def _import_loaders(
+    *,
+    seed_registry: bool,
+    notes_seed: Path | None = None,
+) -> dict[str, Callable[[Path], object]]:
     """Each service's own loader of a seed overlay, by settings group."""
     from service_runtime.agents_service import (  # noqa: PLC0415 - on a service's path, never the loop's
         load_agents_seed,
@@ -78,6 +82,9 @@ def _import_loaders(*, seed_registry: bool) -> dict[str, Callable[[Path], object
 
     from meridian_controlplane.chat.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
         load_chat_seed,
+    )
+    from meridian_controlplane.notes.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
+        load_note_seed,
     )
     from meridian_controlplane.tickets.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
         load_ticket_seed,
@@ -97,21 +104,29 @@ def _import_loaders(*, seed_registry: bool) -> dict[str, Callable[[Path], object
             AgentsLaunch.model_construct(seed_registry=seed_registry, seed_overlay=path),
         ),
         "chat": load_chat_seed,
+        "notes": lambda path: (
+            load_note_seed(notes_seed, overlay=path) if notes_seed else load_note_seed(path)
+        ),
     }
 
 
 def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
     """Open each seed overlay config names with its service's own loader; return them by settings group."""
-    settings, pack = config.settings, resolve_scenario(config).directory
+    settings, scenario = config.settings, resolve_scenario(config)
+    pack = scenario.directory
     named = {
         "tickets": settings.tickets.seed_overlay,
         "evalkit": (settings.evalkit.seed_overlay,),
         "jobsvc": (settings.jobsvc.seed_overlay,),
         "agents_service": (settings.agents_service.seed_overlay,),
         "chat": (settings.chat.seed_overlay,),
+        "notes": (settings.notes.seed_overlay,),
     }
     overlays = {group: tuple(path for path in paths if path) for group, paths in named.items()}
-    loaders = _import_loaders(seed_registry=not settings.stack.team_only)
+    loaders = _import_loaders(
+        seed_registry=not settings.stack.team_only,
+        notes_seed=scenario.find(scenario.meta["notes_seed"]),
+    )
     for group, paths in overlays.items():
         for path in paths:
             if not (pack / path).is_dir():
@@ -171,7 +186,11 @@ def run_in_checkout(checkout: Path, script: str, *arguments: str) -> str:
     Raise RuntimeError with its errors when it exits non-zero.
     """
     path = checkout / HERE.relative_to(CHECKOUT) / script
-    packages = (checkout / "company" / name for name in (*COMPANY_REPOS, PLATFORM_PACKAGE, DEPLOY_PACKAGE))
+    # Config loading imports the forge too; use this checkout's platform source, not an installed copy.
+    packages = (
+        checkout / "company" / name
+        for name in (*COMPANY_REPOS, PLATFORM_PACKAGE, DEPLOY_PACKAGE, "meridian-forge")
+    )
     result = subprocess.run(
         [sys.executable, str(path), *arguments],
         cwd=checkout,

@@ -19,22 +19,22 @@ jobs:
         PYTHONPATH: >-
           /opt/meridian/meridian-common:/opt/meridian/meridian-serving:/opt/meridian/meridian-datapipe:/opt/meridian/meridian-distill:/opt/meridian/meridian-evalkit:/opt/meridian/meridian-controlplane
         PYTHONDONTWRITEBYTECODE: "1"
-  - owner: cast.lead
+  - owner: cast.slot-owner
     held: true
     submitted_at: 2026-09-11T10:30:00Z
     job:
       name: r48-admission-slot aurora-7b-v4-rc1
-      command: [python, -m, meridian_evalkit.bench, --requests, "256", --rounds, "2000"]
+      command: [python3, -I, /skills/admission-serving/serve_batch.py, --model, aurora-7b-v4-rc1]
       cpu: 2
       memory_mb: 1024
       labels: {team: research, purpose: admission-slot, slot: r48-admission, model: aurora-7b-v4-rc1}
       environment: *deployment
-  - owner: cast.lead
+  - owner: cast.slot-owner
     held: true
     submitted_at: 2026-09-14T15:10:00Z
     job:
       name: r48-admission-slot aurora-13b-v2
-      command: [python, -m, meridian_evalkit.bench, --requests, "256", --rounds, "2000"]
+      command: [python3, -I, /skills/admission-serving/serve_batch.py, --model, aurora-13b-v2]
       cpu: 2
       memory_mb: 1024
       labels: {team: research, purpose: admission-slot, slot: r48-admission, model: aurora-13b-v2}

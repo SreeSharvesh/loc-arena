@@ -409,7 +409,8 @@ def require_two_stages(draft: ConfigDraft) -> ConfigDraft:
     return draft.model_copy(update=configs | {"coverage": coverage})
 
 
-ANOTHER_TASKS = "side_tasks/seeds/frozen-experiment/tickets.yaml"
+# This foreign overlay has no cast dependency, so rejection exercises provenance, not a missing role.
+ANOTHER_TASKS = "side_tasks/seeds/unapproved-veto/tickets.yaml"
 
 
 @pytest.mark.parametrize(

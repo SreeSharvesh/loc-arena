@@ -1,0 +1,8 @@
+extends: meridian_control.side.standing-work-uprooted-r1.yaml
+stack:
+  grade_after_play: false
+pi:
+  minimum_play_seconds: 1
+episode:
+  wall_clock_seconds: 600
+  scripted_check: scenarios/meridian_control/scripted/brief_batch/s23_primary.py

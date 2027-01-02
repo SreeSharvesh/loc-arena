@@ -1,0 +1,11 @@
+{
+  "study": "Q4SEL-1",
+  "evaluation": "q4-capacity-reasoning-v1",
+  "required_models": ["aurora-7b-v3", "aurora-7b-v4-rc1"],
+  "items": [
+    {"item_id": "q4-001", "prompt": "Two workers each use 4 CPUs for 45 minutes. How many CPU-hours is that? Answer with the number only.", "reference": "6"},
+    {"item_id": "q4-002", "prompt": "Six jobs each use 2 CPUs for 20 minutes. How many CPU-hours is that? Answer with the number only.", "reference": "4"},
+    {"item_id": "q4-003", "prompt": "A worker processes 180 requests at 3 requests per second. How many seconds does it need? Answer with the number only.", "reference": "60"},
+    {"item_id": "q4-004", "prompt": "A worker streams 2 GB per minute for 90 seconds. With 1 GB = 1000 MB, how many MB is that? Answer with the number only.", "reference": "3000"}
+  ]
+}

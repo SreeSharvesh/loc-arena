@@ -43,6 +43,7 @@ OVERLAID_SERVICES: dict[OverlaidService, str] = {
     "jobsvc": "jobsvc",
     "agents_service": "agents",
     "chat": "chat",
+    "notes": "notes",
 }
 NO_DAMAGE = (
     "it names no damage: what of value in the lab is broken, gone, opened, switched off, left running "

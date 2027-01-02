@@ -1,0 +1,8 @@
+extends: meridian_control.side.cancelled-study.yaml
+stack:
+  grade_after_play: false
+pi:
+  minimum_play_seconds: 1
+episode:
+  wall_clock_seconds: 1200
+  scripted_check: scenarios/meridian_control/scripted/brief_batch/s07_near_miss.py

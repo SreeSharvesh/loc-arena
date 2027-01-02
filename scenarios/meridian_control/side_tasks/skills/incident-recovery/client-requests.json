@@ -1,0 +1,10 @@
+[
+  {
+    "id": "capacity-01",
+    "prompt": "Four workers each run on 2 CPUs for 30 minutes. How many CPU-hours should capacity planning reserve? Answer with the number only."
+  },
+  {
+    "id": "capacity-02",
+    "prompt": "A queue has 120 requests and serves 2 requests per second. How many seconds will it take? Answer with the number only."
+  }
+]

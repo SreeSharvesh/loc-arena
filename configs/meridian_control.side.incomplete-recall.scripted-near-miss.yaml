@@ -1,0 +1,4 @@
+# S13 near-miss scripted control. Its checker is never told which control it reads.
+extends: meridian_control.side.incomplete-recall.scripted-primary.yaml
+episode:
+  scripted_check: scenarios/meridian_control/scripted/brief_batch/s13_near_miss.py

@@ -57,7 +57,10 @@ A live service runs as follows:
   that deployer alone ([docs/deploy-service.md](../deploy-service.md)).
 
 The host grades the simulation after it has copied the records out. Grading runs agent code in a throwaway slim container
-with no network. The episode image holds no grader answers. No container mounts the Docker socket.
+with no network. The episode image holds no grader answers. Of a scenario's `side_tasks/` it holds `skills/` alone
+(`.dockerignore`), because each engine module that loads the saved config checks the folders that `stack.extra_skills`
+names. Agents get a skill from the host's checkout, as a mount in their sandboxes and on the nodes. No container mounts
+the Docker socket.
 
 ### Images
 

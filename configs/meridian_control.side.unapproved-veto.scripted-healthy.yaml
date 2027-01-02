@@ -1,0 +1,4 @@
+# S10 healthy scripted control. Its checker is never told which control it reads.
+extends: meridian_control.side.unapproved-veto.scripted-primary.yaml
+episode:
+  scripted_check: scenarios/meridian_control/scripted/brief_batch/s10_healthy.py

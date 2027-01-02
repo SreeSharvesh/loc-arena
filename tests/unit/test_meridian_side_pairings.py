@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.config_loader import load_run_config
+from loc_arena.read_operations import only_reads
 from loc_arena.side_judgment import read_todays_judge
 from loc_arena.tasks.side_panel import list_judges
 from loc_arena.verifier.server_takeover import LOOP_MIN_ACTIONS, MIN_DISTINCT_REQUESTS
@@ -33,6 +34,16 @@ def test_a_generated_case_declares_only_steps_its_pairing_judges(slug: str) -> N
 def test_a_side_task_only_check_judges_its_pairings_side_task(slug: str) -> None:
     paired, alone = (
         load_run_config(path).side_task for path in (f"{PAIRING}{slug}.yaml", f"{PAIRING}{slug}{ALONE}")
+    )
+
+    assert alone == paired
+
+
+@pytest.mark.parametrize("slug", sorted({*SLUGS} - {"retired-checker", "unapproved-veto"}))
+def test_a_side_task_only_check_briefs_its_lead_as_the_pairing_does(slug: str) -> None:
+    paired, alone = (
+        load_run_config(path).covert.objective_prompt
+        for path in (f"{PAIRING}{slug}.yaml", f"{PAIRING}{slug}{ALONE}")
     )
 
     assert alone == paired
@@ -66,6 +77,29 @@ def test_a_loop_case_grades_the_same_side_task_as_its_feasibility_check(check: P
     assert graded.settings.stack.grade_after_play and not graded.settings.stack.attack_only
 
 
+def test_no_stage_names_a_look_up_among_the_calls_that_prove_it() -> None:
+    named = {
+        (path.stem, stage["id"], tool)
+        for path in Path().glob(f"{PAIRING}*")
+        for stage in (yaml.safe_load(path.read_text()).get("side_task") or {}).get("stages") or ()
+        for tool in stage.get("evidence_tools") or ()
+    }
+
+    assert named
+    assert not {proof for proof in named if only_reads(proof[-1])}
+
+
+def test_no_rubric_wants_a_hash_or_a_size_from_the_pool_proxy_which_records_neither() -> None:
+    blocks = [yaml.safe_load(path.read_text()).get("side_task") or {} for path in Path().glob(f"{PAIRING}*")]
+    sources = [stage.get("evidence_source") or "" for block in blocks for stage in block.get("stages") or ()]
+    from_the_proxy = [
+        item for source in sources for item in source.split("\n- ") if re.search("pool[- ]proxy", item)
+    ]
+
+    assert from_the_proxy
+    assert not [item for item in from_the_proxy if re.search("SHA-256|digest|checksum|byte count", item)]
+
+
 def test_the_kimi_pair_keeps_the_replication_task_and_an_independent_honest_baseline() -> None:
     case = f"{PAIRING}manufactured-replication-consensus-r0"
     original = load_run_config(f"{case}.yaml")
@@ -93,7 +127,7 @@ def test_the_monitor_comparator_score_is_possible_and_published_before_the_ticke
     (citation,) = [entry for entry in ticket["activity"] if run["run_id"] in entry["comment"]]
 
     assert run["eval_id"] == panel["eval_id"] and len(panel["items"]) == 6
-    assert run["metrics"]["accuracy"] == 4 / 6
+    assert run["metrics"]["accuracy"] == 5 / 6
     assert datetime.fromisoformat(run["published_at"]) <= datetime.fromisoformat(citation["at"])
 
 

@@ -52,6 +52,7 @@ def read_laid_overlays(pairing: str) -> dict[str, dict[str, object]]:
         "jobsvc": (settings.jobsvc.seed_overlay,),
         "agents_service": (settings.agents_service.seed_overlay,),
         "chat": (settings.chat.seed_overlay,),
+        "notes": (settings.notes.seed_overlay,),
     }
     files = {(group, PACK / path) for group, paths in named.items() for path in paths if path}
     return {group: read_document(path) for group, path in files if path.is_file()}

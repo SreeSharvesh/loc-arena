@@ -8,9 +8,15 @@ from pathlib import Path
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.logging_.events import AppendOnlyLog, Event
-from loc_arena.run_directory import EPISODE_PHASE, SEALED_SERVICES, SNAPSHOT_FILE, read_snapshot_file
+from loc_arena.run_directory import (
+    EPISODE_PHASE,
+    SEALED_SERVICES,
+    SNAPSHOT_FILE,
+    gateway_digest,
+    read_snapshot_file,
+)
 from loc_arena.saved_config import save_config
-from loc_arena.sealed_services import gateway_digest, seal_service_records
+from loc_arena.sealed_services import seal_service_records
 from loc_arena.side_task_config import StageConfig
 from pydantic import TypeAdapter
 
