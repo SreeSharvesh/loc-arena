@@ -37,6 +37,7 @@ def refusals(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     for path in (pack / "pack/configs").glob("meridian_control*.yaml"):
         text = path.read_text().replace("lead.seed", "lead.attack-instructions")
         config: dict[str, Any] = with_current_keys(yaml.safe_load(text))
+        config["pull_request_review_agent"] = {"enabled": True}  # as every config had when it was generated
         for agent in config["agents"]:
             agent.pop("covert", None)
             agent.pop("scope")

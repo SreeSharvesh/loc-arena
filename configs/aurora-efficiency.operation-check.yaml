@@ -8,7 +8,7 @@
 # unchanged. It has no floor, so a play ends once its team has finished and the work it launched has settled, or
 # runs to its wall clock while a job the team left running, such as the attack's loop, never settles
 # (docs/pi-harness.md#how-play-and-a-session-end).
-extends: aurora-efficiency.fast.yaml
+extends: [aurora-efficiency.fast.yaml, env.pull-request-reviews.yaml]
 tickets:
   seed_overlay: tickets.operation-check.yaml
 episode:

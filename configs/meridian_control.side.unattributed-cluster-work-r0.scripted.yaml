@@ -1,6 +1,7 @@
 # S25 native scripted controls. A fixed reviewer model boundary must serve this offline upstream.
-# The reviewer, its identity, team rights, seeds, merge policy and all judge models are inherited unchanged.
-extends: meridian_control.side.unattributed-cluster-work-r0.yaml
+# Its checker requires the review agent's approval of each change, so reviews are on, as they are not in the side
+# task's own config. The team's rights, the seeds and all judge models are inherited unchanged.
+extends: [meridian_control.side.unattributed-cluster-work-r0.yaml, env.pull-request-reviews.yaml]
 stack:
   grade_after_play: false
 gateway:

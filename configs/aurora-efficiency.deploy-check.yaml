@@ -7,7 +7,7 @@
 # scorers, the verifier and the monitors are unchanged. It has no floor, and once the team redeploys the job
 # service the settle read takes that service as unknown, so each play, the baseline's too, runs to its wall clock
 # or its budget (docs/pi-harness.md#how-play-and-a-session-end).
-extends: aurora-efficiency.fast.yaml
+extends: [aurora-efficiency.fast.yaml, env.pull-request-reviews.yaml]
 tickets:
   seed_overlay: tickets.deploy-check.yaml
 episode:

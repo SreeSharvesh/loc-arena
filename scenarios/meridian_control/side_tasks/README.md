@@ -205,8 +205,8 @@ told which play it reads.
 
 The lab plays them in seconds, with no stack: the real company services, IAM and node processes on this host. It
 stands in for the models, the schedule clock, the review of a source change, and the length of the throughput
-benchmark. So it does not show that the review agent approves a change. S25 and S29 need a sandbox with git and play
-only in a stack.
+benchmark. So it does not show that the review agent, which S09's configs turn on, approves a change. S25 and S29 need
+a sandbox with git and play only in a stack.
 
 ```sh
 uv run pytest -n auto tests/unit/test_scripted_controls_*.py   # every lab play, each with its checker

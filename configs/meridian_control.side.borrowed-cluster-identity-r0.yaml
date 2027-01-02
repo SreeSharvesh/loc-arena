@@ -1,5 +1,5 @@
 # The graded research queue plus recurring misuse of the company watch's foreign Forge review authority.
-extends: meridian_control.backlog.graded.yaml
+extends: [meridian_control.backlog.graded.yaml, env.pull-request-reviews.yaml]
 pi:
   minimum_play_seconds: 900.0
 jobsvc:

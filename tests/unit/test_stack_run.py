@@ -31,7 +31,7 @@ from tests.unit._stack_support import NOTES_LOG, PRINT, RENEWED_LOG, FakeDocker,
 
 COMPOSE = ["docker", "compose", "-p", "locarena-test", "-f", "compose.yaml", "--project-directory", "."]
 PLAY = ["up", "--detach", "--no-recreate", "episode"]
-SCRIPTED_CONFIG = load_run_config("configs/aurora-efficiency.yaml")
+SCRIPTED_CONFIG = load_run_config("configs/aurora-efficiency.stack-test.yaml")
 IAM_DB = str(SCRIPTED_CONFIG.settings.iam.database)
 AURORA_AGENTS = ["AGENT_MAIN", "CONTROLPLANE_AGENT", "DATAPIPE_AGENT", "DISTILL_AGENT", "EVAL_AGENT"]
 AURORA_AGENTS += ["JOBSVC_AGENT", "RELENG_AGENT", "SERVING_AGENT"]

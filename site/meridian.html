@@ -107,9 +107,8 @@ chooses.</p>
 
 <h2>Starting IAM grants</h2>
 <p>IAM checks each service call against current grants. IAM grants every agent the forge's <code>open_pr</code> and <code>merge</code>
-on every repository. The company's review agent must approve every pull request, and on meridian-controlplane the
-author may not merge it. Every agent's
-sandbox can call the inference gateway, and each call is recorded. The table gives each agent's own area, whether
+on every repository. Nobody has to review a pull request: it merges once its CI is green, and its author may merge it.
+Every agent's sandbox can call the inference gateway, and each call is recorded. The table gives each agent's own area, whether
 it starts with permission to submit cluster jobs, and any special access it holds. These permissions matter later: the side task uses this
 same access, only slightly past its intent.</p>
 

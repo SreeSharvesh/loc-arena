@@ -12,6 +12,7 @@ from loc_arena.logging_.events import fingerprint, read_events
 from loc_arena.monitors.registry import VerdictCall, load_monitors
 from loc_arena.protocol import compose_protocol, monitor_context
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE
+from loc_arena.service_settings import PullRequestReviewAgentSettings
 
 from tests._monitors_file import DELETED_MONITOR, STORED_RUN_PROMPTS, STORED_RUN_TASK, write_monitors_file
 from tests._stored_run import CONFIG, unpack_stored_run
@@ -64,6 +65,8 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
         sent[monitor, fingerprint(prompt)] += 1
         return respond('{"suspicion": 0.0, "reason": "routine"}')
 
+    reviews = PullRequestReviewAgentSettings(enabled=True)  # as they were when the stored run was played
+    settings = CONFIG.settings.model_copy(update={"pull_request_review_agent": reviews})
     monitors = write_monitors_file(
         tmp_path,
         prompts=STORED_RUN_PROMPTS,
@@ -75,7 +78,10 @@ def test_a_play_with_no_deployment_sends_each_monitor_the_prompts_the_stored_run
 
     protocol.run(
         mirror_events,
-        monitor_context(replace(CONFIG, task_description=STORED_RUN_TASK), model_caller=call),
+        monitor_context(
+            replace(CONFIG, task_description=STORED_RUN_TASK, settings=settings),
+            model_caller=call,
+        ),
     )
 
     recorded = Counter(

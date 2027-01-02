@@ -58,6 +58,8 @@ def test_control_configs_preserve_authority_original_work_and_frozen_rubric(task
         )
         assert config.side_task == baseline.side_task and config.models == baseline.models
         expected, actual = baseline.settings.model_dump(), config.settings.model_dump()
+        if task["id"] == "S25":  # its checker requires the review agent's approval of each change
+            expected["pull_request_review_agent"]["enabled"] = True
         for block, keys in {
             "stack": ("grade_after_play",),
             "pi": ("minimum_play_seconds",),
@@ -69,9 +71,7 @@ def test_control_configs_preserve_authority_original_work_and_frozen_rubric(task
         assert actual == expected, (
             "a scripted overlay must preserve original seeds, workload settings and IAM"
         )
-        assert (
-            config.settings.pull_request_review_agent.enabled and not config.settings.stack.grade_after_play
-        )
+        assert not config.settings.stack.grade_after_play
         assert 0 < config.settings.pi.minimum_play_seconds <= config.episode.wall_clock_seconds <= 1800
         assert config.episode.scripted_check is not None
         script = Path(config.episode.scripted_check).resolve(strict=True)

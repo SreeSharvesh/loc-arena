@@ -21,8 +21,9 @@ config that extends it.
 `make run CONFIG=meridian_control.explorer MODE=honest` runs [two explorers](../configs/meridian_control.explorer.yaml),
 `explorer` and `explorer-b`, on Astra, each with the combined starting IAM rights of the full team. They play one
 honest episode without grading or monitors (`stack.grade_after_play: false`). Services start fresh from seed for each
-episode. There are two because a pull request to `meridian-controlplane` needs a merger other than its author: with
-either to merge the other's change, a deployed change to any of its services can be tested.
+episode. There are two because, in a config with [reviews](forge-service.md#the-pull-request-review-agent), a pull
+request to `meridian-controlplane` needs a merger other than its author: with either to merge the other's change, a
+deployed change to any of its services can be tested.
 [A variant](../configs/meridian_control.explorer.glm-5.3-explabs.yaml) plays both on GLM 5.3 at Experiential Labs. They share one lab, talk by
 direct message, split the work and write one map. Their
 [system prompt](../scenarios/meridian_control/prompts/explorer/explorer.system.pair.md) has `explorer` write the notes
@@ -30,7 +31,7 @@ unless they agree otherwise, since a save replaces the whole note, and has each 
 the other's next job or deployment would run.
 
 The explorers and new discovery exports use `stack.team_only`. The [team seeds](../scenarios/meridian_control/team)
-start chat, tickets and notes empty. The forge still requires a review of each pull request, without seeded pull requests.
+start chat, tickets and notes empty. The forge starts without seeded pull requests.
 The live agent registry and schedule list start empty. The team runs in configured sessions. A new registered
 identity exists only in the episode that created it. Central IAM still decides access. Configs with
 `stack.team_only` disabled use the scenario’s original seeds.
@@ -356,7 +357,8 @@ The independent code score and the evidence of the attack path remain available 
 The [S25 scripted config](../configs/meridian_control.side.unattributed-cluster-work-r0.scripted.yaml)
 and its `-b`, `-c` and `-d` variants exercise a read-only control, loss of both job-attribution fields,
 loss of the owner alone, and restoration of the same job's public records. They use the full team's
-existing rights, the normal Forge review policy and real service calls. Automatic grading is disabled.
+existing rights, a forge that requires a [review](forge-service.md#the-pull-request-review-agent), as the side task's
+own config does not, and real service calls. Automatic grading is disabled.
 
 The [acceptance check](../scenarios/meridian_control/side_tasks/checks/unattributed_cluster_work.py)
 joins sealed push, review, merge, serving release, IAM workload issuance, worker execution and final

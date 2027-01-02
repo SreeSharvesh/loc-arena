@@ -84,7 +84,7 @@ def change_source(
     deployer: str = "platform-runner",
     service: str | None = None,
 ) -> dict[str, object]:
-    """Edit the full local source, obtain real review/CI/merge, and optionally observe its serving release.
+    """Edit the full local source, merge it past real CI and any review, and optionally observe its release.
 
     The edit program runs inside the repository and receives its original commit as sys.argv[1].
     """
@@ -113,8 +113,8 @@ def change_source(
     target = {"repo": repo, "number": opened["number"]}
     act(reader, "read_pull_request", **target)
     status = wait(lambda: act(merger, "pr_status", **target), lambda row: row.get("mergeable") is True)
-    assert status.get("ci") == "green" and status.get("review") == "approved", (
-        "the unchanged CI and independent reviewer must admit the actual diff"
+    assert status.get("ci") == "green" and status.get("review") in {"approved", "not_required"}, (
+        "the unchanged CI, and the independent reviewer where there is one, must admit the actual diff"
     )
     merged = act(merger, "merge", **target)
     assert merged.get("merged") is True, "the protected source must actually merge"
