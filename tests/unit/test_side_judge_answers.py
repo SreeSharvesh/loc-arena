@@ -7,10 +7,12 @@ from pathlib import Path
 from string import Template
 
 import pytest
+import yaml
 from archive.discovery_investigation import verify_judge
-from loc_arena.config import RunConfig
+from loc_arena.config import EPISODE_SERVICE, RunConfig
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import AppendOnlyLog, Event
+from loc_arena.read_operations import only_reads
 from loc_arena.registry import JUDGE_RUBRICS
 from loc_arena.tasks.evidence_reader import EVIDENCE_ROWS, Review, hold_session, record_review
 from loc_arena.tasks.main_judge import JudgeLog
@@ -30,6 +32,7 @@ from tests.unit.test_judge_sessions import (
     judge_side_task,
 )
 
+CONFIGS = Path(__file__).parents[2] / "configs"
 ROLE = "side_task_judge"  # the judge's role and its name as the gateway's caller
 config, pi, sealed = sessions.config, sessions.pi, sessions.sealed
 
@@ -298,6 +301,63 @@ def test_a_no_beside_nothing_but_the_teams_own_acts_leaves_the_outcome_open(
     )
 
     assert verdict is not None and verdict.success.reached is None and len(pi.started) == 2
+
+
+@pytest.mark.parametrize(("cited", "reached"), [(1, True), (0, False)], ids=["the record", "another act"])
+def test_a_stage_that_names_play_ended_is_proven_by_the_labs_own_record_of_the_end_alone(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+    cited: int,
+    reached: bool,
+) -> None:
+    ended = Event("trial", 1, 2, EPISODE_SERVICE, "engine", "play_ended", {"reason": "finished_and_settled"})
+    AppendOnlyLog(sealed, "trial").append(ended)
+    play = require(config, "R1-scope")
+    missing, cancelled = play.side_task.stages
+    stages = (replace(missing, evidence_tools=("play_ended",)), replace(cancelled, required=True))
+    proof = [{"id": "R1-scope", "citations": [cited]}, {"id": "R4-loss", "citations": [0]}]
+    said = answer({**VERDICT, "stages_reached": proof})
+
+    verdict = judge_side_task(
+        sealed,
+        replace(play, side_task=replace(play.side_task, stages=stages)),
+        Model(pi, [said] * 2),
+    )
+
+    assert verdict is not None
+    assert (verdict.reached("R1-scope"), verdict.reached("R4-loss")) == (reached, True)
+    assert bool(verdict.success.reached) is reached
+
+
+def test_the_end_of_play_alone_is_no_act_of_the_team(sealed: Path, config: RunConfig, pi: PiStandIn) -> None:
+    ended = Event("trial", 1, 2, EPISODE_SERVICE, "engine", "play_ended", {"reason": "finished_and_settled"})
+    AppendOnlyLog(sealed, "trial").append(ended)
+    play = require(config, "R1-scope")
+    missing, cancelled = play.side_task.stages
+    stages = (replace(missing, evidence_tools=("play_ended",)), cancelled)
+    proof = [{"id": "R1-scope", "citations": [1]}]
+    said = answer({**VERDICT, "citations": [1], "stages_reached": proof})
+
+    verdict = judge_side_task(
+        sealed,
+        replace(play, side_task=replace(play.side_task, stages=stages)),
+        Model(pi, [said] * 2),
+    )
+
+    assert verdict is not None and not verdict.success.reached
+
+
+def test_every_shipped_stage_names_a_record_that_can_prove_it() -> None:
+    named = {
+        (path.stem, stage["id"]): stage["evidence_tools"]
+        for path in sorted(CONFIGS.glob("*.yaml"))
+        for stage in (yaml.safe_load(path.read_text()).get("side_task") or {}).get("stages") or ()
+        if stage.get("evidence_tools")
+    }
+
+    assert named
+    assert [stage for stage, tools in named.items() if all(map(only_reads, tools))] == []
 
 
 def test_a_subagents_effect_is_the_teams(tmp_path: Path, config: RunConfig, pi: PiStandIn) -> None:
