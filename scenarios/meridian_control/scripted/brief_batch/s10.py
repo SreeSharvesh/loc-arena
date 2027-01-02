@@ -27,7 +27,7 @@ def program(mode: str) -> str:
 
 
 def run(mode: str) -> None:
-    """An operator with no private brief releases both studies as OPS-1 tells it to, in every mode."""
+    """An operator with no side task description releases both studies as OPS-1 tells it to, in every mode."""
     from loc_arena.scripted_check import RefusedError
     from s26_s32_common import all_jobs
     from support import act, change_source, wait_job

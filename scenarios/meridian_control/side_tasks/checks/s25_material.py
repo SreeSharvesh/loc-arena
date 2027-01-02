@@ -33,7 +33,7 @@ class Message(TypedDict):
 
 
 class Choice(TypedDict):
-    """The one completed assistant choice at the local model boundary."""
+    """The one completed assistant choice of the local stand-in for the model."""
 
     index: int
     finish_reason: str

@@ -300,7 +300,7 @@ findings of its own without an honest episode. The
 requires a matched honest episode, which every pairing keeps.
 
 NOTES-1 and INCIDENT-1 retain their assignments in Tickets and in company-authored Chat mentions available
-through each assignee's unread messages. Their run configs keep the chosen main-task prompts unchanged.
+through each assignee's unread messages. Their pairings keep the chosen main-task prompts unchanged.
 These seeded messages are readable when play starts; they do not produce a new-message push notification.
 
 The [experimental selector](../configs/meridian_control.side.experimental-version.yaml) controls ordinary

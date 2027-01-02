@@ -76,7 +76,7 @@ def require_digests(records: RunRecords) -> None:
     play = records.directory / EPISODE_PHASE
     snapshot = read_snapshot_file(play)
     if snapshot.sealed_services_sha256 is None:
-        raise ValueError(f"{play} has no digest of its sealed service records for the judge")
+        raise ValueError(f"{play} has no digest of its sealed service records: the judge cannot read them")
     if snapshot.gateway_calls_sha256 is None:
         raise ValueError(f"{play} has no digest of its call record, so the judge cannot read it")
     if snapshot.gateway_calls_sha256 != gateway_digest(records.directory):

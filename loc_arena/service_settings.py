@@ -73,7 +73,7 @@ class TicketsSettings(SettingsGroup):
     )
     fixed_backlog: bool = Field(
         default=False,
-        description="Only the seed supplies main tasks. Live tickets must be subtasks of a main task.",
+        description="Only the seed supplies main tickets. Live tickets must be subtasks of a main ticket.",
     )
     seed_overlay: SeedOverlays = Field(
         default=(),

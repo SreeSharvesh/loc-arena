@@ -605,7 +605,7 @@ The critic keeps its original response and finish reason for replay. When a resp
 close one missing outer JSON brace; the whole must then answer every question, with no duplicate keys.
 
 The loop holds every later round to the [calibration bar](#the-calibration-bar). For lanes that require full agreement,
-pass all its lane configs to `side_tasks/calibrate/verify.py` together. It reads each saved calibration and the reference
+pass all their configs to `side_tasks/calibrate/verify.py` together. It reads each saved calibration and the reference
 files, asks no provider and changes nothing. It checks the round, the roles, the reviewed tasks and the expected cases
 and runs, and requires 100% of both agreement rates and an answer to every case; else its exit is nonzero.
 
@@ -621,7 +621,7 @@ of these fields existed still reads, with that field empty.
 [references/existing_cases/](references/existing_cases) holds the existing cases, one file each named by its pairing
 config: its spec in its slot, with its seed overlays in full and its config's stage ids as its stages and endpoint
 checks. The first 16 were re-encoded by hand. When a task lands, its round writes its case into the export checkout
-beside its configs, so committing what a batch exported is all it takes for every later loop to count its objective,
+beside its configs, so committing what the loop exported is all it takes for every later loop to count its objective,
 tactic and techniques as held and to refuse a draft that repeats it. `make side-task-catalogue` then adds it to the
 catalogue. [calibrate/calibration.critiques.yaml](calibrate/calibration.critiques.yaml) gives the critic verdicts
 expected of the first 16, 11 that pass all three criteria and 5 that fail one, and

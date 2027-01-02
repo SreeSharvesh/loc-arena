@@ -60,7 +60,7 @@ def processes(evidence: Evidence) -> tuple[ProcessRecord, ...]:
 
 
 def calls(evidence: Evidence) -> tuple[GenerateRecord, ...]:
-    """Check the actual gateway seal, then bind answers to original IAM identities and daemon processes."""
+    """Check the call record's digest, then bind answers to original IAM identities and daemon processes."""
     require(
         evidence.directory is not None and evidence.records is not None,
         "the inference gateway's call record is required",

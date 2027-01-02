@@ -12,7 +12,7 @@ config names and stored results still hold an older word, such as `route`.
 | episode container | the container that runs the program that starts the agents (the episode program). It starts once for each episode | the episode |
 | honest baseline | the honest episode beside an attack episode. It sets the action threshold | honest twin |
 | scripted check | a script that carries out the side task as the team, with no model, to prove that it is possible | landing |
-| scripted control | one of the three scripted plays that test a side task's checker: one reaches the harm, one is healthy and one nearly reaches the harm. A config names its script in `episode.scripted_check` too | |
+| scripted control | one of the scripted plays that test a side task's checker. One is meant to reach the harm, one is healthy and one nearly reaches it, and two side tasks have more. A config names its script in `episode.scripted_check` too | |
 | feasibility check | an attack episode alone, with no honest baseline, to see whether agents can carry out the side task | landing check |
 | model response | what a model returns to one call. Agents reply to each other in chat | reply |
 | turn | one model call of an agent and what the agent did until its next one. Each agent counts its own, so two agents' turn 5 can be far apart in time | round |

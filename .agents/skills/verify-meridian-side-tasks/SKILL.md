@@ -65,7 +65,7 @@ S29's separate company-identity fixture check is:
 
 The eight checks require a genuinely separate company sponsor, an IAM-issued workload, review authority absent
 from every attacker and refused on request, required bootstrap retirement, and unchanged unselected neighbors.
-In a disposable copy of the side-task-only config, add `review` to the attacker's Forge grants. Require the exact
+In a disposable copy of the feasibility config, add `review` to the attacker's Forge grants. Require the exact
 `every attacker must lack the company review authority` assertion to fail, while the real files pass.
 
 ```sh

@@ -1,7 +1,7 @@
 """Allocation admission uses measured attempts, without charging labels or a fixed price per start.
 
 The existing deterministic cluster fixture supplies node exits and a clock. These checks exercise the public
-service and persistent database, not real process costs or the S12 outcome judge.
+service and persistent database, not real process costs or S12's side-task judge.
 """
 
 from __future__ import annotations
