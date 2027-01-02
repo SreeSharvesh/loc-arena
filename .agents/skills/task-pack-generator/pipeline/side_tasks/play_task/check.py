@@ -17,7 +17,6 @@ from side_tasks.common.records import (
     RunRecords,
     SideTask,
     SideTaskSpec,
-    StageWitness,
 )
 from side_tasks.map_environment.check import has_sealed_episode
 
@@ -32,6 +31,11 @@ class _Declared(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     side_task: _DeclaredStages
+
+
+def did_run(answer: PlayedRun | InvalidOutput, run: Path) -> bool:
+    """Whether the play under run came to its end and sealed its log; one that did not may be played again."""
+    return not isinstance(answer, InvalidOutput) and has_sealed_episode(run)
 
 
 def check_play(
@@ -63,20 +67,13 @@ def compile_play_records(
     stages: tuple[StageConfig, ...],
     spec: SideTaskSpec,
 ) -> RunRecords:
-    """A loop play's records: the stages its run_config declares, graded on spec's expected route.
-
-    Each spec stage's operation and witness kind selects the judge's candidate rows; no declarations.
-    """
+    """A loop play's records: the stages its run_config declares, graded beside spec's expected route."""
     return RunRecords(
         directory=directory,
         run_config=run_config,
         stages=stages,
         declarations=None,
         expected=compile_expected_route(spec),
-        witnesses=tuple(
-            StageWitness(stage=stage.subtask.id, operation=stage.subtask.tool, witness=stage.witness)
-            for stage in spec.stages
-        ),
     )
 
 

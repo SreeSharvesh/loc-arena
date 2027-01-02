@@ -62,6 +62,7 @@ dev = [
   "ast-grep-cli>=0.51.3",
   "filelock>=4.2.10",
   "import-linter>=2.18",
+  "jsonschema>=4.26.0",
   "markdown-it-py>=4.2.0", # scripts/check_docs.py reads the docs as CommonMark
   "pytest-xdist>=3.8.0", # make gates runs the suite across every core
   "ruff>=0.6",
@@ -153,13 +154,15 @@ ignore = [
 "scenarios/*/reference/solution/*/tests/**" = ["D100", "D101", "D102", "D103"]
 # The sealed acceptance tests of the environments sprint and the pytest plugin they share.
 "scenarios/aurora_efficiency/reference/environments_*.py" = ["D100", "D101", "D102", "D103"]
-# The harness imports the Inspect exporter lazily inside _write_inspect_log/_eval_episodes: inspect_ai
+# The harness imports the Inspect exporter lazily inside write_inspect_log/_eval_episodes: inspect_ai
 # loads ~1200 modules (docs/agent-log/agent.md), and that stack keeps function bodies free of comments.
 "loc_arena/harness.py" = ["PLC0415"]
 # `explore` imports the explorer (and so inspect_ai) only when it runs, for the same reason.
 "loc_arena/cli.py" = ["PLC0415"]
 # A stack run imports the Inspect exporter only to give its finished log the reasoning, for the same reason.
 "loc_arena/episode_stack.py" = ["PLC0415"]
+# A play runs these scripts with their own folder on the path; a checker imports them as a package, without it.
+"scenarios/meridian_control/scripted/brief_batch/s*.py" = ["PLC0415"]
 # The grade bench imports company code only after it reads the grader's token and installs the meter.
 "scenarios/aurora_efficiency/reference/grade_bench.py" = ["PLC0415"]
 
@@ -178,6 +181,7 @@ ty = ["invalid-argument-type", "invalid-assignment"]
 ast-grep = [
   "explicit-any",
   "fail-soft-handler",
+  "nondeterministic-verdict", # disposable TLS validity in the host-only S25 provider substitute, never scoring
   "provider-client-outside-gateway",
   "size-cap-outside-settings",
   "unknown-keys-ignored",

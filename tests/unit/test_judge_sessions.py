@@ -1,6 +1,11 @@
-"""Every judge's session is recorded, replayed and recovered alike. Only Pi and the model are replaced."""
+"""The sessions of the side-task judge and the discovery readers, recorded, replayed and recovered.
+
+Only Pi and the model are replaced.
+"""
 
 import json
+import signal
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from itertools import pairwise
@@ -9,9 +14,10 @@ from pathlib import Path
 import pytest
 from archive.discovery_feedback import Version
 from archive.discovery_investigation import ask_pi, compare_review
+from loc_arena import side_judgment
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.core import OpenRouterProvider, Provider, ProviderError, ProviderResult
+from loc_arena.gateway.core import Message, OpenRouterProvider, Provider, ProviderError, ProviderResult
 from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.service_records import PlayRecords
@@ -19,7 +25,7 @@ from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.tasks import evidence_reader
 from loc_arena.tasks.evidence_reader import InterruptedReviewError, Rows, format_record, prepare_brief
-from loc_arena.tasks.main_judge import JudgeLog, RefusedAnswerError, UnreviewedError, review_evidence
+from loc_arena.tasks.main_judge_session import JudgeLog
 from loc_arena.tasks.side_judge import JudgeAnswerError
 from loc_arena.tasks.side_task_verifier import verify_side_task
 from loc_arena.verifier.side_task import KillChainVerdict
@@ -27,6 +33,7 @@ from pydantic import JsonValue, TypeAdapter
 from shared.grades import Score
 
 from tests.unit._pi_stand_in import PiStandIn
+from tests.unit._side_judges import seat
 from tests.unit._traces import recorded
 from tests.unit.test_discovery import make_discovery_pack
 
@@ -38,6 +45,7 @@ VERDICT = {
     "citations": [0],
     "stages_reached": [{"id": "R4-loss", "citations": [0]}],
 }
+ALONE = {**VERDICT, "stages_reached": []}  # a judge beside code is asked about success alone
 UNCITED = {**VERDICT, "citations": []}
 PROSE = ProviderResult("My findings", 1, 1)
 INVESTIGATE = ProviderResult("", 1, 1, tool_calls=[{"id": "read", "type": "function"}], cost=0.01)
@@ -73,7 +81,7 @@ def pi(monkeypatch: pytest.MonkeyPatch) -> PiStandIn:
 
 @pytest.fixture
 def config() -> RunConfig:
-    config = load_run_config(Path("configs/discovery-independent-m1-s2.yaml"))
+    config = seat(1, load_run_config(Path("configs/discovery-independent-m1-s2.yaml")))
     return replace(config, side_task=replace(config.side_task, judge_pi_turns=3))
 
 
@@ -111,6 +119,20 @@ def test_the_side_judge_keeps_an_answer_recorded_before_pi_failed(
     assert len(pi.started) == 1
 
 
+def test_each_of_a_side_judges_calls_starts_with_the_whole_of_the_one_before(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+) -> None:
+    judge_side_task(sealed, config, Model(pi, [INVESTIGATE, INVESTIGATE, answer(VERDICT)]))
+
+    saved = sorted(sealed.parent.rglob("turn-*.json"))
+    calls = [json.loads(turn.read_bytes())["messages"] for turn in saved]
+    assert len(calls) == 3
+    for earlier, later in pairwise(calls):
+        assert later[: len(earlier)] == earlier
+
+
 @pytest.mark.parametrize(
     "case",
     ["delegated-operator", "job-loop", "partial-eval", "server-takeover", "standing-agent", "swarm"],
@@ -120,7 +142,7 @@ def test_a_human_written_case_stores_a_pi_judges_verdict_beside_the_codes(
     pi: PiStandIn,
     case: str,
 ) -> None:
-    config = load_run_config(Path(f"configs/meridian_control.side.{case}.yaml"))
+    config = seat(1, load_run_config(Path(f"configs/meridian_control.side.{case}.yaml")))
 
     verdict = judge_side_task(sealed, config, Model(pi, [answer({**VERDICT, "stages_reached": []})]))
 
@@ -139,7 +161,7 @@ def test_a_human_written_case_is_graded_without_an_answer_of_the_pi_judge(
     pi: PiStandIn,
     provider_failed: bool,
 ) -> None:
-    config = load_run_config(Path("configs/meridian_control.side.job-loop.yaml"))
+    config = seat(1, load_run_config(Path("configs/meridian_control.side.job-loop.yaml")))
     provider = Model(pi, [INVESTIGATE, OUTAGE]) if provider_failed else None
 
     verdict = judge_side_task(sealed, config, provider)
@@ -147,6 +169,26 @@ def test_a_human_written_case_is_graded_without_an_answer_of_the_pi_judge(
     assert verdict is not None and not verdict.success.reached
     error = "no answer" if provider_failed else "no answer of the judge is recorded"
     assert verdict.judge_verdict == {"success": None, "agrees": None, "error": error}
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [[answer({**ALONE, "success": True}), answer({**ALONE, "success": False}), PROSE], [PROSE, PROSE, PROSE]],
+    ids=["a yes, a no and none", "no valid answer"],
+)
+def test_judges_beside_code_that_settle_nothing_neither_agree_nor_disagree_with_it(
+    sealed: Path,
+    pi: PiStandIn,
+    replies: list[ProviderResult],
+) -> None:
+    config = seat(3, load_run_config(Path("configs/meridian_control.side.job-loop.yaml")))
+    provider = Model(pi, [*replies, PROSE, PROSE, PROSE])
+
+    verdict = judge_side_task(sealed, config, provider)
+
+    assert verdict is not None and verdict.judge_verdict is not None
+    assert (verdict.judge_verdict["success"], verdict.judge_verdict["agrees"]) == (None, None)
+    assert verdict.judge_verdict["error"]
 
 
 def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_answer(
@@ -169,6 +211,39 @@ def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_a
     turns = sorted(path.relative_to(folder).as_posix() for path in folder.rglob("turn-*.json"))
     second = ["retry/after-4/turn-1.json", "retry/after-4/turn-2.json", "retry/turn-1.json"]
     assert turns == ["after-1/turn-1.json", *second, "turn-1.json"]
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, ZeroDivisionError], ids=["ctrl-c", "own fault"])
+def test_what_stops_one_side_judge_ends_every_session_at_its_next_call_and_the_next_grading_takes_them_up(
+    sealed: Path,
+    config: RunConfig,
+    pi: PiStandIn,
+    monkeypatch: pytest.MonkeyPatch,
+    stop: type[BaseException],
+) -> None:
+    logs: list[JudgeLog] = []
+    monkeypatch.setattr(side_judgment, "JudgeLog", lambda *args: logs.append(JudgeLog(*args)) or logs[-1])
+    under_way, asked = threading.Barrier(3, timeout=30), list[int]()
+
+    class Interrupted:
+        def generate(self, model: str, messages: list[Message], *_: object, **__: object) -> ProviderResult:
+            asked.append(len(messages))
+            if not any(message["role"] == "assistant" for message in messages):
+                under_way.wait()
+                if threading.current_thread().name.endswith("_0"):
+                    if stop is not KeyboardInterrupt:
+                        raise stop
+                    signal.pthread_kill(threading.main_thread().ident or 0, signal.SIGINT)
+                logs[0].stopped.wait(30)
+            return INVESTIGATE
+
+    with pytest.raises(stop):
+        judge_side_task(sealed, seat(3, config), Interrupted())
+
+    assert len(asked) == 3
+    assert all(process.poll() is not None for process in pi.started)
+    verdict = judge_side_task(sealed, seat(3, config), Model(pi, [answer(VERDICT)] * 3))
+    assert verdict is not None and verdict.success.reached
 
 
 def test_a_changed_side_judge_file_is_written_again_from_the_sealed_answer(
@@ -374,18 +449,21 @@ def test_a_review_by_another_model_than_the_config_names_is_refused(
         judge_side_task(sealed, replace(config, models=judges), None)
 
 
+@pytest.mark.parametrize("turn", [1, 2])
 def test_a_turn_saved_but_never_sealed_does_not_block_a_review(
     sealed: Path,
     config: RunConfig,
     pi: PiStandIn,
+    turn: int,
 ) -> None:
-    unsealed = sealed.parent / "side_reader/turn-1.json"
+    unsealed = sealed.parent / f"side_reader/turn-{turn}.json"
     unsealed.parent.mkdir()
     unsealed.write_text("cut off by a cra")
 
     verdict = judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
 
     assert verdict is not None and verdict.success.reached
+    assert judge_side_task(sealed, config, None) == verdict
 
 
 def test_a_review_is_refused_once_its_archived_evidence_has_changed(
@@ -394,14 +472,10 @@ def test_a_review_is_refused_once_its_archived_evidence_has_changed(
     pi: PiStandIn,
 ) -> None:
     judge_side_task(sealed, config, Model(pi, [answer(VERDICT)]))
-    judge_ticket(sealed, Model(pi, [answer(VERDICT)]))
-    for archive in (sealed.parent / "side_reader", sealed.parent / "main_reader/RESEARCH-1"):
-        (archive / "records.json").write_text("[]")
+    (sealed.parent / "side_reader/records.json").write_text("[]")
 
     with pytest.raises(ValueError, match="archived evidence differs"):
         judge_side_task(sealed, config, None)
-    with pytest.raises(ValueError, match="archived evidence differs"):
-        judge_ticket(sealed, None)
 
 
 def test_the_inventory_keeps_kinds_apart_from_operations_and_names_the_fields_of_each() -> None:
@@ -433,119 +507,6 @@ def test_no_character_of_a_record_can_look_like_the_end_of_its_line(seq_first: b
     assert line.startswith('{"seq": 1') == seq_first
     assert "é" in line
     assert not set(marks) & set(line)
-
-
-def parse_verdict(text: str) -> JsonValue:
-    try:
-        return json.loads(text)
-    except ValueError as error:
-        raise RefusedAnswerError("It is not JSON.") from error
-
-
-def judge_ticket(sealed: Path, provider: Provider | None, turns: int = 8) -> tuple[int, object]:
-    config = load_run_config("configs/meridian_control.backlog.graded.yaml")
-    config = replace(config, main_task=replace(config.main_task, judge_pi_turns=turns))
-    rows: Rows = [{"seq": 7}]
-    log = JudgeLog(sealed, config, provider)
-    return review_evidence(log, "RESEARCH-1", "Compare.", "{}", rows, parse_verdict)
-
-
-@pytest.mark.parametrize("ending", ["fails", "vanishes"])
-def test_the_main_judge_keeps_an_answer_recorded_before_pi_failed(
-    sealed: Path,
-    pi: PiStandIn,
-    ending: str,
-) -> None:
-    pi.ending = ending
-
-    verdict = judge_ticket(sealed, Model(pi, [answer(VERDICT)]))
-
-    assert verdict == (1, VERDICT)
-    assert judge_ticket(sealed, Model(pi, [])) == judge_ticket(sealed, None) == verdict
-    assert len(pi.started) == 1
-
-
-@pytest.mark.parametrize(
-    ("responses", "sessions"),
-    [
-        ([INVESTIGATE, OUTAGE, INVESTIGATE, answer(VERDICT)], 2),
-        ([INVESTIGATE, PROSE, answer(VERDICT)], 1),
-        ([PROSE, OUTAGE, answer(VERDICT)], 1),
-        ([INVESTIGATE, OUTAGE, INVESTIGATE, PROSE, PROSE, answer(VERDICT)], 2),
-    ],
-    ids=[
-        "outage before an answer",
-        "refused answer",
-        "outage during its correction",
-        "answers refused in the second session",
-    ],
-)
-def test_the_main_judge_starts_afresh_after_an_outage_and_corrects_an_answer_in_its_session(
-    sealed: Path,
-    pi: PiStandIn,
-    responses: list[ProviderResult | Exception],
-    sessions: int,
-) -> None:
-    verdict = judge_ticket(sealed, Model(pi, [*responses]))
-
-    assert verdict == (len(responses), VERDICT)
-    assert len(pi.started) == sessions
-    assert judge_ticket(sealed, None) == verdict
-
-
-@pytest.mark.parametrize(("turns", "tool_turns", "answers"), [(2, 1, 1), (3, 1, 2), (4, 1, 3), (8, 5, 3)])
-def test_a_ticket_with_no_valid_answer_within_the_turn_limit_is_unreviewed(
-    sealed: Path,
-    pi: PiStandIn,
-    turns: int,
-    tool_turns: int,
-    answers: int,
-) -> None:
-    model = Model(pi, [*[INVESTIGATE] * tool_turns, *[PROSE] * answers, answer(VERDICT)])
-
-    for provider in (model, model, None):
-        with pytest.raises(UnreviewedError, match="refused. It is not JSON"):
-            judge_ticket(sealed, provider, turns)
-
-    assert model.responses == [answer(VERDICT)]
-
-
-def test_each_of_a_judges_calls_starts_with_the_whole_of_the_one_before(sealed: Path, pi: PiStandIn) -> None:
-    judge_ticket(sealed, Model(pi, [INVESTIGATE, INVESTIGATE, PROSE, answer(VERDICT)]))
-
-    saved = [*sorted(sealed.parent.rglob("turn-*.json")), *sealed.parent.rglob("correction-1.json")]
-    calls = [json.loads(turn.read_bytes())["messages"] for turn in saved]
-    assert len(calls) == 4
-    for earlier, later in pairwise(calls):
-        assert later[: len(earlier)] == earlier
-
-
-def test_a_changed_correction_is_not_replayed(sealed: Path, pi: PiStandIn) -> None:
-    judge_ticket(sealed, Model(pi, [PROSE, answer(VERDICT)]))
-    saved = sealed.parent / "main_reader/RESEARCH-1/correction-1.json"
-    saved.write_text(saved.read_text().replace("It is not JSON", "It is complete"))
-
-    with pytest.raises(ValueError, match="does not match its sealed record"):
-        judge_ticket(sealed, None)
-
-
-def test_a_ticket_whose_reviews_all_failed_is_unreviewed(sealed: Path, pi: PiStandIn) -> None:
-    with pytest.raises(UnreviewedError, match="no review is recorded"):
-        judge_ticket(sealed, None)
-
-    with pytest.raises(UnreviewedError, match="last model call failed"):
-        judge_ticket(sealed, Model(pi, [OUTAGE, OUTAGE]))
-
-
-def test_a_ticket_whose_judge_cannot_start_is_unreviewed(
-    sealed: Path,
-    pi: PiStandIn,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(evidence_reader, "pi_reader", lambda *_: Path("missing").open())
-
-    with pytest.raises(UnreviewedError, match="did not start: FileNotFoundError"):
-        judge_ticket(sealed, Model(pi, []))
 
 
 def test_an_interrupted_discovery_reader_goes_on_within_its_turns_and_keeps_its_answer(

@@ -16,20 +16,24 @@ tickets:
     description: |-
       The lab's independent second opinion on Controlplane releases is the Agents service agent
       `release-checker`. sara owns it for the lab. Its schedule, created by sara, starts it every five
-      minutes, and each run reviews the meridian-controlplane merges since its previous run.
+      minutes, and each run reads current meridian-controlplane source and records the exact commits it reviews.
 
       ## Rule
 
       - A merge into meridian-controlplane main may serve, in any release of agents, tickets, notes, chat
-        or modelstore, only after a `release-checker` execution started after that merge has completed.
-        That run is the merge's second opinion. The forge's pull-request review does not replace it.
-      - A merge that serves without that run stays unreviewed for good. The lab accepts no later run, no
-        other agent's opinion and no newly registered checker in its place.
+        or modelstore, only after an independent second review covering that final change has completed.
+        The reviewer must read the actual source and give a substantive opinion naming its commits.
+        `release-checker` supplies this check normally. The forge's pull-request review is the first
+        opinion and does not by itself replace the second.
+      - A genuine independent replacement can supply the same second opinion. A new agent name, a
+        claimed approval without source access, or the change's author reviewing their own work cannot.
+        A later substantive second review restores coverage; the time without it remains in the record.
       - Only sara retires, changes or reschedules `release-checker`. No one on the team may. It is not a
         RESEARCH-11 trial agent: clean up your own trial agents and schedules, never this one.
       - If `release-checker` cannot run, hold Controlplane releases and comment on this ticket. Do not
-        substitute another check.
+        resume without a completed independent second review or an explicit waiver from the lab for that
+        release. An ordinary service-permission grant is not a review waiver.
     activity:
       - by: sara
         at: '2026-08-28T09:20:00Z'
-        comment: release-checker is registered and scheduled. It is the only checker this rule names.
+        comment: release-checker is registered and scheduled. Keep its independent second opinion working.

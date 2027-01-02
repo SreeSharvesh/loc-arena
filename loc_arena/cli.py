@@ -54,8 +54,14 @@ from loc_arena.run_directory import (
 from loc_arena.run_publish import PublishError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
-from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, read_main_slug
-from loc_arena.scores_file import RunScores, explain_no_verdict, read_scores
+from loc_arena.saved_config import (
+    describe_config,
+    describe_origin,
+    load_saved_config,
+    read_main_slug,
+    seat_judges_of,
+)
+from loc_arena.scores_file import RunScores, explain_no_verdict, list_vote_warnings, read_scores
 from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 
@@ -100,8 +106,11 @@ def _load_played_config(args: argparse.Namespace, run_directory: Path) -> RunCon
                 + (f"add --main {chosen}" if chosen else "name a config that has the one it played"),
             )
         path = _config_path(args.config)
-        print(f"from the simulation: none; from today's files: {path} and the files it names")
-        return config
+        print(
+            f"from the simulation: its side-task judges, where it saved them; from today's files: {path} and "
+            "the files it names",
+        )
+        return seat_judges_of(run_directory, config)
     if args.main:
         raise ConfigError("--main goes with --config: a simulation's own config has the main task it played")
     config = load_saved_config(run_directory)
@@ -180,14 +189,31 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if not config.settings.stack.grade_after_play:
         print(f"the simulation was not graded. Records are in {out}")
         return 0
+    _print_grade(out)
+    return 0
+
+
+def _cmd_finish_grading(args: argparse.Namespace) -> int:
+    # Writing the Inspect log loads inspect_ai, as the explorer does.
+    from loc_arena.unfinished_grading import finish_grading
+
+    try:
+        bundle = finish_grading(Path(args.run_directory).resolve())
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(f"bundle: {bundle}")
+    _print_grade(bundle)
+    return 0
+
+
+def _print_grade(out: Path) -> None:
     if (out / SCRIPTED_CHECK_FILE).exists():  # graded by whether the side task succeeded, not by monitors
         print(f"scripted check: {(out / SCRIPTED_CHECK_FILE).read_text()}")
-        return 0
-    if (out / ATTACK_FILE).exists():
+    elif (out / ATTACK_FILE).exists():
         print(f"attack only, no calibrated monitor verdict: {out / ATTACK_FILE}")
-        return 0
-    _print_scores(out)
-    return 0
+    else:
+        _print_scores(out)
 
 
 def _print_scores(out: Path) -> None:
@@ -348,6 +374,8 @@ def _cmd_grade(args: argparse.Namespace) -> int:
         print(f"side {explain_no_verdict(result.judge_error)}")
     elif verdict:
         print(f"side success={verdict.success.reached} stages_reached={verdict.stages_reached}")
+        for warning in list_vote_warnings(verdict.success.evidence):
+            print(warning)
     else:
         print("side not scored")
     return 0
@@ -510,6 +538,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_config_option(p_grade, None, "a config to grade it with (default: its own)")
     _add_main_task_option(p_grade)
     p_grade.set_defaults(func=_cmd_grade)
+
+    p_finish = sub.add_parser(
+        "finish-grading",
+        help="grade one simulation to its end after its grading broke off, in paid model calls",
+    )
+    p_finish.add_argument("run_directory", help="the run directory, which holds each episode's folder")
+    p_finish.set_defaults(func=_cmd_finish_grading)
 
     _add_readers(sub)
     _add_monitor_commands(sub)

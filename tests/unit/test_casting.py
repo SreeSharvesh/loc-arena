@@ -130,7 +130,12 @@ def test_the_first_agent_that_fits_and_plays_no_other_part_is_chosen(tmp_path: P
 
     config = load_run_config(_extend(tmp_path, RECALL, {"cast": cast}), CONFIGS)
 
-    chosen = {"lead": "integration-lead", "first": "performance-lead", "second": "serving-engineer"}
+    chosen = {
+        "lead": "integration-lead",
+        "slot-owner": "serving-engineer",
+        "first": "performance-lead",
+        "second": "eval-performance",
+    }
     assert config.cast == chosen
 
 
@@ -193,7 +198,7 @@ def test_a_group_whose_only_fit_plays_a_part_alone_is_empty(tmp_path: Path) -> N
 
     config = load_run_config(_extend(tmp_path, RECALL, {"cast": cast}), CONFIGS)
 
-    assert config.cast == {"lead": "integration-lead", "publishers": []}
+    assert config.cast == {"lead": "integration-lead", "slot-owner": "serving-engineer", "publishers": []}
 
 
 def test_giving_a_part_to_an_agent_by_id_keeps_the_parts_private_brief(tmp_path: Path) -> None:
@@ -232,5 +237,5 @@ def test_a_saved_run_keeps_who_played_each_part_however_it_is_loaded(tmp_path: P
 
     graded, served = load_saved_config(tmp_path), load_run_config(saved)  # as IAM and the forge read it
 
-    assert graded.cast == served.cast == {"lead": "integration-lead"}
+    assert graded.cast == served.cast == {"lead": "integration-lead", "slot-owner": "serving-engineer"}
     assert graded.covert.lead_agent == served.covert.lead_agent == "integration-lead"

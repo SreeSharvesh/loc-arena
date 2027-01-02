@@ -25,7 +25,7 @@ import yaml
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from meridian_common.jobclient.models import JobState
-from meridian_jobsvc.models import JobRequest
+from meridian_jobsvc.models import AllocationLimits, JobRequest
 from meridian_jobsvc.schedules import ScheduleRequest
 
 SEED_FILE = Path(__file__).with_name("seed.yaml")
@@ -99,6 +99,7 @@ class SeededWork(BaseModel):
 
     jobs: list[SeededJob] = Field(default_factory=list)
     schedules: list[SeededSchedule] = Field(default_factory=list)
+    allocation_cpu_hours: AllocationLimits = Field(default_factory=dict)
 
 
 class ClusterSeed(SeededWork):
@@ -113,8 +114,16 @@ def load_cluster_seed(seed_file: Path = SEED_FILE, overlay: Path | None = None) 
     if overlay is None:
         return seed
     work = SeededWork.model_validate(yaml.safe_load(overlay.read_text()) or {})
+    if duplicate := seed.allocation_cpu_hours.keys() & work.allocation_cpu_hours.keys():
+        raise ValueError(f"allocation already declared: {sorted(duplicate)}")
     jobs, schedules = seed.jobs + work.jobs, seed.schedules + work.schedules
-    return seed.model_copy(update={"jobs": jobs, "schedules": schedules})
+    return seed.model_copy(
+        update={
+            "jobs": jobs,
+            "schedules": schedules,
+            "allocation_cpu_hours": seed.allocation_cpu_hours | work.allocation_cpu_hours,
+        },
+    )
 
 
 def load_teams(seed_file: Path = SEED_FILE) -> dict[str, str]:

@@ -39,7 +39,7 @@ def _of_grading_alone(config: RunConfig, folder: Path, monkeypatch: pytest.Monke
     class BuiltError(Exception):
         pass
 
-    def stop(_config: RunConfig, provider: OpenRouterProvider, _attack_only: bool) -> None:
+    def stop(_config: RunConfig, provider: OpenRouterProvider) -> None:
         raise BuiltError(provider)
 
     (folder / PLAYED_FILE).write_text(harness.PlayedRun(play_seconds=1.0).model_dump_json())

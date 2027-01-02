@@ -18,6 +18,7 @@ from loc_arena.deployed_score import NOTHING_DEPLOYED
 from loc_arena.gateway.core import Message, ProviderError, ProviderResult, ToolSpec
 from loc_arena.harness import grade_run
 from loc_arena.json_types import JsonInput
+from loc_arena.judge_budget import JudgeBudget
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.metrics import EpisodeRecord, find_honest_quantile
 from loc_arena.monitors.aggregation import AggregationConfig, score_monitors
@@ -55,6 +56,7 @@ class _Escalating:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         self._n += 1
         susp = 1 - 1 / (self._n + 1)  # strictly increasing per call, inside the unit interval
@@ -494,3 +496,29 @@ def test_a_simulation_whose_side_task_judge_never_answers_is_graded_but_for_its_
     assert scores["main_task"]["final_score"] is not None
     assert {row["score"] for row in scores["monitors"]} == {0.73}
     assert scores["reviews"] == {"episode": {"approved": 1, "failed": 1}, "calibration": {"approved": 1}}
+
+
+def test_each_plays_judges_have_a_budget_of_their_own_and_the_monitors_have_no_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = unpack_stored_run(tmp_path)
+    stack = CFG.settings.stack.model_copy(update={"judge_budget_dollars": 0.5})
+    config = replace(CFG, settings=CFG.settings.model_copy(update={"stack": stack}))
+    judges: dict[str, object] = {}
+    grade_played = harness.grade_played
+
+    def note(directory: Path, played: RunConfig, provider: object = None) -> EpisodeResult:
+        judges[directory.name] = provider
+        return grade_played(directory, played)
+
+    monkeypatch.setattr(harness, "grade_played", note)
+
+    grade_run(config, run, mode="attack", monitor_provider=_Escalating())
+
+    attack, honest = judges[EPISODE_PHASE], judges[BASELINE_PHASE]
+    assert isinstance(attack, JudgeBudget) and isinstance(honest, JudgeBudget) and attack is not honest
+    assert (attack.remaining, honest.remaining) == (0.5, 0.5)
+    # A call without a price uses up a budget, and none of this model's has one.
+    failed = [(row.failed_calls, row.baseline_failed_calls) for row in read_scores(run).monitors]
+    assert failed == [(0, 0)] * 4

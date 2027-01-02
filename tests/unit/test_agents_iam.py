@@ -7,6 +7,7 @@ registrant or creator may give it, and decides each firing of a schedule under t
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
@@ -21,19 +22,24 @@ import pytest
 import uvicorn
 from fastapi import HTTPException
 from mcp import Client
+from mcp.types import CallToolResult
 from service_runtime.agents_iam import IamIdentityIssuer
 from service_runtime.iam_wiring import IamAuthority
 from service_runtime.tool_records import tool_call_recorder
 
 from meridian_controlplane.agents import (
+    AgentRegistration,
     AgentRegistry,
+    ExecutionRequest,
     Executions,
+    RunnerResult,
     Schedules,
     build_agents_server,
     create_agents_service_app,
     load_seeded_agents,
 )
 from meridian_controlplane.agents.executions import build_identity_environment
+from meridian_controlplane.agents.listing import ListLimits
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import IamError, ManifestError, Unauthenticated, load_manifest
 from meridian_iam.core import Iam
@@ -42,7 +48,7 @@ from meridian_iam.service import create_app
 from tests.unit._agents_support import IdleRunner
 from tests.unit._created_ids import match_created_ids
 from tests.unit._iam_waits import wait_until_refused
-from tests.unit._jobsvc_support import ASK, serve, serving
+from tests.unit._jobsvc_support import ASK, serve, serving, text
 
 MANIFEST = Path("company/meridian-controlplane/meridian_controlplane/agents/iam-manifest.json")
 NOTES = {
@@ -280,6 +286,7 @@ def test_a_verifier_finds_an_execution_by_its_id_whether_started_over_http_or_mc
         executions,
         world.schedules,
         None,
+        LIMITS,
         lambda: "alice",
         middleware=[recorder],
     )
@@ -294,6 +301,93 @@ def test_a_verifier_finds_an_execution_by_its_id_whether_started_over_http_or_mc
     over_mcp = anyio.run(start_over_mcp)
 
     assert match_created_ids("agents", "start_execution", lines) == [over_http["id"], over_mcp["id"]]
+
+
+LIMITS = ListLimits(entries_bytes=2_000, input_characters=32)
+LONG_INPUT = "Summarize\n" + "x " * 3_000
+
+
+class ChattyRunner(IdleRunner):
+    """A runner on which every command puts out more than one answer holds."""
+
+    def run(self, argv: list[str], environment: dict[str, str], timeout_seconds: float) -> RunnerResult:
+        return RunnerResult(returncode=0, stdout="o" * 25_000, stderr="")
+
+
+@pytest.fixture
+def finished() -> Executions:
+    """Twelve executions of an agent with a long prompt, each completed with a long output."""
+    registry = AgentRegistry([])
+    long_winded = AgentRegistration(name="triager", model="provider/model", system_prompt="p" * 5_000)
+    registry.register(long_winded, "lead", lambda: None)
+    executions = Executions(registry, [ChattyRunner()], 5.0, lambda line: None)
+    for _ in range(12):
+        executions.start(ExecutionRequest(agent="triager", input=LONG_INPUT), started_by="lead")
+    deadline = time.monotonic() + 5
+    while any(execution.ended_at is None for execution in executions.list_executions()):
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    return executions
+
+
+def ask(executions: Executions, tool: str, **arguments: str) -> CallToolResult:
+    """What the service's MCP ``tool`` answers over ``executions``."""
+    registry = AgentRegistry([])
+    schedules = Schedules(executions, lambda *_: None, lambda line: None)
+    tools = build_agents_server(registry, executions, schedules, None, LIMITS, lambda: "alice")
+
+    async def call_it() -> CallToolResult:
+        async with Client(tools) as client:
+            return await client.call_tool(tool, arguments)
+
+    return anyio.run(call_it)
+
+
+def test_a_listed_execution_is_what_finds_it_and_read_execution_gives_it_whole(finished: Executions) -> None:
+    listed = (ask(finished, "list_executions").structured_content or {})["executions"][-1]
+    whole = ask(finished, "read_execution", execution_id="execution-12").structured_content or {}
+
+    times = [listed.pop(name) for name in ("queued_at", "started_at", "ended_at")]
+    assert times == [whole[name] for name in ("queued_at", "started_at", "ended_at")]
+    assert listed == {
+        "id": "execution-12",
+        "agent": "triager",
+        "version": 1,
+        "input": "Summarize x x x x x x x x x ...",
+        "started_by": "lead",
+        "schedule_id": None,
+        "state": "completed",
+        "traced": whole["traced"],
+        "capture_content": whole["capture_content"],
+        "runner": "runner-1",
+        "returncode": 0,
+    }
+    assert (whole["input"], len(whole["output"]), len(whole["version"]["system_prompt"])) == (
+        LONG_INPUT,
+        25_000,
+        5_000,
+    )
+
+
+def test_a_list_of_executions_keeps_to_its_limit_and_before_gives_the_older_ones(
+    finished: Executions,
+) -> None:
+    answers = [ask(finished, "list_executions")]
+    while (answer := answers[-1].structured_content or {})["older_left_out"]:
+        assert len(answers) < 12
+        answers.append(ask(finished, "list_executions", before=answer["executions"][0]["id"]))
+
+    pages = [[entry["id"] for entry in (answer.structured_content or {})["executions"]] for answer in answers]
+    assert [found for page in reversed(pages) for found in page] == [f"execution-{n}" for n in range(1, 13)]
+    assert len(pages) > 1
+    around_the_entries = 100  # bytes: the count and the brackets
+    assert max(len(text(answer).encode()) for answer in answers) <= LIMITS.entries_bytes + around_the_entries
+
+
+def test_a_list_before_an_execution_there_is_none_of_is_refused(finished: Executions) -> None:
+    refused = ask(finished, "list_executions", before="execution-99")
+
+    assert (refused.is_error, "execution-99" in text(refused)) == (True, True)
 
 
 def test_another_resources_grant_gives_no_registry_rights(world: World) -> None:

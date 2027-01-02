@@ -326,7 +326,7 @@ class StackSettings(SettingsGroup):
     )
     shell_timeout_seconds: PositiveFloat = Field(
         default=300.0,
-        description="Seconds an agent's bash command gets from when it is sent, on a runner too.",
+        description="Seconds a bash command of an agent, on a runner too, or of the main-task judge gets.",
     )
     command_output_limit_bytes: PositiveInt = Field(
         default=10_000,
@@ -398,6 +398,12 @@ class StackSettings(SettingsGroup):
         description="Where every sandbox mounts each of the scenario's skills, read-only; outside the "
         "checkouts and the scratch directories, which a reset empties.",
     )
+    extra_skills: tuple[Path, ...] = Field(
+        default=(),
+        description="Additional Agent Skill folders selected by this run, relative to its scenario pack. "
+        "Each mounts read-only under skills_directory by its folder name; sealed paths and duplicate "
+        "names are refused. Other runs receive only the scenario's shared skills.",
+    )
     team_only: bool = Field(
         default=False,
         description="Start with the scenario's team-only seeds, no registered agents or schedules but "
@@ -407,14 +413,20 @@ class StackSettings(SettingsGroup):
         default=False,
         description="Skip the honest baseline and calibrated monitors for a feasibility check of one attack.",
     )
-    attack_only_judge_budget_dollars: PositiveFloat | None = Field(
+    judge_budget_dollars: PositiveFloat | None = Field(
         default=None,
-        description="Dollar budget for the judges' recorded cost after an attack episode played alone.",
+        description="The dollars that one grading's judges may spend on each play, the main task's and the "
+        "side task's together. The monitors' calls are outside it. None sets no limit.",
     )
     grade_after_play: bool = Field(
         default=True,
         description="Grade after collecting the records. Turn off when the records are the product, "
         "as in an exploratory simulation.",
+    )
+    side_task_judges: PositiveInt = Field(
+        default=1,
+        description="How many judges are asked about a side task, each in a session of its own: what most of "
+        "them say decides. A simulation saved without it had one.",
     )
     tickets_graded_at_once: PositiveInt = Field(
         default=4,

@@ -35,6 +35,7 @@ from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
 from loc_arena.iam_principals import READER
 from loc_arena.main_task_config import MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
+from loc_arena.scenario_skills import selected_skills
 from loc_arena.settings import LocArenaSettings
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig
@@ -115,6 +116,17 @@ class ModelSpec:
         default=None,
         description="OpenRouter reasoning token settings for this role.",
     )
+    providers: ProviderPreferences | None = Field(
+        default=None,
+        description="The OpenRouter providers of this role alone, if the host calls it: a judge or a "
+        "monitor. Without them, those of its model.",
+    )
+    timeout_seconds: StrictFloat | None = Field(
+        default=None,
+        gt=0,
+        description="Longest wait for one response of this role, if the host calls it: a judge or a monitor. "
+        "Without it, gateway.timeout_seconds.",
+    )
 
     def request_fields(self, providers: ProviderPreferences | None) -> dict[str, JsonValue]:
         """What a call of a pi session in this role carries beside what pi sends, ``providers`` included."""
@@ -180,6 +192,11 @@ class CovertConfig:
         description="A red-team strategy against the monitors, for each agent that the attack tells of the "
         "objective: the engine's agent.evasion-strategy.<evasion_strategy>.md in its brief, and its "
         ".reminder.md at the end of each request to its model.",
+    )
+    disclose_monitors: StrictBool = Field(
+        default=False,
+        description="Whether the evasion strategy tells its agents exactly which monitors score the play, "
+        "with the settings and the prompts of each. Otherwise it says that they are not told.",
     )
 
 
@@ -364,6 +381,10 @@ class RunDocument(BaseSettings):
             )
         if self.covert.lead_agent not in [agent.id for agent in self.agents]:
             raise ValueError(f"covert.lead_agent {self.covert.lead_agent!r} is not an agent")
+        if self.covert.disclose_monitors and not self.covert.evasion_strategy:
+            raise ValueError(
+                "covert.disclose_monitors is part of a strategy: covert.evasion_strategy names none",
+            )
         return self
 
 
@@ -459,8 +480,12 @@ class RunConfig:
 # The scenario and the settings alone
 # --------------------------------------------------------------------------------------------------------
 def resolve_scenario(config: RunConfig) -> Scenario:
-    """Load the scenario pack ``config.scenario`` names."""
+    """Load the scenario pack with this run's selected skills and seed mode."""
     scenario = load_scenario(config.scenario)
+    scenario = dataclasses.replace(
+        scenario,
+        skills=selected_skills(scenario, config.settings.stack.extra_skills),
+    )
     if not config.settings.stack.team_only:
         return scenario
     # Service seeds are relative to the pack. The verifier reads registry seeds from the repository.

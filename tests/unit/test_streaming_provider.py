@@ -63,13 +63,14 @@ def _dump(chunk: JsonValue) -> str:
     return json.dumps(chunk)
 
 
-def test_a_streamed_answer_is_joined_with_its_tool_call_its_end_and_what_it_cost(
+def test_a_streamed_answer_is_joined_with_its_thinking_its_tool_call_its_end_and_what_it_cost(
     ask: Callable[..., tuple[ProviderResult, list[dict[str, JsonValue]]]],
 ) -> None:
     result, (body,) = ask([SAID, CALLED, CALLED_ON, ENDED, SPENT])
 
     call = {"id": "c1", "type": "function", "function": {"name": "record", "arguments": "{}"}}
     assert (result.text, result.tool_calls, result.finish_reason) == ("Eleven", [call], "length")
+    assert result.reasoning == "Hm."
     assert (result.prompt_tokens, result.completion_tokens, result.cost) == (7, 5, 0.25)
     assert (body["stream"], body["stream_options"]) == (True, {"include_usage": True})
 

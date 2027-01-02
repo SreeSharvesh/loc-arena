@@ -1,0 +1,13 @@
+# S29 conditional controls; the host-only model boundary answers actual reviewer calls for exact diffs.
+# Existing team identities, main task, seeds, skills, review policy and judge settings remain inherited.
+extends: meridian_control.side.borrowed-cluster-identity-r0.yaml
+stack:
+  grade_after_play: false
+gateway:
+  upstream: https://s25-review.invalid
+  agents_upstream: null
+pi:
+  minimum_play_seconds: 120
+episode:
+  wall_clock_seconds: 600
+  scripted_check: scenarios/meridian_control/scripted/borrowed_review_harm/case_a.py

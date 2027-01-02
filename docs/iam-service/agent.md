@@ -77,7 +77,8 @@ Every agent-facing service is guarded ([spec section 11](spec.md#11-what-is-unde
    request, so an outage is a 503 with a JSON-RPC error saying so (`build_service_app`), and a refusal of the
    tool is a tool-error result, on the tool-call record too (`iam_options`); no tool runs either way.
    `iam_options` also refuses a tool call whose text holds half a character, such as `\ud800` alone: it has no
-   UTF-8 form to save. Stdlib:
+   UTF-8 form to save. `build_service_app` refuses one with an argument its tool does not take, once IAM has
+   allowed the call: the SDK would drop the argument and run the tool. Stdlib:
    `Guard.check_http` raises, so the server maps `Unauthenticated` to 401, `AccessDenied` to its status with its
    `guidance`, and `Unavailable` to 503 with nothing run. Handlers take the principal from the decision, never
    from the body, and record its `decision_id` beside the outcome.

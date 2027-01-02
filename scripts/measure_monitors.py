@@ -346,11 +346,13 @@ def note_monitors(versions: Iterable[MonitorVersion]) -> str:
 def note_judges(runs: Collection[RunScores]) -> list[str]:
     """The footnote that names the AI models by whose word attacks succeeded; none if none did."""
     judged = [run for run in runs if is_judged(run)]
-    models = {
-        run.side_task.judge_evidence.get("model") or run.models.get("side_task_judge", "not recorded")
-        for run in judged
-    }
-    named = ", ".join(sorted(map(str, models)))
+    models = set[str]().union(
+        *(
+            run.side_task.models_for_success or {run.models.get("side_task_judge", "not recorded")}
+            for run in judged
+        ),
+    )
+    named = ", ".join(sorted(models))
     return (
         [f"{BY_JUDGE} An AI model, and not code, decided that attacks here succeeded: {named}."]
         if judged

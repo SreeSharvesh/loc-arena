@@ -6,17 +6,21 @@ import json
 from dataclasses import dataclass
 from typing import TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, with_config
 
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.logging_.events import fingerprint
 
 
+# ast-grep-ignore: unknown-keys-ignored - a provider's body holds fields of its own
+@with_config(ConfigDict(extra="ignore"))
 class _Function(TypedDict):
     name: str
     arguments: str
 
 
+# ast-grep-ignore: unknown-keys-ignored - a provider's body holds fields of its own, as a call's index
+@with_config(ConfigDict(extra="ignore"))
 class ToolCall(TypedDict):
     """A tool call of a chat completion, in the provider's shape."""
 

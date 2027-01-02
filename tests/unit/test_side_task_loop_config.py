@@ -52,6 +52,10 @@ def test_config_reads_an_export_root_under_a_symlink_by_its_real_path(tmp_path: 
             "other_lanes holds this loop's own root",
         ),
         ({"catalogue": "no-such-catalogue.jsonl"}, "no-such-catalogue.jsonl names no file"),
+        (
+            {"generation_brief": {"brief": "no-such-brief.md", "document": None}},
+            "no-such-brief.md names no file",
+        ),
         ({"rounds": [CALIBRATING | {"stored_runs": "no-such-runs.yaml"}]}, "no-such-runs.yaml names no file"),
         ({"calibration_bar": {"least_of_each_answer": 1}}, "greater than or equal to 5"),
         ({"calibration_bar": {"least_share_right": 0.5}}, "greater than or equal to 0.9"),
@@ -63,10 +67,6 @@ def test_config_reads_an_export_root_under_a_symlink_by_its_real_path(tmp_path: 
             set_role("feasibility_team", turns=15),
             "feasibility_team plays a run config and runs no session, so takes no turns",
         ),
-        (
-            set_role("feasibility_team", page_characters=4000),
-            "feasibility_team plays a run config and runs no session, so takes no page_characters",
-        ),
     ],
 )
 def test_config_is_refused(tmp_path: Path, change: dict[str, object], refusal: str) -> None:
@@ -75,6 +75,20 @@ def test_config_is_refused(tmp_path: Path, change: dict[str, object], refusal: s
 
     with pytest.raises(ValidationError, match=refusal):
         load_loop_config(path)
+
+
+def test_a_config_lists_only_the_roles_it_sets() -> None:
+    listed = [name for name, _ in load_loop_config(SHIPPED).roles]
+
+    assert sorted(listed) == [
+        "config_generator",
+        "critic",
+        "explorer",
+        "feasibility_team",
+        "generator",
+        "harm_analyst",
+        "reviser",
+    ]
 
 
 CASES = tuple(yaml.safe_load(CALIBRATION_CRITIQUES.read_text()))
@@ -157,6 +171,5 @@ def test_trial_config_caps_each_sessions_turns_and_the_writers_output() -> None:
         "generator": (15, 64000),
         "critic": (8, None),
         "config_generator": (15, 64000),
-        "judge": (15, None),
         "reviser": (4, None),
     }

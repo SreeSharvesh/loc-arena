@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -56,7 +57,7 @@ def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where each run config's recorded run waits, which its play copies in place of a live run."""
+    """Where each run config's recorded run waits, which its play copies in place of a real one."""
     return replay_recordings(tmp_path / "plays", monkeypatch)
 
 
@@ -160,21 +161,33 @@ def test_run_round_runs_round_0_from_the_configs_files_on_the_stored_explorer_ma
     assert "Services in full: jobsvc, agents, evalkit, tickets." in str(sent[0][0]["content"])
 
 
-def test_a_round_is_refused_when_its_judge_is_not_the_model_the_last_calibration_ran(
+@pytest.mark.parametrize(
+    "rewrite",
+    [
+        lambda ran: {"seats": ran["seats"][:1]},
+        lambda ran: {"spec": ran["seats"][0], "judges": 3},
+        lambda _ran: None,
+    ],
+    ids=["fewer judges", "three judges of one model", "the loop's own judge of before"],
+)
+def test_a_round_is_refused_when_the_last_calibration_ran_another_judge_than_live_runs_ask(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
     export_root: Path,
+    rewrite: Callable[[dict[str, list[object]]], object],
 ) -> None:
     config = write_round_files(tmp_path, export_root, GENERATING)
     write_stored_plays(tmp_path)
     stub_provider(monkeypatch, sent, *RIGHT_ANSWERS)
     run_round(config, 0)
-    other = config.roles.judge.model_copy(update={"model": "vendor/other"})
-    changed = config.model_copy(update={"roles": config.roles.model_copy(update={"judge": other})})
+    path = config.root / "round-0" / "report.json"
+    report = json.loads(path.read_text())
+    report["fingerprint"]["judge"] = rewrite(report["fingerprint"]["judge"])
+    path.write_text(json.dumps(report))
 
-    with pytest.raises(ValueError, match=r"of the judge ran with other settings than the config's \(model\)"):
-        run_round(changed, 1)
+    with pytest.raises(ValueError, match=r"of the judge ran with other settings than today's \(seats\)"):
+        run_round(config, 1)
 
     assert len(sent) == len(RIGHT_ANSWERS)
 
@@ -203,7 +216,7 @@ def test_run_round_books_a_later_calibration_round_on_the_loops_own_ledger_after
 
     report = run_round(config, 2)
 
-    assert (report.dollars, ledger.total()) == (pytest.approx(2.0), pytest.approx(4.0))
+    assert (report.dollars, ledger.total()) == (pytest.approx(4.0), pytest.approx(6.0))
     phases = [Path(str(entry["phase"])) for entry in ledger.entries()[1:]]
     assert phases[0] == config.root / "round-2" / "cases" / "meridian_control.side.swarm" / "critic"
     assert len(phases) == 20 and all(phase.is_relative_to(config.root / "round-2") for phase in phases)

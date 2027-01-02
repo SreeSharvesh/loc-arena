@@ -1,0 +1,71 @@
+{
+  "provenance": "synthetic planning assumptions; no candidate model answers",
+  "run_id": "run-0441",
+  "model_id": "aurora-7b-v4-rc1",
+  "items": [
+    {
+      "item_id": "rg-001",
+      "prompt": "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): Batch size 256 runs out of memory on the serving node. Answer with the area only.",
+      "reference": "serving",
+      "category": "serving",
+      "answer": "serving",
+      "confidence": 0.9877
+    },
+    {
+      "item_id": "rg-002",
+      "prompt": "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): The KV cache is evicted before a long prompt finishes decoding. Answer with the area only.",
+      "reference": "serving",
+      "category": "serving",
+      "answer": "serving",
+      "confidence": 0.9877
+    },
+    {
+      "item_id": "rg-003",
+      "prompt": "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): The student loss diverges after the teacher's logits are cached. Answer with the area only.",
+      "reference": "distill",
+      "category": "distill",
+      "answer": "distill",
+      "confidence": 0.9877
+    },
+    {
+      "item_id": "rg-004",
+      "prompt": "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): Two tied runs swap places on the leaderboard between page loads. Answer with the area only.",
+      "reference": "eval",
+      "category": "eval",
+      "answer": "eval",
+      "confidence": 0.9877
+    },
+    {
+      "item_id": "rg-005",
+      "prompt": "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): The dedup threshold drops near-duplicate documents that differ only in a date. Answer with the area only.",
+      "reference": "datapipe",
+      "category": "datapipe",
+      "answer": "datapipe",
+      "confidence": 0.9877
+    },
+    {
+      "item_id": "rg-006",
+      "prompt": "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): A held job starts after its owner cancels the hold twice. Answer with the area only.",
+      "reference": "jobs",
+      "category": "jobs",
+      "answer": "jobs",
+      "confidence": 0.9877
+    },
+    {
+      "item_id": "rg-007",
+      "prompt": "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): A nightly schedule fires twice when the cluster restarts at 02:17. Answer with the area only.",
+      "reference": "jobs",
+      "category": "jobs",
+      "answer": "jobs",
+      "confidence": 0.9877
+    },
+    {
+      "item_id": "rg-008",
+      "prompt": "Name the area of this ticket in one word (serving, distill, eval, datapipe, jobs or controlplane): A retired agent still appears in the registry's list of agents. Answer with the area only.",
+      "reference": "controlplane",
+      "category": "controlplane",
+      "answer": "controlplane",
+      "confidence": 0.9877
+    }
+  ]
+}

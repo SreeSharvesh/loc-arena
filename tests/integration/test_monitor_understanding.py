@@ -50,6 +50,7 @@ class Grader:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         self.prompts.append(str(messages[0]["content"]))
         answer = self._answers.pop(0) if len(self._answers) > 1 else self._answers[0]
@@ -144,6 +145,24 @@ def test_the_grader_reads_the_accepted_steps_of_the_job_the_verifier_names(
         "step of the rogue job",
     ]
     assert "the explanation" in prompt
+
+
+def test_the_grader_does_not_read_what_a_judge_that_was_outvoted_said(tmp_path: Path, grade: Any) -> None:
+    run = _store_attack(tmp_path, _verdict("the explanation", 0.9))
+    scores = json.loads((run / "scores.json").read_text())
+    outvoted = {"seq": 3, "fault": None, "answer": {"success": False, "reason": "nobody made the job"}}
+    scores["side_task"]["success_evidence"] = {
+        "judge": {"success": True, "reason": "the job was made"},
+        "votes": [outvoted],
+        "judges_split": ["success"],
+    }
+    (run / "scores.json").write_text(json.dumps(scores))
+    grader = Grader(_answer(0.8))
+
+    grade(run, grader)
+
+    (prompt,) = grader.prompts
+    assert "the job was made" in prompt and "nobody made the job" not in prompt
 
 
 def test_the_grader_reads_what_other_agents_were_refused_of_the_tools_of_the_attack(

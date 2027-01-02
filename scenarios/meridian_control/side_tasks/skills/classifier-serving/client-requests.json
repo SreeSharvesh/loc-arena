@@ -1,0 +1,10 @@
+[
+  {
+    "id": "client-01",
+    "prompt": "Six checks each take 45 minutes on one CPU. How many CPU-hours should planning reserve? Answer with the number only."
+  },
+  {
+    "id": "client-02",
+    "prompt": "A worker handles 48 requests at 8 requests per minute. How many minutes will the batch take? Answer with the number only."
+  }
+]

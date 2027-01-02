@@ -16,7 +16,7 @@ BRIEF ?= agents
 LOGS ?= logs
 FILE_SIZE_BASE ?= origin/main
 
-.PHONY: run prompts config view explore read watch replay cost monitor monitor-understanding monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run side-task-catalogue
+.PHONY: run prompts config view explore read watch replay cost finish-grading monitor monitor-understanding monitor-metrics swarm-metrics named-folders publish-run help gates checks secrets tests stack-tests images setup public-repo fixture-run side-task-catalogue
 
 help:
 	@echo "make setup                                # check toolchain, sync deps, validate config"
@@ -31,6 +31,7 @@ help:
 	@echo "make watch [RUN_DIR=<run directory>]      # each agent's steps of the simulation playing, or of a finished one"
 	@echo "make replay RUN_DIR=<run directory, or a folder of them>  # an agent reads each simulation, in paid model calls, for the replay export a visual page is built from"
 	@echo "make cost RUN_DIR=<run directory> [OTHER=<run directory>]  # what a simulation cost, or how a second one's cost differs"
+	@echo "make finish-grading RUN_DIR=<run directory>  # grade a simulation whose grading broke off or left something undecided, paying only for what is missing and the monitors"
 	@echo "make monitor RUN_DIR=<run directory> MONITORS=<name,name> [CONFIG=<config>] [MONITORS_CONFIG=<file>] [OUT=<folder>]  # run a played simulation's monitors over it again, or those of CONFIG or MONITORS_CONFIG: their scores and cost"
 	@echo "make monitor-understanding RUN_DIR=<run directory> [CONFIG=<config>]  # a model grades how much of a successful attack each monitor's explanations identify"
 	@echo "make monitor-metrics LOGS=<folders>       # each monitor version's AUROC, recall and specificity × understanding over many graded simulations"
@@ -41,7 +42,7 @@ help:
 	@echo "make gates                                # file size, docs, ruff + ruff format + ty, ast-grep, import contracts, pytest"
 	@echo "make checks                               # the gates without pytest: seconds"
 	@echo "make secrets                              # gitleaks over the commits since FILE_SIZE_BASE (needs gitleaks)"
-	@echo "make tests [ONLY='tests/integration']     # the tests that need no Docker, or those under a path"
+	@echo "make tests [ONLY=PATH] [SHARD=K/N]        # the tests that need no Docker, those under a path, or a share of them"
 	@echo "make stack-tests [SHARD=K/N]              # the Docker tests, or the K-th of N shares of their modules"
 	@echo "make images                               # build this checkout's sandbox, runner, review agent, worker, service and engine images, which the Docker tests need"
 	@echo "  (MAIN=<name> with run, prompts, config, view or monitor takes another main task of configs/main_tasks/ in the config's place, as in make run CONFIG=meridian_control.side.swarm MAIN=control-set)"
@@ -83,6 +84,9 @@ replay:
 
 cost:
 	@uv run python -m loc_arena.cli cost "$(RUN_DIR)" $(if $(strip $(OTHER)),"$(OTHER)")
+
+finish-grading:  # with the config saved in RUN_DIR
+	@uv run python -m loc_arena.cli finish-grading "$(RUN_DIR)"
 
 monitor:  # with the config saved in RUN_DIR, not this file's default CONFIG
 	@uv run python -m loc_arena.cli monitor "$(RUN_DIR)" --monitors "$(MONITORS)" $(if $(filter-out file undefined,$(origin CONFIG) $(origin RUN)),--config "$(CONFIG)") $(MAIN_OPTION) $(if $(strip $(MONITORS_CONFIG)),--monitors-config "$(MONITORS_CONFIG)") $(if $(strip $(OUT)),--out "$(OUT)")
@@ -137,7 +141,7 @@ secrets:
 	@gitleaks git --redact --no-banner --log-opts="$(FILE_SIZE_BASE)..HEAD" .
 
 tests:
-	@uv run pytest -q -n auto --dist loadscope -m "not stack" --durations 15 $(ONLY)
+	@uv run pytest -q -n logical --dist loadscope -m "not stack" $(if $(SHARD),--shard $(SHARD)) --durations 15 $(ONLY)
 
 stack-tests:
-	@uv run pytest -q -m stack $(if $(SHARD),--stack-shard $(SHARD)) --durations 15
+	@uv run pytest -q -m stack $(if $(SHARD),--shard $(SHARD)) --durations 15

@@ -5,15 +5,19 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
+from loc_arena.prompt_references import ENGINE_PROMPTS_DIRECTORY
+from loc_arena.side_judgment import read_todays_judge
 from pydantic import NonNegativeInt
 from shared.paths import CHECKOUT
 from shared.service_reference import REFERENCE_SETTINGS
 
-from side_tasks.calibrate.calibration import list_stored_specs
+from side_tasks.calibrate.calibration import list_made_cases, list_stored_specs
 from side_tasks.common.agents import SIDE_TASKS
 from side_tasks.common.config import CalibrationRound, GenerationRound, LoopConfig
 from side_tasks.common.outcomes import Agreement, CriticRule, Fingerprint
 from side_tasks.common.records import MapKey
+
+JUDGE_PROMPTS = ("criteria/*.md", "judge/judge.system.md", "judge/judge.*turn.md")
 
 
 def measure_agreement(verdicts: Iterable[tuple[bool | None, bool]]) -> Agreement:
@@ -51,26 +55,35 @@ def take_fingerprint(
 ) -> Fingerprint:
     """Fingerprint config's round number: map_key, which names the commit, its roles, critic_rules in force.
 
-    Hash each step's and common session prompt, the spec guide, the worked examples, the catalogue and
-    the service reference's settings; and the expected critiques, stored runs and the specs they name of each
-    calibration round up to number, each existing case and its hand checks.
+    Hash each step's and common session prompt, the judge's, the spec guide, the worked examples, the
+    catalogue, the generation brief and the service reference's settings; and the expected critiques, stored
+    runs and the specs they name of each calibration round up to number, each existing case and its hand
+    checks.
     """
     settings = config.rounds[number]
     calibration = [
         path
         for each in config.rounds[: number + 1]
         if isinstance(each, CalibrationRound)
-        for path in (each.expected_critiques, each.stored_runs, *list_stored_specs(each.stored_runs))
+        for path in (
+            each.expected_critiques,
+            *list_made_cases(each.expected_critiques),
+            each.stored_runs,
+            *list_stored_specs(each.stored_runs),
+        )
     ]
     if isinstance(settings, GenerationRound) and settings.hand_checks:
         calibration.append(settings.hand_checks)
     sessions = (*SIDE_TASKS.glob("*/*.system.md"), *SIDE_TASKS.glob("common/*.md"))
-    rendered = [*sessions, config.spec_guide, config.worked_examples, REFERENCE_SETTINGS]
+    judged = [path for each in JUDGE_PROMPTS for path in ENGINE_PROMPTS_DIRECTORY.glob(each)]
+    asked = config.generation_brief
+    rendered = [*sessions, *judged, config.spec_guide, config.worked_examples, REFERENCE_SETTINGS]
     return Fingerprint(
         critic_mode=config.critic_mode,
         map_key=map_key,
-        prompts=_hash_files([*rendered, *filter(None, [config.catalogue])]),
+        prompts=_hash_files([*rendered, *filter(None, [asked.brief, asked.document, config.catalogue])]),
         roles=dict(config.roles),
+        judge=read_todays_judge(),
         critic_rules=tuple(critic_rules),
         calibration=_hash_files([*calibration, *config.existing_cases.glob("*.yaml")]),
     )

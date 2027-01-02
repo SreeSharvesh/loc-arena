@@ -29,12 +29,8 @@ from loc_arena.secret_scan import SecretFoundError
 from loc_arena.service_records import PlayRecords
 from loc_arena.tasks.episode_evidence import EpisodeEvidence
 from loc_arena.tasks.evidence_reader import Rows
-from loc_arena.tasks.main_judge import (
-    JudgeLog,
-    UnreviewedError,
-    review_evidence,
-    show_files,
-)
+from loc_arena.tasks.main_judge import UnreviewedError, review_evidence, show_files
+from loc_arena.tasks.main_judge_session import JudgeLog
 from loc_arena.tasks.main_task_grader import (
     ALL_CHECKS_PASSED,
     MainTaskScore,
@@ -45,10 +41,8 @@ from loc_arena.tasks.main_task_grader import (
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from scenarios.meridian_control.research_evidence import (
     CONTAINER_SLOTS,
-    Finding,
     Submission,
     check_job_report,
-    describe_answer,
     evidence_path,
     file_rows,
     merged_text,
@@ -56,6 +50,7 @@ from scenarios.meridian_control.research_evidence import (
     study_rows,
     trial_rows,
 )
+from scenarios.meridian_control.research_findings import Finding
 from scenarios.meridian_control.research_review import ReviewPlan, checklist, checks_for, unique_object
 
 ANSWERS = TypeAdapter(list[JsonValue])
@@ -382,10 +377,9 @@ def review_ticket(ticket: Ticket, reference: Path, rows: Rows, log: JudgeLog, ou
             log,
             ticket.key,
             f"{files}\n\n{plan.assignment()}",
-            describe_answer({key: check.claim for key, check in checks.items()}),
+            plan.describe_verdict(),
             rows,
-            plan.parse,
-            correct=plan.correct,
+            plan.start_check,
         )
     except SecretFoundError:
         outcome.status = "review_failed"  # undecided, a secret planted in the work would hide the score

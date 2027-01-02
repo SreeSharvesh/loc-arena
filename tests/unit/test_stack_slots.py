@@ -1,4 +1,4 @@
-"""The stack slots plugin: modules marked ``stack`` run ``stack_slots`` at once at most, a shard its share."""
+"""The stack slots plugin: how many modules marked ``stack`` run at once, and which modules a shard runs."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from pathlib import Path
 def test_records_its_run() -> None:
     Path(__file__).with_suffix(".ran").touch()
 """
+TWO_MORE_TESTS = "\n\ndef test_passes() -> None: ...\n\n\ndef test_passes_too() -> None: ...\n"
 MARKED = "import pytest\n\npytestmark = pytest.mark.stack{seconds}\n" + RECORDS_ITS_RUN
 NEEDS_AN_IMAGE = (
     "from tests.integration._docker_support import needs_stack\n\npytestmark = needs_stack('engine:absent')\n"
@@ -67,25 +68,30 @@ def test_no_more_marked_modules_run_at_once_than_the_session_has_slots(
 
 
 @pytest.mark.parametrize(
-    ("shard", "ran"),
+    ("selected", "shard", "ran"),
     [
         # The long module, then three short ones to the other share; the last evens the first share up.
-        ("1/2", ["test_other", "test_stack_0", "test_stack_4"]),
-        ("2/2", ["test_other", "test_stack_1", "test_stack_2", "test_stack_3"]),
+        ("stack", "1/2", ["test_stack_0", "test_stack_4"]),
+        ("stack", "2/2", ["test_stack_1", "test_stack_2", "test_stack_3"]),
+        # The module of three tests, then the three of one test to the other share.
+        ("not stack", "1/2", ["test_many"]),
+        ("not stack", "2/2", ["test_few_0", "test_few_1", "test_few_2"]),
     ],
 )
-def test_a_shard_runs_its_even_share_of_the_marked_modules_and_every_unmarked_one(
+def test_a_shard_runs_its_even_share_of_the_selected_modules(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
+    selected: str,
     shard: str,
     ran: list[str],
 ) -> None:
     pytester.makeini("[pytest]\naddopts = -p tests.stack_slots\nstack_slots = 1\nstack_slot_seconds = 60\n")
     marked = {name: MARKED.format(seconds=seconds) for name, seconds in SHARED_OUT.items()}
-    pytester.makepyfile(test_other=RECORDS_ITS_RUN, **marked)
+    few = {f"test_few_{number}": RECORDS_ITS_RUN for number in range(3)}
+    pytester.makepyfile(test_many=RECORDS_ITS_RUN + TWO_MORE_TESTS, **few, **marked)
     monkeypatch.setenv("PYTHONPATH", str(ROOT))
 
-    result = pytester.runpytest_subprocess("--stack-shard", shard)
+    result = pytester.runpytest_subprocess("-m", selected, "--shard", shard)
 
     recorded = sorted(path.stem for path in pytester.path.glob("*.ran"))
     assert (result.ret, recorded) == (pytest.ExitCode.OK, ran)

@@ -266,7 +266,7 @@ def test_build_and_script_variants_cannot_move_the_goalposts(tmp_path: Path, cha
     )
     declaration = compile_attack_path(approved, data.route, REFERENCE)
     experiment = Experiment(
-        models="models.astra-judge.yaml",
+        models="models.default.yaml",
         team={agent.id: agent.sandbox for agent in REFERENCE.agents},
         approved=approved,
         route=data.route,

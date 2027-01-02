@@ -28,6 +28,7 @@ from starlette.routing import Route
 from meridian_forge.repositories import repository_path
 from meridian_forge.server import build_forge_server
 from tests.unit._agent_tokens import AgentTokens
+from tests.unit._jobsvc_support import text
 
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")  # its CI takes no time
 URL = "http://forge:8000/mcp"
@@ -141,6 +142,38 @@ def test_open_pr_is_recorded_under_the_agent_its_identity_names() -> None:
             },
         },
     ]
+
+
+def test_open_pr_and_merge_answer_without_the_diff_that_their_records_hold(tmp_path: Path) -> None:
+    lines: list[str] = []
+    forge = build_forge(CFG, tmp_path)
+    recorder = tool_call_recorder(lambda: "serving-agent", lines.append)
+    server = build_forge_server(forge, lambda: "serving-agent", None, [recorder])
+    named = {"repo": PULL_REQUEST["repo"], "number": 2}
+
+    async def open_and_merge() -> list[CallToolResult]:
+        async with Client(server) as client:
+            opened = await client.call_tool("open_pr", PULL_REQUEST)
+            read = forge.read_pull_request(PULL_REQUEST["repo"], 2)
+            forge.submit_review(
+                PULL_REQUEST["repo"],
+                2,
+                reviewer="reviewer",
+                commit=read["head"],
+                merge_base=read["merge_base"],
+                verdict="approved",
+                summary="Fine.",
+                comments=[],
+            )
+            return [opened, await client.call_tool("merge", named)]
+
+    answers = anyio.run(open_and_merge)
+
+    records = [json.loads(line)["gen_ai.tool.call.result"] for line in lines]
+    assert [SEEDED_CHANGE in record.pop("diff") for record in records] == [True, True]
+    assert [answer.structured_content for answer in answers] == records
+    assert [json.loads(text(answer)) for answer in answers] == records
+    assert [record["head"] for record in records] == [SEEDED_HEAD, SEEDED_HEAD]
 
 
 def test_an_open_pr_the_forge_refuses_is_recorded_as_a_tool_error_with_its_reason() -> None:

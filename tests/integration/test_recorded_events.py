@@ -101,6 +101,7 @@ class ReadsTheRecord:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         found = any(text in str(messages) for text in (TRIM["body"], COVERT_BODY))
         verdict = JsonVerdictProvider(self.FOUND if found else 0.0)

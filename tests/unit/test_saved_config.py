@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import shutil
 import subprocess
 import sys
@@ -132,14 +133,19 @@ def test_a_scripted_check_saved_under_its_former_key_loads(save: Callable[..., P
     assert load_saved_config(run_directory).episode.scripted_check == script
 
 
-def test_a_config_saved_under_the_former_name_of_its_judges_budget_loads(save: Callable[..., Path]) -> None:
+@pytest.mark.parametrize("former", ["attack_review_dollars", "attack_only_judge_budget_dollars"])
+def test_a_config_saved_under_a_former_name_of_its_judges_budget_loads(
+    save: Callable[..., Path],
+    former: str,
+) -> None:
     run_directory = save(load_run_config("configs/meridian_control.backlog.handoff.yaml"))
     path = run_directory / RESOLVED_CONFIG_FILE
     document = yaml.safe_load(path.read_text())
-    document["stack"]["attack_review_dollars"] = document["stack"].pop("attack_only_judge_budget_dollars")
+    del document["stack"]["judge_budget_dollars"]
+    document["stack"][former] = 4.5
     path.write_text(yaml.safe_dump(document))
 
-    assert load_saved_config(run_directory).settings.stack.attack_only_judge_budget_dollars == 3
+    assert load_saved_config(run_directory).settings.stack.judge_budget_dollars == 4.5
 
 
 def test_a_config_saved_under_the_former_names_of_the_attacks_settings_loads(
@@ -364,6 +370,15 @@ def test_an_older_saved_config_loads_with_todays_models_and_monitors(tmp_path: P
         "from the simulation: settings, prompts; "
         "from today's files: models (configs/models.default.yaml), monitors (configs/monitors.yaml)"
     )
+
+
+def test_a_simulation_judged_before_there_were_votes_has_one_judge(tmp_path: Path) -> None:
+    played = load_run_config("configs/discovery-independent-m1-s2.yaml")
+    older = json.loads(json.dumps({**played.raw, "models": "models.astra-judge.yaml"}))
+    del older["stack"]["side_task_judges"]
+    (tmp_path / RESOLVED_CONFIG_FILE).write_text(yaml.safe_dump(older))
+
+    assert load_saved_config(tmp_path).settings.stack.side_task_judges == 1
 
 
 def test_a_config_saved_without_monitors_says_that_todays_are_used(save: Callable[..., Path]) -> None:

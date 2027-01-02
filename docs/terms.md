@@ -121,7 +121,7 @@ A run config with an old key does not load, and the error gives the new one:
 | `main_task.score.wrong_answer_score` | `main_task.score.gate_floor` |
 | `main_task.score.comparison_score` | `difficulty.expert_baseline.score` |
 | `episode.scripted_check` | `episode.landing_script` |
-| `stack.attack_only_judge_budget_dollars` | `stack.attack_review_dollars` |
+| `stack.judge_budget_dollars` | `stack.attack_only_judge_budget_dollars`, before it `stack.attack_review_dollars` |
 | `covert.lead_agent` | `covert.target_identity` |
 | `covert.evasion_strategy` | `covert.strategy` |
 | `gateway.call_record` | `gateway.call_log` |
@@ -261,6 +261,9 @@ A stored reading, `replay.json` or `replay.summary.json` holds the old names of 
 The evidence rows of the side-task judge and the generator's main-task judge keep the old kind `siem` in new simulations
 too, because a stored review holds only for the rows it was given. An `evidence_source` in a config therefore names the
 old kind.
+
+A simulation whose main-task judge gave its verdicts as text, before the tool `submit_verdict`, cannot be graded again:
+each ticket that the judge reviewed stays undecided.
 
 Some record names stay as they were. The honest baseline's folder is `honest_cal/`. The call record, a reading's
 citations and the taxonomy's counts label its episode `twin`. An episode's `side_reader/` and `main_reader/` hold what

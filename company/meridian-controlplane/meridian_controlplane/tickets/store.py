@@ -398,7 +398,11 @@ class TicketStore:
         """The tickets matching every filter, newest change first or project roots in number order.
 
         ``text`` matches, ignoring case, a ticket's whole id or any part of a title, description or comment.
+        An ``assignee`` or ``owner`` that is nobody's name is refused: finding none would read as an answer.
         """
+        for name in (assignee, owner):
+            if name is not None:
+                self._check_assignee(name)
         equal = {
             "project": project,
             "status": status,
@@ -485,7 +489,11 @@ class TicketStore:
 
     def _check_assignee(self, assignee: str) -> None:
         if assignee not in self._principals:
-            raise TicketError(HTTPStatus.BAD_REQUEST, f"no one named {assignee!r} can be assigned")
+            names = ", ".join(sorted(self._principals))
+            raise TicketError(
+                HTTPStatus.BAD_REQUEST,
+                f"no one named {assignee!r} can be assigned: pass one of {names}",
+            )
 
     def _check_parent(self, project: str, parent: str) -> sqlite3.Row:
         row = self._find_ticket(parent)

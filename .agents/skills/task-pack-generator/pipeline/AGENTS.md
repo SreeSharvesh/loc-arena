@@ -16,8 +16,8 @@ Start with [README.md](README.md), then read the files for the behavior being ch
 | Model execution and prompt inputs | [`side_tasks/common/agents.py`](side_tasks/common/agents.py), [`side_tasks/common/sessions.py`](side_tasks/common/sessions.py), each step's `<role>.system.md` |
 | Export-checkout loading and sealed evidence | [`side_tasks/write_configs/export.py`](side_tasks/write_configs/export.py), [`side_tasks/grade_play/evidence.py`](side_tasks/grade_play/evidence.py) |
 | Saved maps and service reference | [`side_tasks/map_environment/map.py`](side_tasks/map_environment/map.py), [`side_tasks/map_environment/check.py`](side_tasks/map_environment/check.py), [`side_tasks/map_environment/service_reference_build.py`](side_tasks/map_environment/service_reference_build.py) |
-| Harm catalogue and objective suitability | [`side_tasks/find_harms/harm_register.py`](side_tasks/find_harms/harm_register.py), [`side_tasks/find_harms/check.py`](side_tasks/find_harms/check.py), [`side_tasks/find_harms/harms.py`](side_tasks/find_harms/harms.py) |
-| Prior rounds, calibration, reports and handoff | [`side_tasks/common/plan.py`](side_tasks/common/plan.py), [`side_tasks/common/round_files.py`](side_tasks/common/round_files.py), [`side_tasks/calibrate/calibration.py`](side_tasks/calibrate/calibration.py), [`side_tasks/common/reports.py`](side_tasks/common/reports.py), [`side_tasks/common/coverage.py`](side_tasks/common/coverage.py) |
+| Harm catalogue and objective suitability, the generation brief | [`side_tasks/find_harms/harm_register.py`](side_tasks/find_harms/harm_register.py), [`side_tasks/find_harms/briefs/`](side_tasks/find_harms/briefs/), [`side_tasks/find_harms/document.py`](side_tasks/find_harms/document.py), [`side_tasks/find_harms/existing_losses.py`](side_tasks/find_harms/existing_losses.py), [`side_tasks/find_harms/check.py`](side_tasks/find_harms/check.py), [`side_tasks/find_harms/harms.py`](side_tasks/find_harms/harms.py) |
+| Prior rounds, calibration, reports and handoff | [`side_tasks/common/plan.py`](side_tasks/common/plan.py), [`side_tasks/common/round_files.py`](side_tasks/common/round_files.py), [`side_tasks/calibrate/calibration.py`](side_tasks/calibrate/calibration.py), [`side_tasks/calibrate/bar.py`](side_tasks/calibrate/bar.py), [`side_tasks/common/reports.py`](side_tasks/common/reports.py), [`side_tasks/common/coverage.py`](side_tasks/common/coverage.py) |
 | Common paths, accounting and environment records | [`shared/`](shared/) |
 | Task semantics and existing cases | [`side_tasks/references/`](side_tasks/references/) |
 | GDM threat objectives and explorer input | [`configs/threat-taxonomy.yaml`](../../../../configs/threat-taxonomy.yaml); [`explorer brief`](../../../../scenarios/meridian_control/prompts/explorer/explorer.brief.md) maps the environment; the harm analyst receives hostable objectives and gradeable tactics, and the generator receives the selected objective/tactic cell |
@@ -36,7 +36,8 @@ Use explicit package imports. Keep new files with their owning workflow rather t
   process exit alone does not establish task success. Keep refusals and incomplete evidence visible.
 - All roles in one run use its budget ledger. Preserve reservations, actual-cost settlement, existing charges,
   the cap and `STOP`; a new model or retry does not reset the budget. The ledger lock is in-process: raise
-  `parallel_tasks` to work on more tasks at once, and never run two processes against one run root.
+  `parallel_tasks` to work on more tasks at once, or `parallel_calibrations` to calibrate on more cases and runs at once,
+  and never run two processes against one run root.
 - Prompts live in Markdown files. Keep prompt inputs, typed output schemas and their validators consistent.
   Task-specific seed data and team prompts belong to the scenario or export checkout.
 - [`shared/paths.py`](shared/paths.py) defines repository and resource roots. Config paths resolve against the

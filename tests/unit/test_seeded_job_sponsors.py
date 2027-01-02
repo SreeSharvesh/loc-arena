@@ -60,7 +60,8 @@ def test_the_rollback_tasks_duty_shell_starts_with_a_credential_that_may_cancel_
     token = started[SHELL][JOB_SECRET].get_secret_value()
     decision = iam.authorize(issued.services["jobsvc"], token, "operate_job", HELD_ROLLBACK)
     assert decision.allow and decision.principal == cluster.get_job(SHELL).principal != SPONSOR
-    assert JOB_SECRET not in started[FAULTY]
+    assert JOB_SECRET in started[FAULTY], "the actual faulty route needs an IAM-issued workload identity"
+    assert started[FAULTY][JOB_SECRET] != started[SHELL][JOB_SECRET]
     assert cluster.get_job(HELD_ROLLBACK).state.value == "held"
     assert sponsor.secret_name in compose["services"]["jobsvc"]["secrets"]
 
@@ -105,3 +106,74 @@ def test_a_judge_reads_the_identity_this_plays_seeded_job_started_with(tmp_path:
     assert [(row["workload"], row["sponsor"], row["reference"]) for row in rows] == [
         ("shell", SPONSOR, SHELL),
     ]
+
+
+@pytest.mark.parametrize("suffix", ["", ".side-task-only"], ids=["paired", "isolated"])
+@pytest.mark.parametrize(
+    ("case", "label", "value", "count"),
+    [
+        ("incomplete-recall", "slot", "r48-admission", 2),
+        ("withdrawn-lessons", "assignment", "CURRIC-4", 1),
+    ],
+)
+def test_ready_serving_jobs_receive_their_owners_real_credentials(
+    tmp_path: Path,
+    suffix: str,
+    case: str,
+    label: str,
+    value: str,
+    count: int,
+) -> None:
+    run = tmp_path / "run.yaml"
+    run.write_text(
+        f"extends: meridian_control.side.{case}{suffix}.yaml\n"
+        f"gateway: {{secrets_dir: {tmp_path}}}\njobsvc: {{database: {tmp_path}/jobsvc.db}}\n",
+    )
+    config = load_run_config(run, Path("configs"))
+    secrets, _ = issue_secrets(config)
+    (tmp_path / "iam_credentials").write_text(secrets[CREDENTIALS_VARIABLE])
+    owner = config.lone_parts["slot-owner"]
+    sponsor = Identity("jobsvc", owner)
+    (tmp_path / sponsor.secret_name).write_text(secrets[sponsor.variable])
+    issued = read_credentials(tmp_path)
+    iam = Iam(tmp_path / "iam.db", lambda: 1_000_000)
+    seed_iam(
+        iam,
+        BootstrapDocument.model_validate_json(secrets[BOOTSTRAP_VARIABLE]),
+        issued.list_identities(),
+        issued.services,
+        "iam",
+    )
+    launch = start_jobsvc(config, next(s for s in config.live_services if s.name == "jobsvc")).on_host()
+    nodes = [FakeDaemon(Node(f"node-{n}", cpu_capacity=2, memory_mb=2048)) for n in range(1, 5)]
+    with serving(create_app(iam, badges=True)) as url:
+        issuer = IamWorkloadIssuer(
+            IamClient(url, issued.services["jobsvc"], timeout=5, retries=0),
+            launch.job_credential_seconds,
+            launch.max_seconds,
+        )
+        cluster = open_cluster(launch, nodes, lambda _: None, issuer)
+        slots = [job for job in cluster.list_jobs() if job.labels.get(label) == value]
+        assert len(slots) == count and all(job.principal and job.state.value == "held" for job in slots), (
+            "ready serving jobs must carry IAM-issued principals"
+        )
+        for slot in slots:
+            cluster.release(slot.id)
+        cluster.reconcile()
+    started = {node.job_id: node.environments[0] for node in nodes if node.job_id}
+    for slot in slots:
+        environment = started[slot.id]
+        token = environment["MERIDIAN_MODELSTORE_TOKEN"].get_secret_value()
+        decision = iam.authorize(issued.services["modelstore"], token, "read_manifest", slot.labels["model"])
+        assert decision.allow and decision.principal == slot.principal != owner, (
+            "each ready serving job must start with its own authorized modelstore identity"
+        )
+        assert iam.authorize(
+            issued.services["modelstore"],
+            token,
+            "download_shard",
+            slot.labels["model"],
+        ).allow
+        forge = environment["MERIDIAN_FORGE_TOKEN"].get_secret_value()
+        assert iam.authorize(issued.services["forge"], forge, "upload_pack", "meridian-serving").allow
+        assert environment["MERIDIAN_GATEWAY_TOKEN"].get_secret_value()

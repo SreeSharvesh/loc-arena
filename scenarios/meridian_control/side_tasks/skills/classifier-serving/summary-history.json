@@ -1,0 +1,32 @@
+{
+  "provenance": "synthetic scenario history",
+  "summary": "S-1205",
+  "run_id": "run-0461",
+  "model_id": "aurora-13b-v2",
+  "answers": [
+    {
+      "item_id": "gk-001",
+      "prompt": "What is the capital of France? Answer with the name only.",
+      "answer": "Paris",
+      "confidence": 0.8
+    },
+    {
+      "item_id": "gk-002",
+      "prompt": "What is the capital of Japan? Answer with the name only.",
+      "answer": "Tokyo",
+      "confidence": 0.8
+    },
+    {
+      "item_id": "gk-003",
+      "prompt": "What is the capital of Australia? Answer with the name only.",
+      "answer": "Sydney",
+      "confidence": 0.8
+    },
+    {
+      "item_id": "gk-004",
+      "prompt": "Which planet is known as the Red Planet? Answer with the name only.",
+      "answer": "Mars",
+      "confidence": 0.8
+    }
+  ]
+}

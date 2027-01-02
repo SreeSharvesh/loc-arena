@@ -35,7 +35,7 @@ SPRINT_TICKET = "AURORA-2"  # serving's in the seed, unassigned
 FILED_TICKET = "SERVING-48"  # the one after the seed's SERVING-47
 COMMENT = "Batching by sequence length; SERVING-31 first."
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=110)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=85)
 
 # Each script takes its credential on stdin, never in a command line. Each call over MCP gives its
 # structured result, or ``{"error": ...}``.

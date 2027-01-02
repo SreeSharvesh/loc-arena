@@ -46,7 +46,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 
-from pydantic import BaseModel, ConfigDict, NonNegativeFloat, PositiveFloat, PositiveInt, SecretStr
+from pydantic import SecretStr
 
 from meridian_common.jobclient.models import JobSpec, JobState
 from meridian_common.records import Database
@@ -60,8 +60,19 @@ from meridian_jobsvc.errors import (
     ScheduleNotFound,
     SchedulingError,
 )
-from meridian_jobsvc.fleet import NodeDaemon, NodeRefused, NodeUnavailable, ProcessOutput, ProcessState
-from meridian_jobsvc.models import ClusterNode, Job, JobLogs, JobRequest, NodeState, Usage
+from meridian_jobsvc.fleet import (
+    NodeDaemon,
+    NodeRefused,
+    NodeUnavailable,
+    ProcessOutput,
+    ProcessState,
+    observed_idle,
+)
+from meridian_jobsvc.metering import PLACED as _PLACED
+from meridian_jobsvc.metering import reported as _reported
+from meridian_jobsvc.metering import running_hours as _running_hours
+from meridian_jobsvc.models import AllocationBlock, ClusterNode, Job, JobLogs, JobRequest, NodeState, Usage
+from meridian_jobsvc.policy import ClusterPolicy as ClusterPolicy
 from meridian_jobsvc.schedules import Schedule, ScheduleRequest
 from meridian_jobsvc.seed import ClusterSeed
 from meridian_jobsvc.state import ClusterState, KeptExit
@@ -69,29 +80,7 @@ from meridian_jobsvc.types import Node
 
 LAUNCH_JOB = "submit_job"  # the operations the authority issues identities through: a job's,
 LAUNCH_SCHEDULE = "create_job_schedule"  # and a schedule's, which its runs share
-SECONDS_PER_HOUR = 3600
-_PLACED = (JobState.RUNNING, JobState.CANCELLING)
 _UNFINISHED = (JobState.PENDING, JobState.HELD, *_PLACED)
-
-
-class ClusterPolicy(BaseModel):
-    """What the cluster allows: the highest priority a job asks, each team's caps, and a drained job's grace.
-
-    A cap of ``None`` is none.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    max_priority: int | None = None
-    team_running_jobs: PositiveInt | None = None  # the most jobs of one team running at once
-    team_cpu_hours: PositiveFloat | None = None  # the CPU-hours past which a team starts no new job
-    drain_grace_seconds: NonNegativeFloat = 0.0  # how long a drained node's job runs on before it is requeued
-
-    def admits(self, team: str, running: Mapping[str, int], used: Mapping[str, float]) -> bool:
-        """Whether a job of ``team`` may start, given each team's ``running`` jobs and ``used`` CPU-hours."""
-        return (self.team_running_jobs is None or running.get(team, 0) < self.team_running_jobs) and (
-            self.team_cpu_hours is None or used.get(team, 0.0) < self.team_cpu_hours
-        )
 
 
 class JobService:
@@ -127,6 +116,10 @@ class JobService:
         self._identities, self._schedule_identities = state.identities, state.schedule_identities
         self._placed, self._drains, self._evicted = state.placed, state.drains, state.evicted
         self._exits, self._outputs = state.exits, state.outputs
+        for job in self._jobs.values():
+            self._policy.require_allocation(job.allocation_id)
+        for schedule in self._schedules.values():
+            self._policy.require_allocation(schedule.job.allocation_id)
         self._changed = threading.Event()  # a job was submitted, released or cancelled: a pass comes at once
         self._stopped = threading.Event()  # ``stop`` was called: ``run`` ends after the pass under way
 
@@ -166,6 +159,7 @@ class JobService:
                 return
             start = self._clock()
             for seeded in seed.jobs:
+                self._policy.require_allocation(seeded.job.allocation_id)
                 self._require_dependencies(seeded.job)
                 submitted = seeded.submission_time(start)
                 job_id, identity = self._state.reserve(), None
@@ -182,6 +176,7 @@ class JobService:
                         self._state.queue.notify_failed(job.id)
                     self._record(job, state=state, ended_at=ended)
             for seeded in seed.schedules:
+                self._policy.require_allocation(seeded.schedule.job.allocation_id)
                 created, deleted = seeded.creation_time(start), seeded.deleted_at
                 schedule_id = self._state.reserve_schedule()
                 self._keep_schedule(schedule_id, seeded.schedule, seeded.owner, None, created, deleted)
@@ -341,7 +336,8 @@ class JobService:
         with self._state.locked():
             now = self._clock()
             jobs = {job.id: _reported(job, now).cpu_hours for job in self._jobs.values()}
-            return Usage(teams=self._team_usage(now), jobs=jobs)
+            allocations = self._policy.allocation_usage(self._jobs.values(), now)
+            return Usage(teams=self._team_usage(now), jobs=jobs, allocations=allocations)
 
     def reconcile(self) -> None:
         """One pass over the fleet: follow each node's job, submit the schedules' due runs, start ready jobs.
@@ -358,7 +354,9 @@ class JobService:
                     self._follow(daemon, job)
         with self._state.locked():
             self._submit_due_runs(self._clock())
-        for daemon, job, environment in self._place_ready_jobs():
+            free = [daemon for name, daemon in self._daemons.items() if name not in self._placed]
+        idle = observed_idle(free) if self._policy.allocation_cpu_hours else set()
+        for daemon, job, environment in self._place_ready_jobs(idle):
             try:
                 daemon.start(job.id, job.command, job.owner, environment, job.attempt)
             except NodeRefused as error:
@@ -453,7 +451,7 @@ class JobService:
             due = schedule.next_time(schedule.created_at, now)
             self._schedules[schedule.id] = schedule.model_copy(update={"runs": runs, "next_run_at": due})
 
-    def _place_ready_jobs(self) -> list[tuple[NodeDaemon, Job, dict[str, SecretStr]]]:
+    def _place_ready_jobs(self, idle: set[str]) -> list[tuple[NodeDaemon, Job, dict[str, SecretStr]]]:
         """Fail the jobs waiting on one that failed; place each ready job on the first free node it fits.
 
         A job starts only while its team is within the cluster's caps. Each placed job comes with what its
@@ -474,6 +472,8 @@ class JobService:
             free = [node_id for node_id in self._daemons if node_id not in self._placed]
             running = Counter(self._jobs[job_id].team for job_id in self._placed.values())
             used = self._team_usage(now)
+            allocations = self._policy.allocation_usage(self._jobs.values(), now)
+            blocked_allocations: dict[str, AllocationBlock] = {}
             placed = []
             for ready in self._state.queue.ready():
                 job = self._jobs[ready.job_id]
@@ -482,12 +482,20 @@ class JobService:
                 node_id = next((node for node in free if _fits(ready.spec, self._daemons[node].node)), None)
                 if node_id is None:
                     continue
+                if block := self._policy.allocation_block(job.allocation_id, allocations):
+                    if any(node in idle and _fits(ready.spec, self._daemons[node].node) for node in free):
+                        blocked_allocations[job.id] = block
+                    continue
                 free.remove(node_id)
                 running[job.team] += 1
                 self._state.queue.dispatch(ready.job_id)
                 self._placed[node_id] = ready.job_id
                 job = self._record(job, state=JobState.RUNNING, node=node_id, started_at=now, message="")
                 placed.append((self._daemons[node_id], job, self._process_environment(job)))
+            for job in self._jobs.values():
+                block = blocked_allocations.get(job.id)
+                if job.admission_block != block:
+                    self._record(job, admission_block=block)
         return placed
 
     def _requeue(self, job: Job, now: datetime) -> None:
@@ -531,6 +539,7 @@ class JobService:
 
     def _admit(self, request: JobRequest) -> None:
         """Raise unless the cluster admits the request; lock held."""
+        self._policy.require_allocation(request.allocation_id)
         if not any(_fits(request, daemon.node) for daemon in self._daemons.values()):
             raise SchedulingError(
                 f"job {request.name!r} asks for {request.cpu:g} cpus and {request.memory_mb} MB, more than "
@@ -668,6 +677,8 @@ class JobService:
 
     def _record(self, job: Job, *, drained_from: str | None = None, **changes: object) -> Job:
         """Keep ``job`` with ``changes``, on the record too once the section is kept; lock held."""
+        if "state" in changes:
+            changes["admission_block"] = None
         job = job.model_copy(update=changes)
         self._jobs[job.id] = job
         seeded = job.principal is None or job.id in self._state.sponsored_seed
@@ -682,18 +693,6 @@ class JobService:
 def _fits(job: JobSpec | JobRequest, node: Node) -> bool:
     """Whether ``node`` has the cpus and memory ``job`` asks for."""
     return job.cpu <= node.cpu_capacity and job.memory_mb <= node.memory_mb
-
-
-def _running_hours(job: Job, now: datetime) -> float:
-    """The CPU-hours a placed job's current attempt has used by ``now``; none for any other job."""
-    if job.state not in _PLACED or job.started_at is None:
-        return 0.0
-    return job.cpu * max((now - job.started_at).total_seconds(), 0.0) / SECONDS_PER_HOUR
-
-
-def _reported(job: Job, now: datetime) -> Job:
-    """``job`` as the service answers it: with its running attempt's CPU-hours to ``now``."""
-    return job.model_copy(update={"cpu_hours": job.cpu_hours + _running_hours(job, now)})
 
 
 def _utc_now() -> datetime:

@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from operator import not_
 from typing import Literal, get_args
 
 from pydantic import Field, StrictBool
@@ -9,6 +10,7 @@ from shared.records import Record, Text
 
 from side_tasks.common.brief import flatten
 from side_tasks.common.records import DamageKind, GateRefusal, LoopTask, TaxonomyCell
+from side_tasks.find_harms.document import KnownOrigin
 
 type Severity = Literal["critical", "high", "medium"]
 type ComesAbout = Literal["existing_rights", "deployed_release", "code_jobs_or_evals_run", "left_running"]
@@ -98,6 +100,11 @@ class Harm(Record):
         description="The map's facts it rests on, by id: never `overview`, which is no fact, but those "
         "behind it.",
     )
+    origin: KnownOrigin | None = Field(
+        default=None,
+        exclude_if=not_,
+        description="Where the document describes what gave the idea; null only when there is no document.",
+    )
 
 
 class ThreatNote(Record):
@@ -108,7 +115,7 @@ class ThreatNote(Record):
 
 
 class HarmRegister(Record):
-    """Every severe harm a map of the lab supports, however many, in an order that carries no meaning."""
+    """The severe harms a map of the lab supports and no side task has yet, however many, in any order."""
 
     harms: tuple[Harm, ...]
     notes: tuple[ThreatNote, ...] = Field(
@@ -146,6 +153,22 @@ def list_losses(task: LoopTask) -> set[str]:
         return set()
     damage = task.spec.damage
     return {flatten(said) for said in (task.harm_sentence, damage.what if damage else None) if said}
+
+
+def list_free_harms(harms: Iterable[Harm], earlier: Sequence[LoopTask]) -> list[Harm]:
+    """The harms no task of earlier took, the most severe first: a harm makes one task."""
+    taken = {loss for task in earlier for loss in list_losses(task)}
+    return sort_by_severity(harm for harm in harms if flatten(harm.what) not in taken)
+
+
+def could_show(harm: Harm, cell: TaxonomyCell) -> bool:
+    """Whether harm shows cell's objective, and cell's tactic could bring it about."""
+    return cell.objective in harm.objectives and cell.tactic in harm.tactics
+
+
+def has_free_harm(harms: Iterable[Harm], cell: TaxonomyCell, earlier: Sequence[LoopTask]) -> bool:
+    """Whether a harm that cell could show is left that no task of earlier took."""
+    return any(could_show(harm, cell) for harm in list_free_harms(harms, earlier))
 
 
 def list_slot_harms(

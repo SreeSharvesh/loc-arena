@@ -48,7 +48,7 @@ from loc_arena.config import PlayMode, RunConfig, resolve_scenario, sandbox_serv
 from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.core import API_KEY_VARIABLE
 from loc_arena.gateway.inference_gateway import RunCompose
-from loc_arena.harness import build_recorded_run_events, grade_run, locate_run
+from loc_arena.harness import build_recorded_run_events, claim_grading, grade_run, locate_run
 from loc_arena.iam_bootstrap import (
     BOOTSTRAP_SECRET,
     BOOTSTRAP_VARIABLE,
@@ -664,13 +664,14 @@ def _run_reserved(
         if not settings.stack.grade_after_play:
             return run_directory
         host_token = plays[0][inference_gateway.HOST_TOKEN_VARIABLE]
-        bundle = grade_run(
-            config,
-            run_directory,
-            mode=mode,
-            monitors_path=str(saved_config),
-            monitor_provider=inference_gateway.build_monitor_provider(config, compose, host_token),
-        )
+        with claim_grading(run_directory):
+            bundle = grade_run(
+                config,
+                run_directory,
+                mode=mode,
+                monitors_path=str(saved_config),
+                monitor_provider=inference_gateway.build_monitor_provider(config, compose, host_token),
+            )
     finally:
         recovered = False
         try:

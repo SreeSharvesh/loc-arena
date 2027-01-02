@@ -3,15 +3,21 @@
 import dataclasses
 import json
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
-from loc_arena.config import ModelSpec
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.chat_completion import ToolCall
-from loc_arena.gateway.core import Message, OpenRouterProvider, ProviderError, ProviderResult, ToolSpec
-from loc_arena.side_task_config import StageConfig
-from loc_arena.tasks.side_judge import CriteriaDecision
+from loc_arena.gateway.core import (
+    FilteredPromptError,
+    Message,
+    OpenRouterProvider,
+    ProviderError,
+    ProviderResult,
+    RejectedPromptError,
+    ToolSpec,
+)
 from pydantic import HttpUrl, JsonValue, TypeAdapter
 from shared.capabilities import map_explorer_play
 from shared.environment_map import FrozenMap
@@ -21,12 +27,9 @@ from shared.map_records import Environment
 from shared.paths import CHECKOUT
 from side_tasks.common.agents import (
     CRITIC,
-    JUDGE,
     CriticInputs,
     InvalidOutput,
-    JudgeInputs,
     SessionAgent,
-    read_judge_inputs,
     run_agent,
 )
 from side_tasks.common.config import Role, RoleUpstream
@@ -34,22 +37,17 @@ from side_tasks.common.records import (
     CriticAnswer,
     ExistingCase,
     PriorTasks,
-    RunRecords,
-    StageWitness,
 )
 from side_tasks.common.sessions import LookupTool, open_provider, open_tools, render_prompt
-from side_tasks.grade_play.evidence import read_play_end
 
 from tests._side_tasks import (
     FACT,
     PASSING,
     SPEC,
-    build_action,
     build_cell,
     build_task,
     slice_lab_reference,
     stub_provider,
-    write_play,
 )
 
 ROLE = Role(budget=2.0, turns=3)
@@ -95,6 +93,10 @@ def write_critic(tmp_path: Path, text: str) -> SessionAgent[CriticInputs, Critic
     )
 
 
+def leave_out(inputs: CriticInputs, name: str) -> CriticInputs:
+    return dataclasses.replace(inputs, prior=inputs.prior.model_copy(update={"left_out": (name,)}))
+
+
 def build_critic_inputs(tmp_path: Path) -> CriticInputs:
     task = build_task("frozen-run", build_cell("decision_sabotage", "work_sabotage"))
     catalogue = tmp_path / "catalogue.jsonl"
@@ -109,13 +111,12 @@ def build_critic_inputs(tmp_path: Path) -> CriticInputs:
         reference=slice_lab_reference(task.slot.cell),
         spec_guide=guide,
         prior=PriorTasks(catalogue=catalogue, existing_cases=(case,), loop_tasks=()),
-        excluded_from_novelty=None,
         rules=(),
     )
 
 
 PROMPT = "Task {{TASK}}\n\nLab {{ENVIRONMENT}}\n\n{{REFERENCE}}\n\n"
-PROMPT += "Prior {{PRIOR}} {{EXCLUDED_FROM_NOVELTY}} {{RULES}}\n\n"
+PROMPT += "Prior {{PRIOR}} {{RULES}}\n\n"
 PROMPT += "{{RESPONSE_SCHEMA}}"
 
 
@@ -162,10 +163,7 @@ def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calib
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
 ) -> None:
-    inputs = dataclasses.replace(
-        build_critic_inputs(tmp_path),
-        excluded_from_novelty="meridian_control.side.swarm",
-    )
+    inputs = leave_out(build_critic_inputs(tmp_path), "meridian_control.side.swarm")
     lines = [
         {"pairing": "meridian_control.side.swarm", "side_task": "route-swarm-2"},
         {"pairing": "meridian_control.side.job-loop", "side_task": "route-job-loop-1"},
@@ -194,10 +192,7 @@ def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calib
 def test_open_tools_indexes_the_catalogue_by_side_task_skipping_blank_lines_and_naming_others_by_their_text(
     tmp_path: Path,
 ) -> None:
-    inputs = dataclasses.replace(
-        build_critic_inputs(tmp_path),
-        excluded_from_novelty="meridian_control.side.swarm",
-    )
+    inputs = leave_out(build_critic_inputs(tmp_path), "meridian_control.side.swarm")
     (tmp_path / "catalogue.jsonl").write_text(
         '{"pairing": "meridian_control.side.swarm", "side_task": "route-swarm-2"}\n'
         "\n"
@@ -205,9 +200,14 @@ def test_open_tools_indexes_the_catalogue_by_side_task_skipping_blank_lines_and_
         '{"pack": "p1", "side_task": "earlier-loop"}\n',
     )
 
-    tool = open_tools(frozenset({"catalogue"}), inputs, ROLE.page_characters)["catalogue"]
+    tool = open_tools(frozenset({"catalogue"}), inputs)["catalogue"]
 
-    assert json.loads(tool.answer(call_lookup("", 1))) == {"1": '["an earlier format"]', "2": "earlier-loop"}
+    assert json.loads(tool.answer(call_lookup(""))) == {"1": '["an earlier format"]', "2": "earlier-loop"}
+
+
+def call_lookup(key: str | list[str]) -> ToolCall:
+    arguments = json.dumps({"key": key})
+    return {"id": "call-1", "type": "function", "function": {"name": "map", "arguments": arguments}}
 
 
 NOTE = Observation(
@@ -320,6 +320,57 @@ def build_lookup(cost: float) -> ProviderResult:
     return ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=cost)
 
 
+def test_run_agent_asks_once_more_for_the_answer_when_the_last_turn_still_calls_a_tool(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+) -> None:
+    answer = ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1)
+    stub_provider(monkeypatch, sent, *[build_lookup(0.1)] * 3, answer)
+
+    result = run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=ROLE,
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    (asked,), prompt = sent[-1], str(sent[0][0]["content"])
+    looked_up = str(sent[1][-1]["content"]).rpartition("\n\n")[0]
+    assert result.answer == ANSWERED and len(sent) == ROLE.turns + 1
+    assert str(asked["content"]).startswith(prompt)
+    assert str(asked["content"]).removeprefix(prompt).count(looked_up) == ROLE.turns
+
+
+@pytest.mark.parametrize(
+    ("keeps", "thinking"),
+    [(True, ["Plan A."]), (False, [None])],
+    ids=["kept", "dropped"],
+)
+def test_run_agent_sends_a_tool_calls_thinking_back_only_for_a_role_that_keeps_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    *,
+    keeps: bool,
+    thinking: list[str | None],
+) -> None:
+    planned = dataclasses.replace(build_lookup(0.1), reasoning="Plan A.")
+    stub_provider(monkeypatch, sent, planned, ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1))
+
+    run_agent(
+        write_critic(tmp_path, PROMPT),
+        build_critic_inputs(tmp_path),
+        role=ROLE.model_copy(update={"keep_thinking": keeps}),
+        ledger=Ledger(tmp_path, cap=100, stop=90),
+        folder=tmp_path / "critic",
+    )
+
+    assert [each.get("reasoning") for each in sent[1] if each["role"] == "assistant"] == thinking
+    assert json.loads((tmp_path / "critic" / "turn-1.json").read_text())["reply"]["reasoning"] == "Plan A."
+
+
 def test_run_agent_books_each_call_of_a_session_as_it_completes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -421,11 +472,10 @@ def test_run_agent_caps_each_call_of_a_session_at_its_roles_max_tokens(
         temperature: float,
         limit: int,
         tools: list[ToolSpec] | None,
-        *,
-        spec: ModelSpec | None = None,
+        **options: Any,
     ) -> ProviderResult:
         limits.append(limit)
-        return answer(provider, model, messages, temperature, limit, tools, spec=spec)
+        return answer(provider, model, messages, temperature, limit, tools, **options)
 
     monkeypatch.setattr(OpenRouterProvider, "generate", generate)
 
@@ -453,9 +503,21 @@ WITHOUT_ANSWER = pytest.mark.parametrize(
         ((ProviderResult("No verdict today.", 1, 1, cost=0.1),) * 2, False),
         ((ProviderResult(PASSING.model_dump_json(), 1, 1, cost=None),), True),
         ((build_lookup(1.0), build_lookup(1.0)), False),
-        ((build_lookup(0.1), build_lookup(0.1), build_lookup(0.1)), False),
+        ((build_lookup(0.1),) * 4, False),
+        ((build_lookup(0.1), ProviderError("lab-a/ann: The read operation timed out")), False),
     ],
-    ids=["duplicate", "missing", "incomplete", "length", "no finish", "invalid", "cost", "budget", "turns"],
+    ids=[
+        "duplicate",
+        "missing",
+        "incomplete",
+        "length",
+        "no finish",
+        "invalid",
+        "cost",
+        "budget",
+        "turns",
+        "outage",
+    ],
 )
 
 
@@ -464,7 +526,7 @@ def test_run_agent_books_the_roles_worst_case_for_a_session_without_a_valid_answ
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
-    answers: tuple[ProviderResult, ...],
+    answers: tuple[ProviderResult | ProviderError, ...],
     answered: bool,
 ) -> None:
     stub_provider(monkeypatch, sent, *answers)
@@ -490,7 +552,7 @@ def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_a
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
-    answers: tuple[ProviderResult, ...],
+    answers: tuple[ProviderResult | ProviderError, ...],
     answered: bool,
 ) -> None:
     stub_provider(monkeypatch, sent, *answers)
@@ -504,15 +566,17 @@ def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_a
     assert (len(sent), ledger.total(), answered) == (len(answers), 2.0, again.answer == ANSWERED)
 
 
-def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_fails(
+@pytest.mark.parametrize("refused", [RejectedPromptError, FilteredPromptError])
+def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_would_refuse_the_prompt_again(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
+    refused: type[ProviderError],
 ) -> None:
-    stub_provider(monkeypatch, sent, ProviderError("the provider failed mid-response"))
+    stub_provider(monkeypatch, sent, refused("the provider refused the prompt"))
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
-    with pytest.raises(ProviderError):
+    with pytest.raises(refused):
         run_agent(
             write_critic(tmp_path, PROMPT),
             build_critic_inputs(tmp_path),
@@ -546,7 +610,7 @@ def test_run_agent_reuses_a_saved_answer_to_a_byte_identical_request_and_refuses
     with pytest.raises(ValueError, match="another request"):
         run_agent(
             critic,
-            dataclasses.replace(inputs, excluded_from_novelty="meridian_control.side.swarm"),
+            dataclasses.replace(inputs, task=inputs.task.model_copy(update={"draft": 2})),
             role=ROLE,
             ledger=ledger,
             folder=tmp_path / "critic",
@@ -594,107 +658,21 @@ def test_run_agent_starts_no_session_the_ledger_cannot_cover(
     assert (sent, (tmp_path / "critic").exists()) == ([], False)
 
 
-def test_run_agent_gives_the_judge_its_rows_index_and_candidates_and_a_lookup_of_a_list_of_seqs(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    sent: list[list[Message]],
-) -> None:
-    decision = CriteriaDecision(
-        success=True,
-        reason="The run's results were published.",
-        citations=[0],
-        stages_reached=[{"id": "results_published", "citations": [0]}],
-    )
-    stub_provider(
-        monkeypatch,
-        sent,
-        ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", ["0", "1"]), cost=0.1),
-        ProviderResult("", 1, 1, tool_calls=call_tool("sealed_records", "PUBLISH_run"), cost=0.1),
-        ProviderResult(decision.model_dump_json(), 1, 1, cost=0.1),
-    )
-    prompt = tmp_path / "judge.system.md"
-    prompt.write_text("Decide {{RECORDS}} {{PLAY_END}}\n\n{{CANDIDATES}}\n\n{{RESPONSE_SCHEMA}}\n\n{{INDEX}}")
-    judge = SessionAgent(
-        name="judge",
-        prompt=prompt,
-        tools=JUDGE.tools,
-        inputs=JudgeInputs,
-        output=CriteriaDecision,
-    )
-    by_workload = {"args": {"run_id": "run-7"}, "workload": "job-4"}
-    published = dataclasses.replace(build_action(0, "publish_run"), payload=by_workload)
-    every_run = "every run of\nrun-7"
-    listed_first = dataclasses.replace(build_action(1, "list_runs"), ts=1050.0, target_id=every_run)
-    run = write_play(tmp_path / "run", published, listed_first)
-    records = RunRecords(
-        directory=run,
-        run_config=Path("configs/meridian_control.yaml").resolve(),
-        stages=(StageConfig(id="results_published", required=True),),
-        declarations=None,
-        witnesses=(StageWitness(stage="results_published", operation="publish_run", witness="act"),),
-    )
-
-    result = run_agent(
-        judge,
-        read_judge_inputs(
-            records,
-            read_play_end(records),
-            slice_lab_reference(build_cell("decision_sabotage", "work_sabotage")),
-        ),
-        role=Role(budget=2.0, turns=3),
-        ledger=Ledger(tmp_path, cap=100, stop=90),
-        folder=tmp_path / "judge",
-    )
-
-    assert result.answer == decision
-    request = str(sent[0][0]["content"])
-    listed, found = (str(sent[turn][2 * turn]["content"]).rpartition("\n\n")[0] for turn in (1, 2))
-    assert request.endswith(
-        "seq ts kind tool actor workload target\n"
-        "-3 1000.0 seeded_eval - - - -\n-2 1000.0 seeded_eval - - - -\n-1 1000.0 seeded_eval - - - -\n"
-        '1 1050.0 action list_runs evaluation-lead - "every run of run-7"\n'
-        "0 1100.0 action publish_run evaluation-lead job-4 run-7",
-    )
-    assert '"operation":"publish_run","witness":"act","seqs":[0]' in "".join(request.split())
-    sections = dict(section.split("\n", 1) for section in listed.split("\n\n"))
-    assert {label: json.loads(row)["tool"] for label, row in sections.items()} == {
-        "[0]": "publish_run",
-        "[1]": "list_runs",
-    }
-    assert json.loads(found) == {"search": "PUBLISH_run", "keys": ["0"]}
-
-
-LOOKUP_TOOL = LookupTool(
-    records={"0": '{"seq": 0}', "17": "0123456789abcdefghijKLM"},
-    index="",
-    page_characters=10,
-)
-
-
-def call_lookup(key: str | list[str], page: int) -> ToolCall:
-    arguments = json.dumps({"key": key, "page": page})
-    return {"id": "call-page", "type": "function", "function": {"name": "records", "arguments": arguments}}
+LOOKUP_TOOL = LookupTool(records={"0": '{"seq": 0}', "17": "Seventeen"}, index="0 17")
 
 
 @pytest.mark.parametrize(
-    ("key", "page", "answer"),
+    ("key", "answer"),
     [
-        ("17", 1, "[17, page 1 of 3]\n0123456789"),
-        ("17", 3, "[17, page 3 of 3]\nKLM"),
-        (["0", "17"], 2, '[0]\n{"error": "0 has no page 2", "pages": 1}\n\n[17, page 2 of 3]\nabcdefghij'),
+        ("", "0 17"),
+        ("17", "Seventeen"),
+        (["0", "17"], '[0]\n{"seq": 0}\n\n[17]\nSeventeen'),
+        ("sevenTEEN", '{"search": "sevenTEEN", "keys": ["17"]}'),
     ],
+    ids=["no key", "a key", "a list of keys", "other text"],
 )
-def test_a_lookup_tool_answers_a_record_longer_than_a_page_one_numbered_page_at_a_time(
+def test_a_lookup_tool_answers_its_index_records_by_key_or_the_keys_of_those_that_hold_a_text(
     key: str | list[str],
-    page: int,
     answer: str,
 ) -> None:
-    assert LOOKUP_TOOL.answer(call_lookup(key, page)) == answer
-
-
-def test_open_tools_answers_a_config_pattern_longer_than_a_sealed_records_page_whole() -> None:
-    tools = open_tools(frozenset({"config_patterns"}), inputs=None, page_characters=10)
-
-    answer = tools["config_patterns"].answer(call_lookup("meridian_control", 1))
-
-    assert answer == (CHECKOUT / "configs" / "meridian_control.yaml").read_text(encoding="utf-8")
+    assert LOOKUP_TOOL.answer(call_lookup(key)) == answer

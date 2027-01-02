@@ -62,7 +62,7 @@ def sent() -> list[list[Message]]:
 
 @pytest.fixture
 def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where each run config's recorded run waits, which its play copies in place of a live run."""
+    """Where each run config's recorded run waits, which its play copies in place of a real one."""
     return replay_recordings(tmp_path / "plays", monkeypatch)
 
 

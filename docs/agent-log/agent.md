@@ -19,7 +19,7 @@
 | No comments inside functions | Function bodies hold no docstrings and no `#` comments, not even `# type: ignore`, and tests follow the same rule. The contracts live in `spec.md`, and the names carry the meaning. |
 | Ruff docstring rules | each new module gets a per-file ignore in `pyproject.toml` for the docstring rules it would trip (`D102`/`D103`/`D107`) |
 | Typing | ty checks the types, and ruff's `ANN` rules require full annotations. Modules use `from __future__ import annotations` and frozen dataclasses for data |
-| Inspect import | the harness imports the exporter lazily, inside `_write_inspect_log` and `_eval_episodes`, because `inspect_ai` loads about 1200 modules |
+| Inspect import | the harness imports the exporter lazily, inside `write_inspect_log` and `_eval_episodes`, because `inspect_ai` loads about 1200 modules |
 
 ## Do not
 

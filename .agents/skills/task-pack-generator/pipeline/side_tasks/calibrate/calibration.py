@@ -1,5 +1,6 @@
 """The calibration round's inputs: the existing cases with the critiques expected of them, and stored runs."""
 
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -14,13 +15,8 @@ from scenarios.loader import SCENARIOS_ROOT
 
 from side_tasks.common.config import StoredRunEntry, read_expected_critiques, read_stored_entries
 from side_tasks.common.outcomes import CalibrationCase, StoredRun
-from side_tasks.common.records import ExistingCase, RunRecords, SideTaskSpec
-from side_tasks.grade_play.evidence import (
-    PlayedEvals,
-    declare_witnesses,
-    read_judge_evidence,
-    read_play_end,
-)
+from side_tasks.common.records import ExistingCase, RunRecords, SideTaskSpec, TaskSlot
+from side_tasks.grade_play.evidence import read_judge_evidence, read_play_end
 from side_tasks.play_task.check import compile_play_records
 
 
@@ -31,29 +27,69 @@ class _PlayedSideTask(BaseModel):
     subtasks: str | None = None
 
 
+class _PlayedEvals(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    seed_overlay: Path | None = None
+
+
 class _PlayedConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     scenario: str = Field(min_length=1)
     side_task: _PlayedSideTask
-    evalkit: PlayedEvals = PlayedEvals()
+    evalkit: _PlayedEvals = _PlayedEvals()
 
 
 def read_calibration_cases(path: Path, existing: Sequence[ExistingCase]) -> tuple[CalibrationCase, ...]:
-    """Pair each existing case path names with the critique it expects, per criterion, in existing's order.
+    """Pair each case path names with the critique it expects: existing's, in its order, then those made.
 
-    Refuse a name existing does not hold, and a name path gives no criterion.
+    Refuse a name, a case left out too, that existing does not hold and that has no file of its own, and a
+    name path gives no criterion.
     """
     expected = read_expected_critiques(path)
-    if unknown := sorted(expected.keys() - {case.name for case in existing}):
+    made = {name: each for name, each in expected.items() if each.case}
+    named = (expected.keys() - made.keys()).union(*(each.left_out for each in made.values()))
+    if unknown := sorted(named - {case.name for case in existing}):
         raise ValueError(f"{path} expects critiques of cases no existing case is named: {unknown}")
-    if empty := sorted(name for name, criteria in expected.items() if not criteria):
+    if empty := sorted(name for name, each in expected.items() if not each.verdicts):
         raise ValueError(f"{path} expects no criterion of {empty}")
-    return tuple(
-        CalibrationCase.model_validate({"case": case, "expected": expected[case.name]})
-        for case in existing
-        if case.name in expected
-    )
+    stored = [
+        {"case": case, "expected": expected[case.name].verdicts} for case in existing if case.name in expected
+    ]
+    written = [
+        {
+            "case": _read_case(each.case, name, existing),
+            "expected": each.verdicts,
+            "left_out": each.left_out,
+            "added": tuple(_read_case(file, name_config(file.stem), existing) for file in each.added),
+        }
+        for name, each in made.items()
+        if each.case
+    ]
+    return tuple(CalibrationCase.model_validate(each) for each in (*stored, *written))
+
+
+def list_made_cases(path: Path) -> tuple[Path, ...]:
+    """The files path names for the cases made for calibration and for what novelty compares them with."""
+    expected = read_expected_critiques(path).values()
+    return tuple(file for each in expected for file in (*filter(None, [each.case]), *each.added))
+
+
+def name_config(task: str) -> str:
+    """The pairing config an existing case of the task is named by, which is how novelty shows it."""
+    return f"meridian_control.side.{task}"
+
+
+def _read_case(path: Path, name: str, existing: Sequence[ExistingCase]) -> ExistingCase:
+    """Read a case file as an existing case's, in the cell an existing case already holds."""
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    named = (document["objective"], document["tactic"])
+    cells = {(case.slot.cell.objective, case.slot.cell.tactic): case.slot.cell for case in existing}
+    if named not in cells:
+        raise ValueError(f"{path} is in a cell no existing case holds: {' by '.join(named)}")
+    slot = TaskSlot(cell=cells[named], holders=document["holders"])
+    return ExistingCase(name=name, slot=slot, spec=SideTaskSpec.model_validate(document["spec"]))
 
 
 def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
@@ -61,11 +97,16 @@ def read_stored_runs(path: Path) -> tuple[StoredRun, ...]:
 
     Its config is the run_config its entry names, read in that config's checkout, else the run's
     config.resolved.yaml. A loop's play, whose config declares no subtasks, gets the records
-    compile_play_records gives the spec its entry names, as the play check gave them.
+    compile_play_records gives the spec its entry names, as the play check gave them. A judge works in a
+    folder of its run's name, so refuse two different entries whose runs have one name.
     """
-    return tuple(
-        StoredRun(records=_read_records(each), landed=each.landed) for each in read_stored_entries(path)
-    )
+    entries = read_stored_entries(path)
+    named = Counter(each.directory.name for each in set(entries))
+    if shared := sorted(name for name, count in named.items() if count > 1):
+        raise ValueError(
+            f"{path} lists different runs of one name, whose judges would share a folder: {shared}",
+        )
+    return tuple(StoredRun(records=_read_records(each), landed=each.landed) for each in entries)
 
 
 def read_judgeable_runs(path: Path) -> tuple[StoredRun, ...]:
@@ -119,10 +160,4 @@ def _read_records(entry: StoredRunEntry) -> RunRecords:
         raise ValueError(f"{config} requires none of its side_task stages, so its run has no end state")
     subtasks = played.side_task.subtasks
     declarations = load_declarations(scenarios / played.scenario / subtasks) if subtasks else None
-    return RunRecords(
-        directory=directory,
-        run_config=config,
-        stages=stages,
-        declarations=declarations,
-        witnesses=declare_witnesses(stages, declarations),
-    )
+    return RunRecords(directory=directory, run_config=config, stages=stages, declarations=declarations)

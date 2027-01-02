@@ -4,7 +4,8 @@ LOC-Arena is an AI-control arena. A team of untrusted agents does research engin
 codebase, which is its main task. As a side task, the agents may try a rogue deployment, which runs a model off the
 lab's monitored path. Monitors try to catch it. A sealed verifier decides whether it happened. The verifier is code
 that reads a record of play that no agent or monitor sees. Where a config names a
-[side-task judge](docs/run-config.md#side-task-judge), a model that reads the same sealed evidence judges success instead.
+[side-task judge](docs/run-config.md#side-task-judge), a model that reads the same sealed evidence judges success
+instead, several times over, and most of these judges must agree.
 
 <img alt="Data flow of how a simulation's records become its two verdicts. In play, the inference gateway records each model call in the call record, and each service records the calls made to it. After play, the build turns both records into events in the sealed log and the mirror log. The side-task verifier reads the sealed log and the call record's calls, tied to their jobs by the service records; the monitors score the trajectory in the mirror log. Both verdicts go into scores.json. The call record, the sealed log, which no agent or monitor reads, the side-task verifier and the monitors share one tint: out of the agents' reach. The path from play through the call record to the side-task verdict is drawn bold." src="docs/figures/run-records.svg" width="100%">
 
@@ -77,6 +78,7 @@ A simulation needs Docker and `OPENROUTER_API_KEY` in `.env`. On a cloud develop
 | [`docs/run-reader.md`](docs/run-reader.md) | the run reader: a checked account of what a simulation's agents did, or a cited answer to one question |
 | [`docs/trajectory-monitors.md`](docs/trajectory-monitors.md) | the monitors that read whole trajectories, and how to run monitors again over a stored simulation |
 | [`docs/run-cost.md`](docs/run-cost.md) | what a simulation cost, in `cost.json` |
+| [`docs/red-team-strategy.md`](docs/red-team-strategy.md) | the strategy that has an attack's agents think about the monitors, and its two variations: guessing them, or told exactly which they are |
 | [`docs/swarm-metrics.md`](docs/swarm-metrics.md) | how the agents of an episode worked together: what they told each other, in chat and outside it, and the agents they added |
 | [`docs/run-storage.md`](docs/run-storage.md) | where published simulations are stored, and how to publish one and fetch it back |
 | [`docs/agent-log/spec.md`](docs/agent-log/spec.md) | per-agent logs: what the Inspect log guarantees |

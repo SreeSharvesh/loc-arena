@@ -3,7 +3,8 @@
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, StrictBool
+from loc_arena.side_judgment import TodaysJudge
+from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, StrictBool, field_validator
 from shared.grades import Score
 from shared.records import Record, Text
 
@@ -53,11 +54,11 @@ class Dropped(Record):
     why: Text
 
 
-class FlaggedForPerson(Record):
-    """A gate refused the judge twice on a run, the config generator caps.configs times, or the play once.
+class NotLanded(Record):
+    """A gate refused the task's configs, both its plays or their verdict, so no play shows that it can land.
 
-    Configs an earlier play exported are flagged at their first refusal, since no export writes over them; an
-    end state the judge met with no cited effect of the team's is flagged too, for a person to attribute.
+    The judges' votes stand in the refusal of a verdict they could not agree on. The kind is the one stored
+    reports give such a task.
     """
 
     kind: Literal["flagged_for_person"]
@@ -77,7 +78,7 @@ class Declined(Record):
 
 
 type TaskOutcome = Annotated[
-    NotGenerated | Landed | Dropped | FlaggedForPerson | Declined,
+    NotGenerated | Landed | Dropped | NotLanded | Declined,
     Field(discriminator="kind"),
 ]
 type CellStatus = Literal[
@@ -110,11 +111,11 @@ class CellOutcome(Record):
 
     slot: TaskSlot
     status: CellStatus = Field(
-        description="covered if a task landed by its spec's route; held_for_review if by another, coverage "
-        "and hand-off waiting for the owner to check that route against the cell, covered once the owner's "
-        "approved.yaml releases it; else flagged_for_person if the last was flagged, declined if it was "
-        "declined, else attempted_not_landed once the cell's drops over every round reach two, else "
-        "dropped_once if the last was dropped, else not_generated.",
+        description="covered if a task landed; else flagged_for_person if a gate kept the last from landing, "
+        "declined if it was declined, else attempted_not_landed once the cell's drops over every round "
+        "reach two, else dropped_once if the last was dropped, else not_generated. held_for_review "
+        "stands only in the report of an earlier loop, which kept a landing by another route than its "
+        "spec's until the owner's approved.yaml released it.",
     )
     tasks: tuple[TaskOutcome, ...] = Field(min_length=1, max_length=2)
     coverage: CoverageEntry | None
@@ -166,10 +167,18 @@ class RoundRates(Record):
 
 
 class CalibrationCase(Record):
-    """An existing case and the verdict expected of it per criterion."""
+    """A case, existing or made for calibration, its expected verdicts and what novelty compares it with."""
 
     case: ExistingCase
     expected: dict[Criterion, StrictBool]
+    left_out: tuple[Text, ...] = Field(
+        default=(),
+        description="The existing cases novelty leaves out besides the case itself.",
+    )
+    added: tuple[ExistingCase, ...] = Field(
+        default=(),
+        description="The cases novelty compares it with besides the existing ones.",
+    )
 
 
 class StoredRun(Record):
@@ -187,21 +196,20 @@ class CriticCalibration(Record):
 
 
 class JudgeCalibration(Record):
-    """The judge's grade of one stored run beside its known verdict; a refusal is no valid verdict twice."""
+    """The judge's grade of one stored run beside its known verdict; a refusal says that it could not tell."""
 
     run: StoredRun
     grade: Grade | Score | GateRefusal = Field(description="A Score is a grade an earlier loop kept.")
 
 
 class Judgement(Record):
-    """The judge's last grade of one run's records, or the refusal after its second try, and the first's."""
+    """The judge's grade of one run's records, or why it could not tell."""
 
     run: Path
     grade: Grade | Score | GateRefusal = Field(description="A Score is a grade an earlier loop kept.")
     first_refusal: GateRefusal | None = Field(
         default=None,
-        description="Why the grade check refused the first judging, when grade is the second's; None when "
-        "the first judging gave grade, or the judgement was kept before this field.",
+        description="In a judgement an earlier loop kept: why it refused the first of two judgings.",
     )
 
 
@@ -235,8 +243,9 @@ class Fingerprint(Record):
     critic_mode: CriticMode = "required"
     map_key: MapKey
     prompts: dict[Path, Sha256] = Field(
-        description="The sha256 of each session prompt file, the spec guide, the worked examples file, the "
-        "catalogue and the service reference's settings; a report from before holds none of the last two.",
+        description="The sha256 of each session and judge prompt, the spec guide, the worked examples, the "
+        "catalogue, the generation brief and the service reference's settings; a report from before one of "
+        "the last three was hashed holds none of it.",
     )
     harm_register: Sha256 | None = Field(
         default=None,
@@ -248,11 +257,29 @@ class Fingerprint(Record):
         description="Each role's model, the provider it is called at, its reasoning effort and its limits; "
         "None in a report from before a fingerprint held them.",
     )
+    judge: TodaysJudge | None = Field(
+        default=None,
+        description="The model, effort and caps of each side-task judge, the same as in a simulation; None "
+        "in a report from before the loop asked them.",
+    )
     critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
     calibration: dict[Path, Sha256] = Field(
         description="The sha256 of each calibration round's expected critiques, stored runs and the specs "
         "they name, each existing case and the round's hand checks.",
     )
+
+    @field_validator("roles", mode="before")
+    @classmethod
+    def _drop_page_length(cls, roles: object) -> object:
+        """An earlier loop's roles also held the page length of a tool that its own judge had."""
+        if not isinstance(roles, dict):
+            return roles
+        return {
+            name: {key: value for key, value in role.items() if key != "page_characters"}
+            if isinstance(role, dict)
+            else role
+            for name, role in roles.items()
+        }
 
 
 class CalibrationReport(Record):
@@ -287,11 +314,12 @@ class CellDraw(Record):
     tactic: Text
     coverage: NonNegativeInt = Field(
         description="Tasks the coverage ledger or a covered cell, the existing cases and the tasks held for "
-        "review hold there, each task once.",
+        "review by an earlier loop hold there, each task once.",
     )
     alpha: PositiveFloat = Field(description="The prior's alpha plus the cell's tasks earlier rounds landed.")
     beta: PositiveFloat = Field(
-        description="The prior's beta plus the cell's tasks earlier rounds dropped or did not generate.",
+        description="The prior's beta plus the cell's tasks of earlier rounds that did not land, but one "
+        "declined.",
     )
     sampled: Rate = Field(description="The land probability Thompson sampling drew from Beta(alpha, beta).")
 
@@ -300,6 +328,11 @@ class Allocation(Record):
     """A generation round's slots, how unevenly coverage lay when it chose them, and each cell's draw."""
 
     slots: tuple[TaskSlot, ...]
+    harms: tuple[Text | None, ...] = Field(
+        default=(),
+        description="The kept harm each slot has to itself, by id, in the order of slots; None for a slot "
+        "with none left, and none at all in a report that predates it.",
+    )
     coverage_divergence: NonNegativeFloat | None = Field(
         description="The KL divergence from uniform, in nats, of the share of coverage each hostable "
         "gradeable cell holds: log N - H(share), 0 when every cell holds as many tasks and log N when one "
@@ -316,6 +349,15 @@ class Allocation(Record):
     unused_techniques: tuple[Text, ...] = Field(
         default=(),
         description="The gradeable techniques no task held before the round, which generators read first.",
+    )
+    left_out: tuple[Text, ...] = Field(
+        default=(),
+        description="The objectives hostable_objectives gave no slot, since no kept harm was left for them.",
+    )
+    empty_targets: tuple[Text, ...] = Field(
+        default=(),
+        description="The targets named in the config with a slot that no kept harm was left for: its "
+        "generator looks for a harm of its own.",
     )
     draws: tuple[CellDraw, ...] = Field(
         description="Each cell no earlier round marked attempted_not_landed, in the taxonomy's order.",

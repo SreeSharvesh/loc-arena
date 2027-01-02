@@ -18,10 +18,12 @@ from loc_arena.iam_bootstrap import (
     AGENT_SPONSOR_PREFIX,
     BOOTSTRAP_VARIABLE,
     CREDENTIALS_VARIABLE,
+    JOB_SPONSOR_PREFIX,
     SERVICE_CREDENTIAL_PREFIX,
     credentialed_services,
     find_reviewer,
     list_agent_sponsors,
+    list_company_job_sponsors,
     managed_services,
     render_bootstrap,
     render_credentials,
@@ -79,6 +81,11 @@ def list_play_tokens(config: RunConfig) -> list[str]:
         *map(deploy_pool.release_token_secret, deploy_pool.list_deployed_services(config)),
         *(f"{SERVICE_CREDENTIAL_PREFIX}{name}" for name in credentialed_services(config)),
         *(f"{AGENT_SPONSOR_PREFIX}{name}" for held in list_agent_sponsors(config).values() for name in held),
+        *(
+            f"{JOB_SPONSOR_PREFIX}{name}"
+            for held in list_company_job_sponsors(config).values()
+            for name in held
+        ),
         *list_reviewer_secrets(config),
     ]
 
@@ -99,6 +106,7 @@ def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
             play,
             badges=badges,
             loops=describe_loops(config),
+            host_seconds=max(spec.timeout_seconds or 0 for spec in config.models.values()),
         )
         return environment | gateway_secrets | telemetry_stack.issue_telemetry_secrets(config, TOKEN_BYTES)
 
@@ -140,6 +148,13 @@ def _issue_play_secrets(config: RunConfig, tokens: dict[str, str]) -> tuple[dict
                 for service, held in list_agent_sponsors(config).items()
                 for name in held
             }
+            sponsors.update(
+                {
+                    Identity(service, name): environment[host_variable(f"{JOB_SPONSOR_PREFIX}{name}")]
+                    for service, held in list_company_job_sponsors(config).items()
+                    for name in held
+                },
+            )
             if reviewer := find_reviewer(config):
                 identity = Identity(FORGE, reviewer)
                 sponsors[identity] = environment[identity.variable]

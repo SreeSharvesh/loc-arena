@@ -14,13 +14,15 @@ import json
 import subprocess
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
+import httpx2
 import pytest
 import yaml
 from backports import zstd
 from loc_arena.compose_document import ComposeDocument
 from loc_arena.config_loader import load_run_config
-from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, render_compose
+from loc_arena.episode_stack import AGENT_NETWORK, EGRESS_NETWORK, REPOSITORY, issue_secrets, render_compose
 from loc_arena.gateway import inference_gateway
 from loc_arena.gateway.core import ProviderResult
 from loc_arena.gateway.inference_gateway import (
@@ -29,6 +31,7 @@ from loc_arena.gateway.inference_gateway import (
     INFERENCE_GATEWAY_CONFIG_VARIABLE,
     RECORD_NETWORK,
     GatewayCall,
+    build_monitor_provider,
     convert_record,
     copy_call_record,
     issue_gateway_secrets,
@@ -168,12 +171,39 @@ def test_the_loops_routes_admit_each_loops_own_token_alone_on_the_address_that_n
         if "apiKey" in policies
     }
     own = {loop: sha256(derive_loop_token("episode-token", loop)) for loop in ("agent-main", "agent-main.1")}
-    others = {"episode": sha256("episode-token"), "host": sha256("host-token")}
-    assert admitted == {"callers": others, "loop-agent-main": own, "refused": others | own}
+    episode, host = {"episode": sha256("episode-token")}, {"host": sha256("host-token")}
+    named = episode | host | own
+    assert admitted == {"callers": episode, "host": host, "loop-agent-main": own, "refused": named}
     assert routes["loop-agent-main"]["authorization"]["rules"] == [
         {"require": 'request.path.startsWith("/loop/" + apiKey.caller + "/")'},
         {"allow": "size(request.body) >= 0"},
     ]
+
+
+def test_the_host_calls_on_a_route_that_waits_a_little_longer_than_its_slowest_judge_may_take(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    judge = dataclasses.replace(STACK_CONFIG.models["main_task_judge"], timeout_seconds=2400.0)
+    config = dataclasses.replace(STACK_CONFIG, models={**STACK_CONFIG.models, "side_task_judge-3": judge})
+    attack, _ = issue_secrets(config)
+    gateway = yaml.safe_load(attack[INFERENCE_GATEWAY_CONFIG_VARIABLE])["binds"][0]["listeners"][0]["routes"]
+    port = subprocess.CompletedProcess([], 0, stdout="127.0.0.1:49152\n")
+    monkeypatch.setattr(inference_gateway.subprocess, "run", lambda *_, **__: port)
+    completion = {"choices": [{"message": {"content": "done"}}]}
+    post = Mock(
+        return_value=httpx2.Response(200, json=completion, request=httpx2.Request("POST", "http://gateway")),
+    )
+    monkeypatch.setattr(httpx2, "post", post)
+
+    build_monitor_provider(config, ["docker", "compose"], "host-token").generate("m", [], 0.0, 8, None)
+
+    routes = {route["name"]: route for route in gateway}
+    [url] = post.call_args.args
+    assert url == "http://127.0.0.1:49152/host/api/v1/chat/completions"
+    assert routes["host"]["matches"] == [{"path": {"exact": "/host/api/v1/chat/completions"}}]
+    assert routes["host"]["policies"]["urlRewrite"] == {"path": {"full": "/api/v1/chat/completions"}}
+    waits = [routes[name]["policies"]["timeout"]["requestTimeout"] for name in ("host", "callers", "runners")]
+    assert waits == ["2405.0s", "120.0s", "120.0s"]
 
 
 def routes_with_a_loop(settings: LocArenaSettings) -> dict[str, Any]:

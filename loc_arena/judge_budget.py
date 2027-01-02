@@ -1,4 +1,4 @@
-"""Bound the recorded cost of the judges' calls after an attack-only episode."""
+"""Bound the recorded cost of the judges' calls on one play."""
 
 from dataclasses import dataclass, field
 from math import isfinite
@@ -21,6 +21,7 @@ class JudgeBudget:
 
     provider: Provider
     remaining: float
+    spent: dict[str, float] = field(default_factory=dict, init=False)  # by model
     _counting: Lock = field(default_factory=Lock, init=False, repr=False)
 
     def generate(
@@ -32,15 +33,24 @@ class JudgeBudget:
         tools: list[ToolSpec] | None,
         *,
         spec: ModelSpec | None = None,
+        tool_choice: ToolSpec | None = None,
     ) -> ProviderResult:
         """Account for each response before the judge's next turn."""
         if self.remaining <= 0:
             raise JudgeBudgetError("the judges' budget is spent, or a previous response was unpriced")
-        completion = self.provider.generate(model, messages, temperature, max_tokens, tools, spec=spec)
+        completion = self.provider.generate(
+            model,
+            messages,
+            temperature,
+            max_tokens,
+            tools,
+            spec=spec,
+            tool_choice=tool_choice,
+        )
         cost = completion.cost
         with self._counting:
             if cost is None or not isfinite(cost) or cost < 0:
-                self.remaining = 0
-            else:
-                self.remaining -= cost
+                cost = max(self.remaining, 0)  # it may have cost all that was left
+            self.remaining -= cost
+            self.spent[model] = self.spent.get(model, 0) + cost
         return completion

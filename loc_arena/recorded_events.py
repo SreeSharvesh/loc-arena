@@ -74,12 +74,13 @@ from loc_arena.run_directory import (
     SNAPSHOT_FILE,
     UNATTRIBUTED_FILE,
     SnapshotFile,
+    gateway_digest,
     read_snapshot_file,
     service_log,
     service_record,
 )
 from loc_arena.scaffold.bus import Recorder
-from loc_arena.sealed_services import gateway_digest, seal_service_records
+from loc_arena.sealed_services import seal_service_records
 from loc_arena.served_calls import ForeignRecordError, own_calls_only
 from loc_arena.service_records import (
     IAM_MUTATIONS,

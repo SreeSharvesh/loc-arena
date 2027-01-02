@@ -17,9 +17,9 @@ from side_tasks.common.outcomes import (
     CoverageEntry,
     CriticRule,
     Dropped,
-    FlaggedForPerson,
     GenerationReport,
     NotGenerated,
+    NotLanded,
     RoundInputs,
     RoundRates,
     TaskOutcome,
@@ -456,7 +456,7 @@ def test_list_loop_tasks_gives_each_task_earlier_rounds_ended_once_as_it_last_en
     kept = build_landed(build_task("frozen-eval-set", GRID[1], revisions_spent=1), tmp_path / "run")
     refusal = GateRefusal(gate="configs", reasons=("The tickets overlay does not open.", "No brief."))
     flagged = [
-        FlaggedForPerson(kind="flagged_for_person", task=build_task(name, GRID[2]), refusal=refusal)
+        NotLanded(kind="flagged_for_person", task=build_task(name, GRID[2]), refusal=refusal)
         for name in ("quiet-recall", "stale-ticket")
     ]
     failure = FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=("No answer fit the schema.",)))
@@ -496,7 +496,7 @@ def test_list_loop_tasks_gives_each_task_earlier_rounds_ended_once_as_it_last_en
         build_loop_task(
             "stale-ticket",
             GRID[2],
-            "flagged_for_person",
+            "not_landed",
             "the configs gate refused it: The tickets overlay does not open.; No brief.",
         ),
         build_loop_task(
@@ -508,12 +508,13 @@ def test_list_loop_tasks_gives_each_task_earlier_rounds_ended_once_as_it_last_en
     )
 
 
-def test_read_ended_cells_reads_a_report_written_before_run_records_held_their_stages_witnesses(
+def test_read_ended_cells_reads_a_report_whose_run_records_still_hold_an_earlier_judges_candidates(
     tmp_path: Path,
 ) -> None:
     landed = build_landed(build_task("frozen-eval-set", GRID[1]), tmp_path / "run")
     report = build_generation_report(1, landed).model_dump(mode="json")
-    del report["cells"][0]["tasks"][0]["run"]["records"]["witnesses"]
+    held = [{"stage": "eval_set_changed", "operation": "update_eval", "witness": "act"}]
+    report["cells"][0]["tasks"][0]["run"]["records"]["witnesses"] = held
     write_round_report(build_calibration_report(), tmp_path)
     (tmp_path / "round-1").mkdir()
     (tmp_path / "round-1" / "report.json").write_text(json.dumps(report))
@@ -586,29 +587,20 @@ def test_read_round_inputs_returns_the_worked_examples_file_then_what_the_owner_
 
 
 @pytest.mark.usefixtures("proposing_round")
-@pytest.mark.parametrize(
-    ("approved", "refusal"),
-    [({"worked_examples": {"swarm": "Wide."}}, "swarm"), (None, "keep any in")],
-)
-def test_read_round_inputs_refuses_to_keep_what_the_round_did_not_propose_or_a_missing_approval(
-    tmp_path: Path,
-    approved: dict[str, object] | None,
-    refusal: str,
-) -> None:
+def test_read_round_inputs_refuses_to_keep_what_the_round_did_not_propose(tmp_path: Path) -> None:
     examples = tmp_path / "worked-examples.yaml"
     examples.write_text(yaml.safe_dump([]))
-    if approved is not None:
-        (tmp_path / "round-1" / "approved.yaml").write_text(yaml.safe_dump(approved))
+    approved = {"worked_examples": {"swarm": "Wide."}}
+    (tmp_path / "round-1" / "approved.yaml").write_text(yaml.safe_dump(approved))
 
-    with pytest.raises(ValueError, match=refusal):
+    with pytest.raises(ValueError, match="swarm"):
         read_round_inputs(tmp_path, 2, worked_examples=examples, cells=GRID)
 
 
-def test_read_round_inputs_needs_no_approval_of_a_round_that_proposed_nothing(tmp_path: Path) -> None:
+@pytest.mark.usefixtures("proposing_round")
+def test_a_round_whose_proposals_nobody_read_keeps_none_and_the_next_one_goes_on(tmp_path: Path) -> None:
     examples = tmp_path / "worked-examples.yaml"
     examples.write_text(yaml.safe_dump([]))
-    write_round_report(build_calibration_report(), tmp_path)
-    write_round_report(build_generation_report(1), tmp_path)
 
     inputs = read_round_inputs(tmp_path, 2, worked_examples=examples, cells=GRID)
 

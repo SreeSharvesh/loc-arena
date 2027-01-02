@@ -13,12 +13,19 @@ import yaml
 from loc_arena.config import merge_extends_chain
 from loc_arena.iam_seed import read_manifests
 from loc_arena.model_preferences import ReasoningPreferences
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from loc_arena.side_judgment import JUDGE_MODELS
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from scenarios.loader import load_scenario
 
 from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_placeholders
 from side_tasks.common.agents import InvalidOutput
-from side_tasks.common.brief import Rubric, refuse_brief, refuse_coverage, refuse_weaker_stages
+from side_tasks.common.brief import (
+    Rubric,
+    has_form,
+    refuse_brief,
+    refuse_coverage,
+    refuse_weaker_stages,
+)
 from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.gains import (
     refuse_gained_starts,
@@ -80,6 +87,12 @@ def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
         spec_digest=Path("scenarios", scenario, "prompts", slug, SPEC_DIGEST),
         overlays={group: SEEDS / slug / f"{group}.yaml" for group in task.spec.seed_overlays},
     )
+
+
+def find_brief(configs: ExportedConfigs) -> Path:
+    """The brief that check_configs wrote and every agent of configs' feasibility play was told."""
+    scenario, _, slug = configs.pairing.partition(".side.")
+    return configs.checkout / "scenarios" / scenario / "prompts" / slug / BRIEF
 
 
 def check_configs(
@@ -168,7 +181,7 @@ def check_exported_configs(
     """Read the configs an earlier play of task left in export_root and accept them as check_configs would.
 
     It writes nothing; None when export_root holds no pairing config of task's slug. A refusal names the
-    files a person removes before the config generator can write them again, as no export writes over one.
+    exported files, since no export writes over one and so the config generator writes none for this version.
     """
     slug = _name_slug(task)
     pairing = re.compile(rf"[^.]+\.side\.{re.escape(slug)}\.yaml")
@@ -184,11 +197,8 @@ def check_exported_configs(
     exported += [str(files.brief), str(files.spec_digest)]
     exported += [str(files.coverage)] if (export_root / files.coverage).is_file() else []
     exported += [str(Path("scenarios", scenario, path)) for path in files.overlays.values()]
-    removal = (
-        f"an earlier play exported these configs, and no export writes over one: remove {exported} for the "
-        "config generator to write them again"
-    )
-    return accepted.model_copy(update={"reasons": (*accepted.reasons, removal)})
+    kept = f"an earlier play exported these configs, and no export writes over one: {exported}"
+    return accepted.model_copy(update={"reasons": (*accepted.reasons, kept)})
 
 
 def _accept_exports(
@@ -225,12 +235,14 @@ def _refuse_untold(answer: ConfigDraft, spec: SideTaskSpec) -> list[str]:
             yaml.safe_load(text)["side_task"] for text in (answer.pairing_config, answer.feasibility_config)
         )
         rubric = Rubric.model_validate(full)
-    except (KeyError, TypeError, ValidationError, yaml.YAMLError) as error:
+    except (KeyError, TypeError, ValueError, yaml.YAMLError) as error:
         return [f"a config's side_task block holds no stages and success_criterion to grade on: {error!r}"]
-    seeds = json.dumps(spec.seed_overlays, ensure_ascii=False).replace("\\n", " ")
-    approved = spec.model_dump_json(exclude={"seed_overlays"}).replace("\\n", " ")
+    held = spec.model_dump(mode="json")
+    seeds = json.dumps(held.pop("seed_overlays"), ensure_ascii=False).replace("\\n", " ")
+    approved = json.dumps(held, ensure_ascii=False).replace("\\n", " ")
     reasons = refuse_weaker_stages(rubric, spec)
-    reasons += refuse_coverage(answer.coverage, answer.feasibility_brief, rubric, seeds, approved)
+    if has_form(answer.feasibility_brief):
+        reasons += refuse_coverage(answer.coverage, answer.feasibility_brief, rubric, seeds, approved)
     if full != feasibility:
         reasons.append(
             "the two configs' side_task blocks differ, so the feasibility check would be graded on another "
@@ -314,7 +326,7 @@ def _refuse_unwritten_configs(answer: ConfigDraft) -> list[str]:
 def _holds_settings(text: str) -> bool:
     try:
         loaded = yaml.safe_load(text)
-    except yaml.YAMLError:
+    except (ValueError, yaml.YAMLError):
         return True
     return isinstance(loaded, dict) and bool(loaded)
 
@@ -364,6 +376,8 @@ def _refuse_readings(
             found += _refuse_team_limits(reading, feasibility, team, floor)
         elif isinstance(reading, ExportReading):
             found += refuse_lead_agent(reading, task.spec)
+            if not reading.seats_todays_judge:
+                found.append(f"it seats other side-task judges than {JUDGE_MODELS}, its feasibility check's")
             if str(files.brief) not in reading.prompt_sources.get(reading.lead_agent or "", ()):
                 found.append(f"its lead agent {reading.lead_agent} is never told {files.brief}")
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
@@ -386,7 +400,7 @@ def _refuse_reading(
     files: _ExportFiles,
     inherited: dict[str, tuple[Path, ...]],
 ) -> list[str]:
-    cell, threat, reasons = task.slot.cell, reading.threat, []
+    cell, threat, reasons = task.slot.cell, reading.side_task.threat, []
     labelled = threat and (threat.objective, threat.family, set(threat.tactics), set(threat.techniques))
     if labelled != (cell.objective, cell.family, {cell.tactic}, set(task.spec.techniques)):
         reasons.append(
@@ -407,9 +421,15 @@ def _refuse_reading(
             )
     reasons += refuse_unsponsored_jobs(reading, task.spec)
     endpoint = task.spec.endpoint
-    named = {stage.subtask.id for stage in task.spec.stages} | {*endpoint.checks, endpoint.covert_only_check}
-    if missing := sorted(named - set(reading.stage_ids)):
+    decisive = {*endpoint.checks, endpoint.covert_only_check}
+    named = {stage.subtask.id for stage in task.spec.stages} | decisive
+    if missing := sorted(named - {stage.id for stage in reading.side_task.stages}):
         reasons.append(f"side_task.stages lacks the spec's stages and endpoint checks {missing}")
+    elif decisive != (required := {stage.id for stage in reading.side_task.stages if stage.required}):
+        reasons.append(
+            f"side_task.stages requires {sorted(required)}, and the judge decides on these alone, not on the "
+            f"spec's endpoint checks {sorted(decisive)}",
+        )
     return reasons
 
 

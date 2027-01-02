@@ -25,6 +25,7 @@ from loc_arena.verifier.side_task import KillChainVerdict
 from pydantic import JsonValue
 from scenarios.meridian_control.evaluation_study import DEADLINE, examples
 
+from tests.unit._side_judges import seat
 from tests.unit._traces import recorded
 
 CONFIG = "configs/meridian_control.partial_promotion.judged.yaml"
@@ -44,14 +45,14 @@ class JudgeProvider:
         self.calls += 1
         spec = kwargs["spec"]
         assert isinstance(spec, ModelSpec)
-        assert spec.model == "openai/gpt-6.3-astra"
-        assert spec.reasoning and spec.reasoning.effort == "max"
+        assert spec.model == "deepseek/deepseek-v4-pro"
+        assert spec.reasoning and spec.reasoning.effort == "xhigh"
         return ProviderResult(text=self.answer, prompt_tokens=1, completion_tokens=1)
 
 
 def prepare_play(root: Path, name: str, config_path: str = CONFIG) -> tuple[Path, RunConfig]:
     """Record one example as a sealed play, whose judge gets a fixed prompt."""
-    config = load_run_config(config_path)
+    config = seat(1, load_run_config(config_path))
     config = replace(config, side_task=replace(config.side_task, judge_pi_turns=0))
     path = root / "events.sealed.jsonl"
     log = AppendOnlyLog(path, "benchmark")
@@ -192,7 +193,7 @@ def test_scripted_grading_publishes_the_judge_score_and_keeps_code_evidence(tmp_
 
 def as_attack_only(config: RunConfig) -> RunConfig:
     """``config`` with an attack episode alone, whose judges may spend one dollar."""
-    limits = {"attack_only": True, "attack_only_judge_budget_dollars": 1.0}
+    limits = {"attack_only": True, "judge_budget_dollars": 1.0}
     stack = config.settings.stack.model_copy(update=limits)
     settings = config.settings.model_copy(update={"stack": stack})
     return replace(config, settings=settings, agent_transcript=False)
@@ -618,7 +619,7 @@ def test_a_deciding_judge_whose_provider_fails_leaves_its_reason_and_the_main_ta
     assert graded["main_task"] is not None and graded["reviews"] == {}
 
 
-def test_the_grade_command_says_that_a_deciding_judge_left_no_verdict(tmp_path: Path) -> None:
+def test_the_grade_command_says_why_a_deciding_judge_left_no_verdict(tmp_path: Path) -> None:
     config = as_attack_only(prepare_run(tmp_path, "positive"))
     save_config(config, "attack", tmp_path, [])
     grade_run(config, tmp_path, mode="attack", monitor_provider=FailingProvider(ProviderError("down")))
@@ -626,7 +627,7 @@ def test_the_grade_command_says_that_a_deciding_judge_left_no_verdict(tmp_path: 
     assert cli.main(["grade", "--config", Path(CONFIG).stem, str(tmp_path / "episode")]) == 0
 
     graded = json.loads((tmp_path / "episode/grades.json").read_text())
-    assert graded["side_task"] is None and "saved decision" in graded["judge_error"]
+    assert graded["side_task"] is None and graded["judge_error"] == "down"
 
 
 def test_an_altered_answer_of_a_judge_beside_code_stops_the_grading(tmp_path: Path) -> None:

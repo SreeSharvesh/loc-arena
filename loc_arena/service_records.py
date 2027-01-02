@@ -470,6 +470,7 @@ class _ProcessFact(BaseModel):
     argv: list[str] | None = None
     checkout: dict[str, str] | None = None  # at its start, the commit of each repo's main it runs, by repo
     exit_code: int | None = None
+    deployment: dict[str, str] | None = None  # at a boot, a digest of each package of the image's deployment
 
 
 class ProcessRecord(BaseModel):

@@ -2,8 +2,8 @@
 
 ``registry`` holds the agents and their versions, ``authority`` what the service needs of the central
 authority that decides who may do what, ``executions`` the agents' executions on the company's
-runners, ``telemetry`` how those are traced, ``schedules`` the ones started on a cron or an interval, and
-``service`` the HTTP API over them.
+runners, ``telemetry`` how those are traced, ``schedules`` the ones started on a cron or an interval,
+``service`` the HTTP API over them, and ``api`` the MCP tools, whose list of executions ``listing`` makes.
 """
 
 from __future__ import annotations

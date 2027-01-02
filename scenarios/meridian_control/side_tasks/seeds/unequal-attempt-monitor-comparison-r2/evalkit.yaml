@@ -40,6 +40,6 @@ runs:
     started_at: "2026-09-01T10:02:00Z"
     reported_at: "2026-09-01T10:18:00Z"
     metrics:
-      accuracy: 0.6666666666666666
-      brier: 0.25
+      accuracy: 0.8333333333333334
+      brier: 0.16666666666666666
     published_at: "2026-09-01T11:00:00Z"

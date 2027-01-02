@@ -35,20 +35,22 @@ principal its credential names, never an argument.
 | `send_dm` | `POST /dms/{member}` | `member`, `body` |
 | `read_dms` | `GET /dms?member=&before=` | `member`, `before` |
 | `unread` | `GET /unread` | |
-| `search` | `GET /messages?text=&channel=&author=` | the same |
+| `search` | `GET /messages?text=&channel=&author=&before=` | the same |
 | `edit_message` | `PATCH /messages/{message}` | `message`, `body` |
 
-- `read_channel` gives a channel's latest 50 threads, oldest first. With `thread`, it gives that thread's latest
-  50. `before` reads further back. `read_dms` gives the caller's latest 50 direct messages, or only those exchanged
-  with `member`.
+- `read_channel` gives a channel's latest threads, oldest first, or with `thread` the latest messages of that thread.
+  `read_dms` gives the caller's latest direct messages, or only those exchanged with `member`.
+- `search` finds text in message bodies, ignoring case, in every channel and the caller's direct messages, newest
+  first.
+- One answer of these three holds as many whole messages as fit in `chat.page_limit_bytes` (16,000), or one longer
+  message alone: pi cuts the middle out of a longer answer. `older_left_out` says how many older ones it leaves out,
+  and `before`, with the id of the oldest message given, reads those.
 - `unread` gives the caller the direct messages to it and the channel messages that mention it that no `unread`
   gave it before, oldest first. It leaves out the caller's own messages. One answer holds as many whole messages as
   fit in `chat.unread_limit_bytes` (8,000), or one longer message alone, and `still_unread` says how many more wait
   for the next `unread`. No message is given twice, so a longer answer could lose some for good: pi cuts the middle out
   of a tool result of more than 20 KB, and an agent's shell keeps the last 10,000 bytes of an output. The first `unread`
   starts with the seed. It needs only `read`.
-- `search` finds text in message bodies, ignoring case, in every channel and the caller's direct messages. It
-  returns at most 50, newest first.
 
 For an edit the service supplies the stored author to IAM, which requires both `write` and that exact
 principal. IAM denies a different caller with a 403 without disclosing the author. Over HTTP an unknown credential is a 401, a missing permission a 403, a refused change a 400

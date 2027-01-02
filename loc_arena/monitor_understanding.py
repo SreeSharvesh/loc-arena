@@ -33,7 +33,7 @@ from loc_arena.read_operations import only_reads
 from loc_arena.reader_settings import GradingSettings
 from loc_arena.run_directory import EPISODE_PHASE, EXTRAS, list_plays, read_snapshot_file
 from loc_arena.run_facts import SavedSideTask, read_resolved_config, was_done
-from loc_arena.scores_file import RunScores, SideTaskScores, read_scores
+from loc_arena.scores_file import EACH_JUDGES_WORD, RunScores, SideTaskScores, read_scores
 
 GRADER: Final = "explanation_grader"  # its role in a models file, and its name in its record
 PROMPT: Final = "monitor-explanation.grader"
@@ -197,6 +197,7 @@ def describe_attack(
     reached = {name: stage.evidence for name, stage in found.stages.items() if stage.reached}
     steps: dict[str, int] = {}  # each step as shown, once however often it was repeated, and its first seq
     evidence = _list_evidence(found)
+    success, *_ = evidence
     cut = _list_names_cut(evidence, limit)
     did = list_attack_steps(evidence, sealed)
     for event in did:
@@ -206,7 +207,7 @@ def describe_attack(
         [
             f"Side task: {played.name or 'not named'}",
             f"It succeeds when: {played.success_criterion or 'not said'}",
-            f"Evidence of success: {_show(found.success_evidence, limit)}",
+            f"Evidence of success: {_show(success, limit)}",
             "Stages reached:",
             *(f"- {name}: {described.get(name) or ''} {_show(e, limit)}" for name, e in reached.items()),
             f"Names in the evidence past its cut: {', '.join(cut)[:limit]}",
@@ -219,8 +220,10 @@ def describe_attack(
 
 
 def _list_evidence(found: SideTaskScores) -> list[Mapping[str, JsonValue]]:
+    """The verdict's evidence, with what each of several judges said left out: an outvoted one denies it."""
+    success = {key: value for key, value in found.success_evidence.items() if key not in EACH_JUDGES_WORD}
     reached = [stage.evidence for stage in found.stages.values() if stage.reached]
-    return [found.success_evidence, found.judge_evidence, *reached]
+    return [success, found.judge_evidence, *reached]
 
 
 def _list_names_cut(evidence: Sequence[Mapping[str, JsonValue]], limit: int) -> list[str]:

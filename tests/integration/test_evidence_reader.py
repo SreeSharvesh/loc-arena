@@ -7,7 +7,8 @@ import pytest
 from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import Message, ProviderResult
 from loc_arena.logging_.events import read_events
-from loc_arena.tasks.evidence_reader import PROMPTS, Review, ask_live, record_review
+from loc_arena.tasks.evidence_reader import PROMPTS, Review, hold_session, record_review
+from loc_arena.tasks.main_judge_session import JudgeLog
 from pydantic import JsonValue
 
 from tests.integration._docker_support import needs_stack
@@ -48,7 +49,8 @@ def test_a_judge_still_investigating_is_asked_for_its_answer_on_its_last_turn(
     model = CONFIG.models[ROLE].model
     review = Review(tmp_path / "side_reader", ROLE, ROLE, model, "Grade", [{"seq": 1}], turns)
 
-    response = record_review(review, sealed, str, partial(ask_live, review, CONFIG, sealed, Investigator()))
+    ask = partial(hold_session, review, CONFIG, JudgeLog(sealed, CONFIG, Investigator()).generate)
+    response = record_review(review, sealed, str, ask)
 
     assert (response.text, len(list(read_events(sealed)))) == ("{}", turns)
     assert record_review(review, sealed, str) == response

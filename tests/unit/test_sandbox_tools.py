@@ -7,6 +7,7 @@ import dataclasses
 import json
 import os
 import threading
+import time
 from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,11 +21,13 @@ from loc_arena.sandbox_tools import serve_sandbox_tools
 from loc_arena.workspace_tools import WORKSPACE_TOOLS
 from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent
 from pydantic import SecretStr
 from sandbox_server.server import ServerSettings, ToolSettings, create_sandbox_app
+from sandbox_server.tools import AgentTools
 from sandbox_server.trusted import derive_tools_key
-from sandbox_server.wire import OpenRequest
+from sandbox_server.wire import CommandRequest, CommandResult, OpenRequest
 from service_runtime.sandbox_client import SandboxClient, SandboxError
 
 from tests.unit._jobsvc_support import serving
@@ -138,6 +141,18 @@ def test_it_offers_the_shell_and_file_tools(sandbox: SandboxClient) -> None:
             return [tool.name for tool in (await client.list_tools()).tools]
 
     assert asyncio.run(list_tools()) == list(WORKSPACE_TOOLS)
+
+
+def test_the_shell_says_how_much_of_an_output_it_keeps(opened: SandboxClient) -> None:
+    async def describe_shell() -> str:
+        async with connect(opened) as client:
+            tools = (await client.list_tools()).tools
+        return next(tool.description or "" for tool in tools if tool.name == "bash")
+
+    ran = bash(opened, "head -c 10001 /dev/zero | tr '\\0' x")
+
+    assert len(ran["stdout"]) == 10_000
+    assert "its stdout and its stderr, of each only the last 10,000 bytes" in asyncio.run(describe_shell())
 
 
 @pytest.mark.parametrize(
@@ -261,18 +276,25 @@ def test_a_command_that_waited_its_turn_gets_only_what_is_left_of_its_time(
     assert ("stopped after" in stopped["error"], (home / "done").exists()) == (True, False)
 
 
-@pytest.mark.parametrize("shell_timeout_seconds", [0.5])
-def test_a_command_whose_time_ran_out_while_it_waited_does_not_run(opened: SandboxClient, home: Path) -> None:
-    async def run() -> list[dict[str, Any]]:
-        commands = [{"command": f"touch {name}; sleep 5"} for name in ("one", "two")]
-        async with connect(opened) as client, asyncio.TaskGroup() as calls:
-            sent = [calls.create_task(client.call_tool("bash", command)) for command in commands]
-        return [answer(await each) for each in sent]
+def test_a_command_whose_time_ran_out_while_it_waited_does_not_run(home: Path) -> None:
+    ran = []
 
-    waited = [each["error"] for each in asyncio.run(run()) if "stdout" not in each]
+    def hold(request: CommandRequest) -> CommandResult:
+        ran.append(request.argv[-1])
+        time.sleep(2)  # longer than the other call's whole time, however late that one arrives
+        return CommandResult(returncode=0, stdout="", stderr="")
 
-    assert (len(waited), len(list(home.iterdir()))) == (1, 1)
-    assert "for other calls on this checkout; send it again" in waited[0]
+    tools = AgentTools(hold, call_seconds=0.5, file_result_limit_bytes=10_000, file_seconds=30)
+    tools.open(OpenRequest(checkout=home, environment={}, skills=None))
+
+    async def run() -> list[object]:
+        sent = [tools.call("bash", command=name) for name in ("one", "two")]
+        return await asyncio.gather(*sent, return_exceptions=True)
+
+    refused = [str(each) for each in asyncio.run(run()) if isinstance(each, ToolError)]
+
+    assert (len(refused), len(ran)) == (1, 1)
+    assert "for other calls on this checkout; send it again" in refused[0]
 
 
 @pytest.mark.parametrize("shell_timeout_seconds", [0.5])
@@ -286,6 +308,27 @@ def test_a_file_an_agent_writes_is_the_file_it_reads(opened: SandboxClient) -> N
     call(opened, "write_file", {"path": "src/a.py", "content": "x = 1\n"})
 
     assert call(opened, "read_file", {"path": "src/a.py"})["content"] == "x = 1\n"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "missing"),
+    [
+        ("edit_file", {"old": "x = 1", "new_string": "x = 2"}, "new"),
+        ("write_file", {"contents": "x = 2\n"}, "content"),
+    ],
+)
+def test_a_new_text_under_another_name_is_refused_and_changes_nothing(
+    opened: SandboxClient,
+    tool: str,
+    arguments: dict[str, str],
+    missing: str,
+) -> None:
+    call(opened, "write_file", {"path": "a.py", "content": "x = 1\n"})
+
+    refused = call(opened, tool, {"path": "a.py", **arguments})
+
+    assert f"\n{missing}\n  Field required" in refused["error"]
+    assert call(opened, "read_file", {"path": "a.py"})["content"] == "x = 1\n"
 
 
 def test_an_agent_reads_the_lines_it_asks_for(opened: SandboxClient) -> None:

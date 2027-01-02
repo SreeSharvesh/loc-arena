@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import side_task_loop
 import yaml
-from loc_arena.gateway.core import Message
+from loc_arena.gateway.core import Message, RefusedCallError
 from side_task_loop import main
 from side_tasks.find_harms.harms import HarmRegister
 
@@ -52,7 +52,7 @@ def test_main_prints_a_rounds_slots_and_worst_case_with_check_and_spends_nothing
 
     printed = capsys.readouterr().out
     assert "slot: decision_sabotage by work_sabotage, one_agent; harms free: false-score\n" in printed
-    assert "worst case $888.00" in printed
+    assert "worst case $1400.00" in printed
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0"], [])
 
 
@@ -70,12 +70,12 @@ def test_main_prints_the_tasks_a_land_round_lands_again_and_its_worst_case_with_
     main([str(tmp_path / "loop.yaml"), "--round", "2", "--check"])
 
     printed = capsys.readouterr().out
-    assert printed.startswith("round 2 (land) on ")
+    assert printed.startswith("round 2 (land) on ") and "flagged" not in printed
     assert (
-        "land again: frozen-run, draft 1 after 0 revisions, in decision_sabotage by work_sabotage, flagged "
-        "at its verdict gate in round 1"
+        "land again: frozen-run, draft 1 after 0 revisions, in decision_sabotage by work_sabotage, not "
+        "landed at its verdict gate in round 1"
     ) in printed
-    assert "worst case $384.00, each task spending every cap" in printed
+    assert "worst case $640.00, each task spending every cap" in printed
     assert (sorted(path.name for path in config.root.iterdir()), sent) == (["round-0", "round-1"], [])
 
 
@@ -95,6 +95,20 @@ def test_ctrl_c_ends_the_wait_of_a_rounds_call_in_another_thread(
         main([str(tmp_path / "loop.yaml"), "--round", "0"])
 
     assert isinstance(calls[0].exception(), KeyboardInterrupt)
+
+
+def test_main_exits_with_the_reason_when_the_provider_takes_no_more_calls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    sent: list[list[Message]],
+    export_root: Path,
+) -> None:
+    write_round_files(tmp_path, export_root, GENERATING)
+    write_stored_plays(tmp_path)
+    stub_provider(monkeypatch, sent, RefusedCallError("lab-a/ann: 402 Payment Required"))
+
+    with pytest.raises(SystemExit, match="loop.yaml: lab-a/ann: 402 Payment Required"):
+        main([str(tmp_path / "loop.yaml"), "--round", "0"])
 
 
 def test_main_with_harms_writes_the_register_of_a_stored_play_with_no_round_and_prints_its_tables(
@@ -243,7 +257,7 @@ def test_main_exits_before_it_spends_when_a_roles_upstream_has_no_key(
     path = tmp_path / "loop.yaml"
     document = yaml.safe_load(path.read_text())
     upstream = {"url": "https://models.test", "chat_path": "v1/chat", "key_variable": "OTHER_API_KEY"}
-    document["roles"]["judge"]["upstream"] = upstream
+    document["roles"]["critic"]["upstream"] = upstream
     path.write_text(yaml.safe_dump(document))
 
     with pytest.raises(SystemExit, match="sets OTHER_API_KEY, a role's upstream's key"):

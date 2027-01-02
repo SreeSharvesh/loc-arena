@@ -13,6 +13,7 @@ from side_tasks.common.records import Critique, SideTask
 from side_tasks.common.recovery import RECOVERY_INPUTS, read_land_tasks, record_recovery_inputs
 from side_tasks.common.round_files import record_critique, report_generation, write_round_report
 
+from tests._side_task_brief import STORED_SITUATION
 from tests._side_tasks import (
     CELL,
     GENERATING,
@@ -83,7 +84,8 @@ def test_recovery_is_opt_in_and_preserves_latest_task_and_source_hashes(tmp_path
 def test_recovery_knows_a_task_with_no_cast_by_the_hash_it_had_before_specs_had_one(tmp_path: Path) -> None:
     config = write_loop_config(tmp_path)
     write_flagged_round(config, "configs")
-    spec = build_spec("unfinished-task", stages=[build_stage("workload")], damage=None)
+    stages = [build_stage("workload")]
+    spec = build_spec("unfinished-task", situation=STORED_SITUATION, stages=stages, damage=None)
     task = build_task("unfinished-task", CELL).model_copy(update={"spec": spec})
     record_critique(Critique(task=task, verdicts=PASSING, advisory=True), config.root / "round-1")
 
@@ -114,7 +116,7 @@ def test_recovery_never_falls_back_before_a_newer_failed_critique(tmp_path: Path
         changes = {
             "verdicts": PASSING.model_copy(
                 update={
-                    "novelty": PASSING.novelty.model_copy(update={"passed": False}),
+                    "threat_model": PASSING.threat_model.model_copy(update={"passed": False}),
                 },
             ),
         }

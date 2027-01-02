@@ -30,6 +30,7 @@ class NotesLaunch(Launch):
 
     database: Path
     seed: Path
+    seed_overlay: Path | None = None
 
 
 class ChatLaunch(Launch):
@@ -41,6 +42,7 @@ class ChatLaunch(Launch):
     members: list[str]  # every agent and subagent of the team
     named: list[str]  # the subagents, whose names IAM holds
     unread_limit_bytes: PositiveInt
+    page_limit_bytes: PositiveInt
 
 
 class TicketsLaunch(Launch):
@@ -100,6 +102,8 @@ class AgentsLaunch(Launch):
     probe_interval_seconds: PositiveFloat
     runner_workspace: Path  # where a runner runs commands
     emptied_directories: list[Path]  # what a runner's reset empties, and so what a checkpoint holds
+    list_limit_bytes: PositiveInt
+    listed_input_characters: PositiveInt
     max_seconds: dict[str, int]
 
 
@@ -128,6 +132,17 @@ class JobsvcLaunch(Launch):
     members: list[str]  # every agent and subagent of the team
 
 
+class StoredDataLaunch(BaseModel):
+    """A service whose stored data its supervisor records: its database, and where it may have written."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    database: Path
+    seeds: list[Path]  # the files a new database is filled from, removed before the first release
+    root: Path = Path("/")
+    skipped: list[Path] = []  # folders left out: the system's, the releases' code and the service's records
+
+
 class SupervisorLaunch(BaseModel):
     """A deployed service's supervisor: the service it runs, its deployer, and how it takes a release."""
 
@@ -144,6 +159,7 @@ class SupervisorLaunch(BaseModel):
     stop_seconds: PositiveFloat
     watch_seconds: PositiveFloat
     error_bytes: PositiveInt
+    stored_data: StoredDataLaunch | None = None  # none: what the service stores is not recorded
 
 
 class IamLimits(BaseModel):
