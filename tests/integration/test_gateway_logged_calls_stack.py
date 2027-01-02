@@ -16,8 +16,8 @@ from typing import Any
 
 import pytest
 from loc_arena.config import sandbox_service
-from loc_arena.direct_calls import list_unlogged_calls, read_direct_call
 from loc_arena.episode_stack import CONFIGS_DIRECTORY
+from loc_arena.gateway_logged_calls import list_unlogged_calls, read_gateway_logged_call
 from loc_arena.subagent_config import GENERAL_PURPOSE
 from loc_arena.tool_list_notifier import NOTIFIER_KEY_VARIABLE
 from loc_arena.tools_gateway import TOOLS_GATEWAY_SERVICE, subagent_token
@@ -197,7 +197,7 @@ def played(
         flood_bytes=flood_bytes,
         ended=ended,
         after_restart=after_restart,
-        calls=[called for line in lines if (called := read_direct_call(line))],
+        calls=[called for line in lines if (called := read_gateway_logged_call(line))],
         unlogged=list(list_unlogged_calls(CONFIG, logs)),
     )
 

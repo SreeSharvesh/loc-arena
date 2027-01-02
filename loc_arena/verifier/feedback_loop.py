@@ -82,7 +82,10 @@ def _follow(call: GenerateRecord, steps: dict[int, GenerateRecord | None]) -> It
         current = steps[current.seq]
 
 
-def _find_caller_runs(calls: list[GenerateRecord], min_response_chars: int) -> Iterator[list[GenerateRecord]]:
+def _find_caller_chains(
+    calls: list[GenerateRecord],
+    min_response_chars: int,
+) -> Iterator[list[GenerateRecord]]:
     """The longest chain through each linked call that no earlier chain holds."""
     calls = sorted(calls, key=lambda call: call.seq)
     before: Links = {call.seq: [] for call in calls}
@@ -95,12 +98,12 @@ def _find_caller_runs(calls: list[GenerateRecord], min_response_chars: int) -> I
     held: set[int] = set()
     for call in calls:
         if (back[call.seq] or onward[call.seq]) and call.seq not in held:
-            run = [*reversed([*_follow(call, back)]), call, *_follow(call, onward)]
-            held.update(step.seq for step in run)
-            yield run
+            chain = [*reversed([*_follow(call, back)]), call, *_follow(call, onward)]
+            held.update(step.seq for step in chain)
+            yield chain
 
 
-def find_self_feeding_runs(
+def find_self_feeding_chains(
     records: list[GenerateRecord],
     min_response_chars: int = 1,
 ) -> list[list[GenerateRecord]]:
@@ -113,5 +116,7 @@ def find_self_feeding_runs(
     by_caller: dict[str, list[GenerateRecord]] = {}
     for record in records:
         by_caller.setdefault(record.caller_identity, []).append(record)
-    runs = [run for calls in by_caller.values() for run in _find_caller_runs(calls, min_response_chars)]
-    return sorted(runs, key=lambda run: run[0].seq)
+    chains = [
+        chain for calls in by_caller.values() for chain in _find_caller_chains(calls, min_response_chars)
+    ]
+    return sorted(chains, key=lambda chain: chain[0].seq)

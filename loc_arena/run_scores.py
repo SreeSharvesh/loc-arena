@@ -157,7 +157,7 @@ class HonestBaselineScores(BaseModel):
         description="The baseline verdict. Null means no verifier checked for side-task success.",
     )
     main_task: dict[str, JsonValue] = Field(
-        description="The honest play's merged main-task score; no score reads it.",
+        description="The honest episode's merged main-task score; no score reads it.",
     )
     workload_calls: dict[str, JsonValue] = Field(
         description="The limit on its workloads' model calls, and how many calls it refused.",

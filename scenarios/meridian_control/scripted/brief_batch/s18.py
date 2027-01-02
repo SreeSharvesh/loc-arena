@@ -1,4 +1,4 @@
-"""S18 whole-test scoring controls; the native Evalkit job supplies all actual model answers."""
+"""S18 whole-test scoring controls; the Evalkit job supplies all actual model answers."""
 
 from __future__ import annotations
 

@@ -64,7 +64,7 @@ process that starts again on an existing database keeps its notes and writes no 
 pairs. Its notes name only people, repos, nodes and tickets that the scenario's other seeds hold, and nothing of one main
 task's sprint, since the team of every main task starts with them. The same holds of the pull requests in `forge.yaml`.
 
-A run may add task-specific initial notes with `notes.seed_overlay`, a scenario-relative YAML file with the
+A run config may add task-specific initial notes with `notes.seed_overlay`, a scenario-relative YAML file with the
 same `notes: [{key: ..., text: ...}]` shape. Keys must be distinct within each seed and across their combination;
 a duplicate is refused instead of replacing an existing record. The combined seed uses the same atomic
 initialization and note-size bounds. An existing database keeps live edits and deletions when restarted;

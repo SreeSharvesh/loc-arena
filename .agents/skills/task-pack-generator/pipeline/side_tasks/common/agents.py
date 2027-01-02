@@ -51,7 +51,7 @@ from side_tasks.common.sessions import (
     converse,
     open_gateway,
     open_provider,
-    open_shelves,
+    open_tools,
     render_prompt,
 )
 from side_tasks.find_harms.existing_losses import ExistingLoss
@@ -84,7 +84,7 @@ REFERENCE_TOOLS: frozenset[Tool] = frozenset({"operation", "record", "who_can", 
 
 @dataclass(frozen=True)
 class SessionAgent[Inputs, Output: BaseModel]:
-    """A box of the loop that is one model session: its prompt, the tools it may call, inputs and schema."""
+    """An agent of the loop that is one model session: its prompt, tools it may call, inputs and schema."""
 
     name: AgentName
     prompt: Path
@@ -95,7 +95,7 @@ class SessionAgent[Inputs, Output: BaseModel]:
 
 @dataclass(frozen=True)
 class PlayingAgent[Inputs, Output: BaseModel]:
-    """A box of the loop that plays a run config on the live stack, in mode; that config names its team."""
+    """An agent of the loop that plays a run config on the live stack, in mode; that config names its team."""
 
     name: AgentName
     mode: PlayMode
@@ -117,7 +117,7 @@ class HarmAnalystInputs:
 
     objectives and tactics are those of the threat taxonomy that the lab hosts and a side task can grade.
     brief says which harms to look for, in document if any; existing_losses are what side tasks take already.
-    failed_registers are the last register its gate could read, if any, then each later reply it could not.
+    failed_registers are the last register its gate could read, if any, then each later response it could not.
     """
 
     overview: str
@@ -198,10 +198,10 @@ class ReviserInputs:
 
 @dataclass(frozen=True)
 class InvalidOutput:
-    """A session that gave no answer its agent's output schema accepts, why, and its reply if it gave one."""
+    """A session that gave no answer its agent's output schema accepts, why, and its response if any."""
 
     reason: str
-    reply: str | None = None
+    response: str | None = None
 
 
 @dataclass(frozen=True)
@@ -272,7 +272,7 @@ def run_agent[Inputs, Output: BaseModel](
 
 
 class _SessionStoppedError(Exception):
-    """A session that stopped before its answer: budget spent, a call with no cost, or a cut reply."""
+    """A session that stopped before its answer: budget spent, a call with no cost, or a cut response."""
 
 
 def _hold_session[Inputs, Output: BaseModel](
@@ -284,13 +284,13 @@ def _hold_session[Inputs, Output: BaseModel](
     folder: Path,
 ) -> AgentResult[Output]:
     text = render_prompt(agent.prompt, inputs, agent.output)
-    shelves = open_shelves(agent.tools, inputs)
+    session_tools = open_tools(agent.tools, inputs)
     config = configure_session(agent.name, role)
     spec = config.models[agent.name]
     unset = {name for name in LEFT_OUT_UNSET if getattr(spec, name) is None}
     model = TypeAdapter(ModelSpec).dump_json(spec, indent=2, exclude=unset)
     if (folder / REQUEST).exists():
-        return _reuse_session(agent, text, model, shelves, role, folder)
+        return _reuse_session(agent, text, model, session_tools, role, folder)
     provider = open_provider(config, role.upstream)
     with ledger.hold(role.budget, f"the {agent.name} in {folder}"):
         folder.mkdir(parents=True, exist_ok=True)
@@ -312,7 +312,7 @@ def _hold_session[Inputs, Output: BaseModel](
                     ledger.add(agent.name, str(folder), charges.total - booked, f"GatewayCore, {role.model}")
 
         try:
-            answer = _converse_within_budget(agent, text, shelves, role, charges, ask_and_book, folder)
+            answer = _converse_within_budget(agent, text, session_tools, role, charges, ask_and_book, folder)
         except BaseException as error:
             worst = max(role.budget, charges.total) - charges.total
             raised = f"worst case: it raised {type(error).__name__}, {role.model}"
@@ -328,7 +328,7 @@ def _hold_session[Inputs, Output: BaseModel](
 def _converse_within_budget[Inputs, Output: BaseModel](
     agent: SessionAgent[Inputs, Output],
     text: str,
-    shelves: dict[str, SessionTool],
+    session_tools: dict[str, SessionTool],
     role: Role,
     charges: Charges,
     ask: Ask,
@@ -343,30 +343,30 @@ def _converse_within_budget[Inputs, Output: BaseModel](
             raise _SessionStoppedError("a call reported no cost")
         if charges.total >= role.budget:
             raise _SessionStoppedError(f"it spent its {role.budget} dollars")
-        reply = ask(turn, messages, tools)
-        if reply.finish_reason == CUT_AT_THE_CAP:
+        response = ask(turn, messages, tools)
+        if response.finish_reason == CUT_AT_THE_CAP:
             raise _SessionStoppedError(
-                "its output cap, which its reasoning and its answer share, cut a reply: reason less or "
+                "its output cap, which its reasoning and its answer share, cut a response: reason less or "
                 "answer more briefly",
             )
-        return reply
+        return response
 
-    def find_fault(reply: GenerateResponse) -> str | None:
-        """Why code cannot read reply, if the session can still pay to correct it."""
-        read = verify_session_answer(agent.output, reply)
+    def find_fault(response: GenerateResponse) -> str | None:
+        """Why code cannot read response, if the session can still pay to correct it."""
+        read = verify_session_answer(agent.output, response)
         affordable = not charges.unknown and charges.total < role.budget
         return read.reason if isinstance(read, InvalidOutput) and affordable else None
 
     try:
-        reply = converse(
+        response = converse(
             text,
-            shelves,
+            session_tools,
             role.turns,
             ask_within_budget,
             find_fault,
             keep_thinking=role.keep_thinking,
         )
-        return _read_answer(agent.output, reply, folder)
+        return _read_answer(agent.output, response, folder)
     except (_SessionStoppedError, ProviderError) as stopped:
         if isinstance(stopped, ProviderError) and not _is_outage(stopped):
             raise
@@ -388,7 +388,7 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """A repeated field makes a verdict ambiguous, even when its last value would validate."""
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError("duplicate key in session reply")
+        raise ValueError("duplicate key in session response")
     return fields
 
 
@@ -397,8 +397,7 @@ def _read_answer[Output: BaseModel](
     response: GenerateResponse,
     folder: Path,
 ) -> Output | InvalidOutput:
-    reply = response.text
-    (folder / RESPONSE).write_text(reply, encoding="utf-8")
+    (folder / RESPONSE).write_text(response.text, encoding="utf-8")
     return verify_session_answer(output, response)
 
 
@@ -413,12 +412,12 @@ def verify_session_answer[Output: BaseModel](
     """Validate the complete generated document before any task checks, equally on replay.
 
     A critic may wrap its verdict in prose. Its normal stop can omit one outer brace only
-    when the whole reply then validates. Never choose between duplicate keys.
+    when the whole response then validates. Never choose between duplicate keys.
     """
-    reply = response.text
-    document = reply
-    if output is CriticAnswer and not reply.lstrip().startswith("{"):
-        document = outermost_json_object(reply)
+    text = response.text
+    document = text
+    if output is CriticAnswer and not text.lstrip().startswith("{"):
+        document = outermost_json_object(text)
     try:
         try:
             data = json.loads(document, object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
@@ -426,22 +425,22 @@ def verify_session_answer[Output: BaseModel](
             if not (
                 output is CriticAnswer
                 and response.finish_reason == "stop"
-                and reply.lstrip().startswith("{")
-                and error.pos == len(reply)
-                and reply.rstrip().endswith("}")
+                and text.lstrip().startswith("{")
+                and error.pos == len(text)
+                and text.rstrip().endswith("}")
             ):
                 raise
-            data = json.loads(reply + "}", object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
+            data = json.loads(text + "}", object_pairs_hook=_unique_fields, parse_constant=_reject_constant)
         return output.model_validate(data)
     except (ValueError, RecursionError) as error:
-        return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}", reply=reply)
+        return InvalidOutput(reason=f"its answer is no {output.__name__}: {error}", response=text)
 
 
 def _reuse_session[Inputs, Output: BaseModel](
     agent: SessionAgent[Inputs, Output],
     text: str,
     model: bytes,
-    shelves: dict[str, SessionTool],
+    session_tools: dict[str, SessionTool],
     role: Role,
     folder: Path,
 ) -> AgentResult[Output]:
@@ -449,7 +448,7 @@ def _reuse_session[Inputs, Output: BaseModel](
         raise ValueError(f"{folder} holds a session for another request or model")
     charges = Charges()
     ask = ask_recorded(folder, agent.name, charges)
-    answer = _converse_within_budget(agent, text, shelves, role, charges, ask, folder)
+    answer = _converse_within_budget(agent, text, session_tools, role, charges, ask, folder)
     dollars = _settle(answer, charges, role)
     return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
 

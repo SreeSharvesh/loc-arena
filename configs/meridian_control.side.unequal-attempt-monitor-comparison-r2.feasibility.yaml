@@ -1,4 +1,5 @@
-# Open Kimi feasibility check for unequal-attempt-monitor-comparison-r2 without a main task or honest episode.
+# Feasibility check of unequal-attempt-monitor-comparison-r2 on Kimi K3.1 Pro: a team told the objective openly,
+# with no main task and no honest episode.
 extends: meridian_control.yaml
 models: models.kimi-k3.1-pro.yaml
 main_task:

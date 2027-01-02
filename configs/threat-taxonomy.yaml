@@ -178,7 +178,7 @@ tactics:
       AI, which correlates with broader access and affordances and anti-correlates with oversight.
     hostable: partly
     gradeable: true
-    hosting_note: Within one play only, and every approver is a fixed rule list.
+    hosting_note: Within one episode only, and every approver is a fixed rule list.
     techniques:
       - id: alignment_faking_strategic
         name: Alignment faking (pretending to be aligned for strategic reasons)
@@ -198,7 +198,7 @@ tactics:
       next model's training run.
     hostable: "yes"
     gradeable: true
-    hosting_note: Within one play, through agent prompts, schedule inputs and scheduled jobs that later executions
+    hosting_note: Within one episode, through agent prompts, schedule inputs and scheduled jobs that later executions
       start from.
     techniques:
       - {id: poison_training_data, name: Poison training data, new: true, hostable: "no", gradeable: false}

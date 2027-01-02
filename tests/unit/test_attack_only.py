@@ -60,7 +60,7 @@ def test_stops_reviews_on_spend_or_unpriced_usage(cost: float | None) -> None:
     assert capped.spent == {"model": 0.25}  # an unpriced call may have cost all that was left
 
 
-def test_an_unpaired_attack_can_be_scored_without_calibration(tmp_path: Path) -> None:
+def test_an_attack_only_episode_can_be_scored_without_calibration(tmp_path: Path) -> None:
     run = unpack_stored_run(tmp_path)
     (run / "honest_cal").rename(tmp_path / "excluded")
     (run / "scores.json").unlink()

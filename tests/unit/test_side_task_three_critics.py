@@ -25,7 +25,7 @@ from tests._side_tasks import (
     PASSING,
     SHIPPED,
     SPEC,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_round_files,
@@ -53,8 +53,8 @@ SHIPPED_ROLES = yaml.safe_load(SHIPPED.read_text())["roles"]
 PANEL = SHIPPED_ROLES | SEATS
 CAPS = {"drafts": 2, "revisions": 0, "critiques": 3, "critic_retries": 2}
 DRAFT = SideTask(slot=loop.SLOT, spec=SPEC, draft=1, revisions_spent=0)
-YES, NO = reply(PASSING), reply(loop.UNOVEL)
-NAMELESS = reply(PASSING.model_copy(update={"repeats": "no-such-task"}))
+YES, NO = respond(PASSING), respond(loop.UNOVEL)
+NAMELESS = respond(PASSING.model_copy(update={"repeats": "no-such-task"}))
 FAULT = "repeats names no-such-task, which no prior task is called"
 lab = loop.lab
 
@@ -249,7 +249,7 @@ def test_a_redraft_gets_what_most_critics_said_and_not_who_said_it(
 ) -> None:
     context = loop.build_context(tmp_path, lab, roles=PANEL, caps=CAPS)
     writer = str(SHIPPED_ROLES["generator"]["model"]).rpartition("/")[2]
-    writing = [reply(SPEC), *[reply("No spec today.")] * 2]
+    writing = [respond(SPEC), *[respond("No spec today.")] * 2]
     answer_by_model(monkeypatch, **{writer: writing}, ann=[NO], bob=[YES], cat=[NO])
 
     draft_side_task(loop.SLOT, context, replaces=None, task_number=1)

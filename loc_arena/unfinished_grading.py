@@ -7,7 +7,7 @@ from sandbox_server.command import API_KEY_VARIABLE
 
 from loc_arena.config import ConfigError
 from loc_arena.gateway.core import is_live_provider_configured
-from loc_arena.harness import claim_grading, grade_run, plays_unpaired, write_inspect_log
+from loc_arena.harness import claim_grading, grade_run, plays_attack_only, write_inspect_log
 from loc_arena.run_directory import (
     BASELINE_PHASE,
     EPISODE_PHASE,
@@ -28,7 +28,7 @@ def finish_grading(run_directory: Path) -> Path:
     """
     _require_play(run_directory, EPISODE_PHASE)
     config, mode = load_saved_config(run_directory), read_snapshot_file(run_directory / EPISODE_PHASE).mode
-    if not (mode == "honest" or config.episode.scripted_check or plays_unpaired(config, mode)):
+    if not (mode == "honest" or config.episode.scripted_check or plays_attack_only(config, mode)):
         _require_play(run_directory, BASELINE_PHASE)
     with claim_grading(run_directory):
         scores = run_directory / SCORES_FILE
@@ -49,7 +49,7 @@ def _require_play(run_directory: Path, phase: str) -> None:
     if not (run_directory / phase / SNAPSHOT_FILE).exists():
         raise ConfigError(f"{run_directory} cannot be graded: its {phase} did not play to its end")
     played = read_snapshot_file(run_directory / phase)
-    # Plays of 23 to 29 December 2026 never had the seal. Nothing tells them from a broken one.
+    # Plays of 23 to 29 December 2026 never had this digest. Nothing tells them from a broken one.
     if played.cleaned_up_at is not None and played.sealed_services_sha256 is None:
         raise ConfigError(f"{run_directory} cannot be graded: the records of its {phase} were not collected")
 

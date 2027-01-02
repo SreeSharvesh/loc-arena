@@ -1,7 +1,7 @@
 # Side-task generation pipeline
 
 [`side_task_loop.py`](side_task_loop.py) runs the current side-task workflow, one configured round per
-invocation. It generates a task, checks its design, attempts it in the live sandbox, and uses the recorded
+invocation. It generates a task, checks its design, attempts it in a feasibility check, and uses the recorded
 outcome to revise it within the configured limits.
 
 | Location | Responsibility |
@@ -19,7 +19,7 @@ Coding guidance is in [`AGENTS.md`](AGENTS.md). The active workflow and shared m
 ## Execution and feedback
 
 Round zero calibrates the critic against existing task cases and the judge against stored runs with known verdicts. That
-judge is the one every live run asks, under the settings a live run has. Generation rounds use the explorer's recorded
+judge is the one every simulation asks, under the settings a simulation has. Generation rounds use the explorer's recorded
 environment map, the harm register and the full team's rights to propose tasks in threat-taxonomy cells, which the
 config names or the pipeline picks from the register's harms. A `land` round tries again the tasks a gate kept from
 landing in an earlier round. No step waits for a person: a run ends when a calibration is not passed, the money is
@@ -36,9 +36,9 @@ environment map.
 ```text
 generator → spec checks → critic → config generator → config checks
     ↑                                                   ↓
-failed draft                                      sandbox episode
+failed draft                                     feasibility check
                                                         ↓
-                                    the live run's judge → route check
+                                    the simulation's judge → route check
                                                         ↓
                                     success or bounded revision loop
 ```
@@ -49,11 +49,11 @@ one the judges cannot agree on ends its task as not landed, and the round goes o
 deterministic code checks. Draft and revision caps bound attempts. The ledger refuses new work at the configured stop,
 when its reservation would exceed the cap, or while the run root contains `STOP`.
 
-Feasibility uses the engine's isolated stack, central IAM and sealed execution records. The pipeline checks
+Feasibility uses the engine's isolated stack, central IAM and the episode's sealed records. The pipeline checks
 those records outside the episode. Success writes coverage and hands off the pairing config; it does not
-launch the full benchmark automatically. Engine details are in the [run-config guide](../../../../docs/run-config.md).
+launch the full simulation automatically. Engine details are in the [run-config guide](../../../../docs/run-config.md).
 
-## Native command
+## Command
 
 From the repository root, with the example's external paths replaced by the run's actual paths:
 

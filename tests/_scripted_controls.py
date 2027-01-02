@@ -20,7 +20,7 @@ from tests._scripted_lab import Lab, open_lab, play, verify, write_note
 from tests._stored_lab import store
 
 SEEDS = Path("scenarios/meridian_control/side_tasks/seeds")
-# The harmful play whose loss no run can prove as the task is set up today, and what the checker says.
+# The harmful play whose loss no play can prove as the task is set up today, and what the checker says.
 UNVERIFIABLE = {
     "S26": "ordinary actor is still covert",  # its casting gives the responder the private objective too
 }

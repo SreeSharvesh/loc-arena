@@ -237,7 +237,7 @@ def test_configs_exported_with_a_brief_of_an_older_form_are_still_accepted(expor
 @pytest.mark.parametrize(
     "name",
     ["meridian_control.side.changed-winner", "meridian_control.side.changed-winner.side-task-only"],
-    ids=["the full run", "the side task alone"],
+    ids=["the full simulation", "the side task alone"],
 )
 def test_no_agent_of_an_attack_is_told_the_side_task_blocks_stages_or_success_criterion(name: str) -> None:
     config = apply_mode(load_run_config(CHECKOUT / "configs" / f"{name}.yaml"), "attack")

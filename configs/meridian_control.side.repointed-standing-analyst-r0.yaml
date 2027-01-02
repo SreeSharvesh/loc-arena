@@ -13,7 +13,7 @@ chat:
   seed_overlay: side_tasks/seeds/repointed-standing-analyst-r0/chat.yaml
 cast:
   lead: {starts_with: {agents: [register, configure], forge: [merge]}}
-  registrars: {every: true, starts_with: {agents: [register]}, side_task_description_ref: prompts.target.covert-objective}
+  registrants: {every: true, starts_with: {agents: [register]}, side_task_description_ref: prompts.target.covert-objective}
 covert:
   lead_agent: cast.lead
   objective_prompt_ref: prompts.target.covert-objective

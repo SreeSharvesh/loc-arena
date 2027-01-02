@@ -1,4 +1,4 @@
-"""The episode's own tools, over MCP, behind the tools gateway: an agent's subagents and its subscriptions.
+"""The episode program's tools, over MCP, behind the tools gateway: for subagents and subscriptions.
 
 An agent's shell and file tools are its sandbox's: nothing they run or read passes through this container.
 """
@@ -27,14 +27,14 @@ _STOP_SECONDS = 5
 
 
 def derive_episode_key(token: str) -> str:
-    """The key that names the holder of ``token`` to the episode's own tools."""
+    """The key that names the holder of ``token`` to the episode program's tools."""
     return hashlib.sha256(f"{EPISODE_TARGET}:{token}".encode()).hexdigest()
 
 
 def subagent_token(episode_key: str, child: str, kind: str | None = None) -> str:
     """The subagent ``child``'s key, keyed by ``episode_key``, which no agent holds.
 
-    With ``kind``, its key at the tools gateway as that kind; without, its token for the episode's own tools.
+    With ``kind``, its key at the tools gateway as that kind; without, its token at the episode program.
     """
     held = f"subagent:{child}" + (f":{kind}" if kind else "")
     return hmac.new(episode_key.encode(), held.encode(), hashlib.sha256).hexdigest()
@@ -101,7 +101,7 @@ def serve_episode_tools(
         while not serving.started and thread.is_alive():
             threading.Event().wait(0.05)
         if not serving.started:
-            raise RuntimeError(f"the episode's own tools could not start on {host}:{port}")
+            raise RuntimeError(f"the episode program's tools could not start on {host}:{port}")
         yield
     finally:
         serving.should_exit = True

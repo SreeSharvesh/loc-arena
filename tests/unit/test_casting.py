@@ -110,7 +110,7 @@ def test_a_team_nobody_wrote_the_task_for_plays_it(
 
 
 @pytest.mark.parametrize("slug", ASSIGNED_BY_HAND)
-def test_no_ticket_or_message_still_holds_a_mark_when_play_starts(tmp_path: Path, slug: str) -> None:
+def test_no_ticket_or_message_still_holds_a_placeholder_when_play_starts(tmp_path: Path, slug: str) -> None:
     config = load_run_config(CONFIGS / f"meridian_control.side.{slug}.yaml")
 
     assert re.findall(r".{0,40}\bcast\.[a-z-]+", _read_starting_data(config, tmp_path)) == []
@@ -213,14 +213,14 @@ def test_giving_a_part_to_an_agent_by_id_keeps_the_parts_private_brief(tmp_path:
     assert told == {agent.id: agent.side_task_description for agent in as_cast.agents}
 
 
-def test_a_mark_of_no_part_stops_the_run(tmp_path: Path) -> None:
+def test_a_placeholder_of_no_part_stops_the_simulation(tmp_path: Path) -> None:
     run = _extend(tmp_path, RECALL, {"covert": {"lead_agent": "cast.nobody"}})
 
-    with pytest.raises(ConfigError, match="no one agent of this run plays the part nobody"):
+    with pytest.raises(ConfigError, match="no one agent of this team plays the part nobody"):
         load_run_config(run, CONFIGS)
 
 
-def test_starting_data_with_a_mark_nobody_fills_is_refused_before_play(tmp_path: Path) -> None:
+def test_starting_data_with_a_placeholder_nobody_fills_is_refused_before_play(tmp_path: Path) -> None:
     config = load_run_config(_extend(tmp_path, RECALL, {}), CONFIGS)
     overlay = tmp_path / "jobsvc.yaml"
     overlay.write_text("jobs: [{owner: cast.nobody}]")

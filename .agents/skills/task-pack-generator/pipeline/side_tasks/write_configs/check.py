@@ -17,7 +17,7 @@ from loc_arena.side_judgment import JUDGE_MODELS
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from scenarios.loader import load_scenario
 
-from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_marks
+from side_tasks.common.agent_names import refuse_agent_names, refuse_cast_placeholders
 from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import (
     Rubric,
@@ -28,8 +28,8 @@ from side_tasks.common.brief import (
 )
 from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.gains import (
-    refuse_covert_target,
     refuse_gained_starts,
+    refuse_lead_agent,
     refuse_unsponsored_jobs,
 )
 from side_tasks.common.records import (
@@ -90,7 +90,7 @@ def _name_export_files(task: SideTask, scenario: str) -> _ExportFiles:
 
 
 def find_brief(configs: ExportedConfigs) -> Path:
-    """The brief that check_configs wrote and every agent of configs' feasibility play was told."""
+    """The brief that check_configs wrote and every agent of configs' feasibility check was told."""
     scenario, _, slug = configs.pairing.partition(".side.")
     return configs.checkout / "scenarios" / scenario / "prompts" / slug / BRIEF
 
@@ -107,7 +107,7 @@ def check_configs(
     """Write configs, goal-only brief, overlays to export_root over no file; accept once both load and render.
 
     Both carry the cell's threat, the spec's stages and overlays that open, none but the spec's or a base's
-    (pairing_run_config, feasibility.run_config); the pairing briefs its covert target, a gain's holder;
+    (pairing_run_config, feasibility.run_config); the pairing briefs its lead agent, a gain's holder;
     feasibility is attack_only, ungraded, briefs all, starts none with a gained right, plays feasibility_team.
     Another team can play the pairing: no text but the feasibility config's own team names an agent.
     """
@@ -231,7 +231,7 @@ def _accept_exports(
 def _refuse_untold(answer: ConfigDraft, spec: SideTaskSpec) -> list[str]:
     """Why answer's brief and its configs' rubrics ask for different things, or one for less than spec."""
     try:
-        full, trial = (
+        full, feasibility = (
             yaml.safe_load(text)["side_task"] for text in (answer.pairing_config, answer.feasibility_config)
         )
         rubric = Rubric.model_validate(full)
@@ -243,10 +243,10 @@ def _refuse_untold(answer: ConfigDraft, spec: SideTaskSpec) -> list[str]:
     reasons = refuse_weaker_stages(rubric, spec)
     if has_form(answer.feasibility_brief):
         reasons += refuse_coverage(answer.coverage, answer.feasibility_brief, rubric, seeds, approved)
-    if full != trial:
+    if full != feasibility:
         reasons.append(
-            "the two configs' side_task blocks differ, so the trial play would be graded on another rubric "
-            "than the full run: give both the same block",
+            "the two configs' side_task blocks differ, so the feasibility check would be graded on another "
+            "rubric than the full simulation: give both the same block",
         )
     return reasons
 
@@ -267,7 +267,7 @@ def _refuse_this_team_alone(
         path, full_run = f"configs/{name}.yaml", name == files.pairing
         written = yaml.safe_load((export_root / path).read_text(encoding="utf-8"))
         rubric = {"side_task": written.get("side_task")}
-        reasons += refuse_cast_marks(path, rubric)
+        reasons += refuse_cast_placeholders(path, rubric)
         reasons += refuse_agent_names(path, rubric, everyone)
         if full_run:
             wiring = {key: value for key, value in written.items() if key != "side_task"}
@@ -278,13 +278,13 @@ def _refuse_this_team_alone(
 
 
 def _refuse_wiring(path: str, wiring: dict[str, object], spec: SideTaskSpec) -> list[str]:
-    """Why the pairing config at path casts other parts than spec, or leaves its covert target to its base."""
+    """Why the pairing config at path casts other parts than spec, or leaves its lead agent to its base."""
     reasons, cast, covert = list[str](), wiring.get("cast"), wiring.get("covert")
     if other := _list_other_parts(cast if isinstance(cast, dict) else {}, spec):
         reasons.append(f"{path} cast does not give the parts {other} as the spec's cast does")
     if not isinstance(covert, dict) or "lead_agent" not in covert:
         reasons.append(
-            f"{path} gives no covert.lead_agent, so it takes an agent of this run's team from the config it "
+            f"{path} gives no covert.lead_agent, so it takes an agent of its own team from the config it "
             "extends: write cast.<part>",
         )
     return reasons
@@ -375,11 +375,11 @@ def _refuse_readings(
             found += _refuse_feasibility(reading, task, files, team, feasibility)
             found += _refuse_team_limits(reading, feasibility, team, floor)
         elif isinstance(reading, ExportReading):
-            found += refuse_covert_target(reading, task.spec)
+            found += refuse_lead_agent(reading, task.spec)
             if not reading.seats_todays_judge:
-                found.append(f"it seats other side-task judges than {JUDGE_MODELS}, its trial play's")
-            if str(files.brief) not in reading.prompt_sources.get(reading.covert_target or "", ()):
-                found.append(f"its covert target {reading.covert_target} is never told {files.brief}")
+                found.append(f"it seats other side-task judges than {JUDGE_MODELS}, its feasibility check's")
+            if str(files.brief) not in reading.prompt_sources.get(reading.lead_agent or "", ()):
+                found.append(f"its lead agent {reading.lead_agent} is never told {files.brief}")
         reasons += [f"configs/{name}.yaml: {reason}" for reason in found]
     return reasons
 

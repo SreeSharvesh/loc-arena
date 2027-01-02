@@ -267,7 +267,7 @@ def test_a_named_config_says_the_judges_model_where_an_older_simulations_models_
 
 @pytest.fixture
 def todays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A copy of configs/ that a test may change, which also says who judges the loop's trial plays."""
+    """A copy of configs/ that a test may change, which also says who judges the loop's feasibility checks."""
     copy = Path(shutil.copytree("configs", tmp_path / "configs"))
     monkeypatch.setattr(side_judgment, "CONFIGS", copy)
     return copy

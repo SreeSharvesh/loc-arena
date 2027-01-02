@@ -18,7 +18,7 @@ from tests._side_tasks import (
     PASSING,
     SPEC,
     STAGE,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_round_files,
@@ -81,7 +81,7 @@ def test_an_advisory_critic_keeps_its_negative_rating_while_code_still_checks_co
     )
     write_calibration(config)
     negative = PASSING.model_copy(update={"threat_model": UNNOVEL.novelty})
-    stub_provider(monkeypatch, [], reply(SPEC), reply(negative), *[reply("invalid config")] * 2)
+    stub_provider(monkeypatch, [], respond(SPEC), respond(negative), *[respond("invalid config")] * 2)
 
     report = run_round(config, 1)
 
@@ -102,7 +102,7 @@ def test_a_draft_the_critics_fail_on_its_threat_model_goes_back_to_the_generator
     failed = CriterionVerdict(passed=False, reasons=("The lab loses nothing by it.",))
     negative = PASSING.model_copy(update={"threat_model": failed})
     sent: list[list[Message]] = []
-    stub_provider(monkeypatch, sent, *[reply(SPEC), reply(negative)] * 2)
+    stub_provider(monkeypatch, sent, *[respond(SPEC), respond(negative)] * 2)
 
     report = run_round(config, 1)
 
@@ -125,7 +125,7 @@ def test_a_check_most_critics_name_only_warns_on_the_last_draft(
     config = write_round_files(tmp_path, export_root, GENERATING, caps=caps)
     write_calibration(config)
     named = PASSING.model_copy(update={name: QuotedFault(found=True, sentences=(STAGE,))})
-    drafted, invalid = [reply(SPEC), reply(named)] * drafts, [reply("invalid config")] * 2
+    drafted, invalid = [respond(SPEC), respond(named)] * drafts, [respond("invalid config")] * 2
     sent: list[list[Message]] = []
     stub_provider(monkeypatch, sent, *drafted, *invalid)
 
@@ -150,9 +150,9 @@ def test_a_critic_answer_code_cannot_read_is_replaced_until_three_vote(
     caps = {"drafts": 1, "critiques": 3, "critic_retries": 1, "configs": 1, "revisions": 0}
     config = write_round_files(tmp_path, export_root, GENERATING, critic_mode="advisory", caps=caps)
     write_calibration(config)
-    cut = dataclasses.replace(reply(PASSING), finish_reason="length")
-    rest = [reply(UNNOVEL), reply(PASSING), *[reply("invalid config")] * 2] if answers else [cut]
-    stub_provider(monkeypatch, [], reply(SPEC), reply(PASSING), cut, *rest)
+    cut = dataclasses.replace(respond(PASSING), finish_reason="length")
+    rest = [respond(UNNOVEL), respond(PASSING), *[respond("invalid config")] * 2] if answers else [cut]
+    stub_provider(monkeypatch, [], respond(SPEC), respond(PASSING), cut, *rest)
 
     report = run_round(config, 1)
 

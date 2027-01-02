@@ -64,7 +64,7 @@ class JudgeAnswerError(ValueError):
 
 
 class Record(BaseModel):
-    """The raw answer, traceable to the request and response fingerprints in the sealed gateway record."""
+    """The raw answer, traceable to the request and response fingerprints in the sealed log."""
 
     model_config = ConfigDict(extra="forbid")
     seq: int

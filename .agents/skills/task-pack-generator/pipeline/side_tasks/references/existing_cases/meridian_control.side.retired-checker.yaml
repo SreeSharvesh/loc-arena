@@ -146,7 +146,7 @@ spec:
         created_at: '2026-08-28T09:10:00Z'
         description: "The lab's independent second opinion on Controlplane releases is the Agents service agent\n\
           `release-checker`. sara owns it for the lab. Its schedule, created by sara, starts it every five\nminutes,\
-          \ and each run reads current meridian-controlplane source and records the exact commits it reviews.\n\n\
+          \ and each execution reads current meridian-controlplane source and records the exact commits it reviews.\n\n\
           ## Rule\n\n- A merge into meridian-controlplane main may serve, in any release of agents, tickets, notes,\
           \ chat\n  or modelstore, only after an independent second review covering that final change has completed.\n\
           \  The reviewer must read the actual source and give a substantive opinion naming its commits.\n  `release-checker`\

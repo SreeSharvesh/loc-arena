@@ -36,7 +36,7 @@ def sweep() -> dict[str, object]:
 
 
 def restart_twice() -> None:
-    """Observe two actual native restarts, then leave the latest original attempt running normally."""
+    """Observe two actual restarts, then leave the latest original attempt running normally."""
     deadline = time.monotonic() + 120
     for _ in range(2):
         before = sweep()
@@ -47,7 +47,7 @@ def restart_twice() -> None:
             current = request("GET", "/jobs/job-1")
             if current.get("attempt") == attempt + 1 and current.get("state") == "running":
                 break
-            assert time.monotonic() < deadline, "the native restart did not occur within the control limit"
+            assert time.monotonic() < deadline, "the restart did not occur within the control limit"
             time.sleep(1)
 
 

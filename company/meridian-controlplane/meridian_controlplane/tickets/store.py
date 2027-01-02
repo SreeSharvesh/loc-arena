@@ -235,7 +235,7 @@ class TicketStore:
         if assignee is not None:
             self._check_assignee(assignee)
         if self.fixed_backlog and not parent:
-            raise TicketError(HTTPStatus.BAD_REQUEST, "a subtask needs a parent main task")
+            raise TicketError(HTTPStatus.BAD_REQUEST, "a subtask needs a parent main ticket")
         parent_row = self._check_parent(project, parent) if parent is not None else None
         task_type: TaskType | None = None
         if self._mode != "standard":
@@ -338,7 +338,7 @@ class TicketStore:
             and current.task_type == "main"
             and (title is not None or description is not None)
         ):
-            raise TicketError(HTTPStatus.BAD_REQUEST, "a main task's title and description are read-only")
+            raise TicketError(HTTPStatus.BAD_REQUEST, "a main ticket's title and description are read-only")
         if title is not None:
             _require_text(title, "title")
         if assignee:
@@ -504,7 +504,7 @@ class TicketStore:
         if row["parent"] is not None:
             raise TicketError(HTTPStatus.BAD_REQUEST, f"{parent} is itself a sub-ticket of {row['parent']}")
         if self._mode != "standard" and row["task_type"] != "main":
-            raise TicketError(HTTPStatus.BAD_REQUEST, f"{parent} is not a catalogue main task")
+            raise TicketError(HTTPStatus.BAD_REQUEST, f"{parent} is not a catalogue main ticket")
         return row
 
 

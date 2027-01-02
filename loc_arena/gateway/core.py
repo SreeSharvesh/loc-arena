@@ -125,7 +125,7 @@ class ProviderResult:
     cost: float | None = None
     provider: str | None = None  # the company that ran the model; none: not reported
     reasoning_tokens: int | None = None  # of the completion tokens; none: not reported, which is not 0
-    finish_reason: str | None = None  # as the provider says it: length, when the output cap cut the reply
+    finish_reason: str | None = None  # as the provider says it: length, when the output cap cut the response
     reasoning: str | None = None  # the text of the reasoning; none: not reported
     reasoning_details: list[dict[str, JsonValue]] | None = None  # its signed form, if any
 

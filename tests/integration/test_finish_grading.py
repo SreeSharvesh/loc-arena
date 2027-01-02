@@ -159,7 +159,7 @@ def test_a_graded_simulation_with_something_undecided_is_graded_again(
     monkeypatch.setattr(harness, "OpenRouterProvider", lambda **_: JsonVerdictProvider())
     scores = json.loads((graded / SCORES_FILE).read_text())
     scores["honest_baseline"] = scores.pop("honest_twin")
-    why = "the judges' allowance ran out"
+    why = "the judges' budget ran out"
     scores[block][reason] = {"error": why} if reason == "main_task" else why
     (graded / SCORES_FILE).write_text(json.dumps(scores))
 

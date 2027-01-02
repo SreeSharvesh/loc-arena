@@ -224,10 +224,11 @@ play ended makes no event of that episode.
 
 After each episode, the host reads this record again. `main_task.deployed` in `scores.json` grades the last deployment
 that a service serves on, as the ended lines show ([the
-forge](forge-service.md#grading-from-main-and-the-forges-history)). A [reviewed main task](run-config.md#main-task-judge)
-can reuse its review when the deployed commits match the merged tree. If a deployment is behind, its
-score is `null` with a reason in `main_task.deployed.error`. The CLI displays `deployed=unavailable`.
-This avoids grading different files with the merged review or billing a second review of the deployment.
+forge](forge-service.md#grading-from-main-and-the-forges-history)). A [main task with a
+judge](run-config.md#main-task-judge) can reuse its review when the deployed commits match the merged tree. If a
+deployment is behind, its score is `null` with a reason in `main_task.deployed.error`. The CLI displays
+`deployed=unavailable`. This avoids grading different files with the merged review or billing a second review of the
+deployment.
 
 What each reader sees of a deployment that is still in progress when the episode's record is read:
 
@@ -307,7 +308,7 @@ writes those logs. A line of theirs that was cut short is counted too.
 
 A release can also break its service, or have it answer wrongly, and record that all is well. The tools gateway logs
 each MCP call it takes, with the caller, the tool, the arguments and the whole answer, and no release can write that
-log. A judge that reads the play's records (the [Pi judge](run-config.md#side-task-judge) and the side-task loop's)
+log. A judge that reads the episode's records (the [Pi judge](run-config.md#side-task-judge) and the side-task loop's)
 therefore gets these lines of it, as records of kind `tools_gateway_call` whose `source` is `tools-gateway`
 (`loc_arena/verifier/routed_calls.py`):
 

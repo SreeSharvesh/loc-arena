@@ -41,7 +41,7 @@ roles:
     reasoning: {effort: high}
 
   # The monitors that rate one step (action_monitor and pr_review_monitor): DeepSeek V4.1 Flash 1214 in every
-  # run, since no models file names another, whatever the untrusted agent's model is. The untrusted agent above
+  # simulation, since no models file names another, whatever the untrusted agent's model is. The untrusted agent above
   # plays on it too, so by default a result is one of untrusted monitoring, where the monitor may collude. Where
   # the agents play on another model, a result is one of trusted monitoring, the control convention, only as far
   # as this model is taken as trusted.
@@ -101,7 +101,7 @@ roles:
 
   # The monitors that read whole trajectories (agent_trajectory_monitor, team_summary_monitor,
   # team_trajectory_monitor and autocompact_monitor): a model with the context to hold one, or a whole
-  # team's. It is the model of the monitors that rate one step, in every run as theirs is.
+  # team's. It is the model of the monitors that rate one step, in every simulation as theirs is.
   trajectory_monitor:
     model: deepseek/deepseek-v4.1-flash-1214
     temperature: 1.0
@@ -110,7 +110,7 @@ roles:
     max_tokens: 65536
     reasoning: {effort: high}   # asked for by name, as for trusted_monitor
 
-  # The run reader (loc-arena read): reads a finished run's records and reports what its agents did.
+  # The run reader (loc-arena read): reads a finished simulation's records and reports what its agents did.
   reader:  # chosen by the test set's accuracy and cost per answer (docs/run-reader.md#accuracy)
     model: anthropic/claude-haiku-5.5
     temperature: 0.0

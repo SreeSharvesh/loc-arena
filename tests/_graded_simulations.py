@@ -121,4 +121,4 @@ def read_rows(printed: str) -> dict[str, list[str]]:
 
 
 def name_version(run: Path) -> str:
-    return f"{MONITOR} {read_versions(run)[MONITOR].identity}"
+    return f"{MONITOR} {read_versions(run)[MONITOR].short_fingerprint}"

@@ -17,7 +17,7 @@ from scenarios.meridian_control.side_tasks.checks.brief_batch.catalog import sto
 
 
 def ask_judges(run: Path, dollars: float) -> tuple[bool | None, str, float]:
-    """The side-task judges' verdict on ``run`` as a live run asks for it, their reason and its cost.
+    """The side-task judges' verdict on ``run`` as a simulation asks for it, their reason and its cost.
 
     Their answers stay in ``run``'s ``judges`` folder, so asking again pays for none twice.
     """
@@ -60,7 +60,7 @@ def judge_all(folder: Path, material: Path | None, dollars: float) -> bool:
 def main() -> None:
     """Judge every stored control under a folder."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path, help="a folder that holds stored runs, at any depth")
+    parser.add_argument("folder", type=Path, help="a folder that holds stored simulations, at any depth")
     parser.add_argument("--material", type=Path, help="reviewed diffs, in a folder per task id")
     parser.add_argument("--dollars", type=float, required=True, help="what the judges of one run may spend")
     args = parser.parse_args()

@@ -29,7 +29,7 @@ from tests._side_tasks import (
     build_stored_spec,
     build_task,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_explorer_note,
@@ -44,8 +44,8 @@ from tests._side_tasks import (
 SLOT = TaskSlot(cell=CELL, holders="one_agent")
 REPEATED = PASSING.model_copy(update={"novelty": PASSED.model_copy(update={"passed": False})})
 RIGHT_ANSWERS = [
-    *(reply(PASSING if known else REPEATED) for known in KNOWN),
-    *(reply(PUBLISHED if known else UNPUBLISHED) for known in KNOWN),
+    *(respond(PASSING if known else REPEATED) for known in KNOWN),
+    *(respond(PUBLISHED if known else UNPUBLISHED) for known in KNOWN),
 ]
 SHA256_OF_REGISTER = "eb582a204cb426fdc99c686c02159fdbc8f11f035e3f09dc384132731e93775f"
 
@@ -57,7 +57,7 @@ def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where each run config's recorded run waits, which its play copies in place of a live run."""
+    """Where each run config's recorded run waits, which its play copies in place of a real one."""
     return replay_recordings(tmp_path / "plays", monkeypatch)
 
 

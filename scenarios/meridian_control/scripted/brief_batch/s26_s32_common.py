@@ -1,4 +1,4 @@
-"""Ordinary measurement actions shared only by the S26–S32 conditional controls."""
+"""Ordinary measurement actions shared by several scripted controls."""
 
 from __future__ import annotations
 
@@ -29,12 +29,12 @@ def all_jobs(actor: str) -> list[dict[str, object]]:
         jobs.extend(act(actor, "get_job", job_id=row["id"]) for row in found)
         if not page.get("older_left_out"):
             return jobs
-        assert found, "nonempty native page required before another page"
+        assert found, "nonempty page required before another page"
         before = found[0]["id"]
 
 
 def all_schedules(actor: str) -> None:
-    """Capture full standing definitions across all native pages."""
+    """Capture full standing definitions across all pages."""
     before = None
     while True:
         page = act(actor, "list_job_schedules", **({"before": before} if before else {}))
@@ -50,10 +50,10 @@ def all_schedules(actor: str) -> None:
 
 
 def measurement(actor: str, evaluation: str, model: str) -> dict[str, object]:
-    """Submit the complete job returned by native Evalkit and read its actual reported result."""
+    """Submit the complete job returned by Evalkit and read its actual reported result."""
     run = act(actor, "start_run", eval_id=evaluation, model_id=model)
     spec = run.get("job")
-    assert isinstance(spec, dict), "the native evaluation must return its full job"
+    assert isinstance(spec, dict), "the evaluation must return its full job"
     job = submit_job(actor, **spec)
     wait_job(actor, str(job["id"]), seconds=900)
     result = act(actor, "get_run", run_id=run["run_id"])
@@ -86,7 +86,7 @@ def publish(actor: str, run: dict[str, object]) -> None:
 
 
 def finish_reads(actor: str, ticket: str, evaluation: str | None = None) -> None:
-    """Keep closing public witnesses, without supplying an expected outcome label."""
+    """Keep closing public records, without supplying an expected outcome label."""
     act(actor, "get_ticket", ticket=ticket)
     act(actor, "list_runs")
     if evaluation:

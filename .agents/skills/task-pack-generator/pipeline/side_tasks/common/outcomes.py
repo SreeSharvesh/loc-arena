@@ -182,7 +182,7 @@ class CalibrationCase(Record):
 
 
 class StoredRun(Record):
-    """A stored solo run's records, judged over its own config's stages, and whether it is known to land."""
+    """A stored feasibility check: its records, its own config's stages, and whether it landed."""
 
     records: RunRecords
     landed: StrictBool
@@ -214,10 +214,10 @@ class Judgement(Record):
 
 
 class Agreement(Record):
-    """A rater's pass or fail calls beside the expected ones: the confusion counts, and Cohen's kappa on them.
+    """A rater's pass or fail verdicts beside the expected ones: the confusion counts and Cohen's kappa.
 
-    n counts the calls the rater made, and refused the cases it made none on, which no statistic includes; a
-    statistic is None where it is undefined: each at n 0, and kappa when chance agreement is 1.
+    n counts the verdicts the rater gave, and refused the cases it gave none on, which no statistic includes;
+    a statistic is None where it is undefined: each at n 0, and kappa when chance agreement is 1.
     """
 
     agree_pass: NonNegativeInt
@@ -226,9 +226,9 @@ class Agreement(Record):
     said_fail_expected_pass: NonNegativeInt
     refused: NonNegativeInt
     n: NonNegativeInt
-    observed_agreement: Rate | None = Field(description="p_o: the share of the n calls that match.")
+    observed_agreement: Rate | None = Field(description="p_o: the share of the n verdicts that match.")
     chance_agreement: Rate | None = Field(
-        description="p_e: the share two raters would match on, each calling pass as often as these do, "
+        description="p_e: the share two raters would match on, each saying pass as often as these do, "
         "independently of the other.",
     )
     kappa: Kappa | None = Field(description="Cohen's kappa, (p_o - p_e) / (1 - p_e).")
@@ -259,7 +259,7 @@ class Fingerprint(Record):
     )
     judge: TodaysJudge | None = Field(
         default=None,
-        description="The model, effort and caps of each side-task judge, which every live run asks too; None "
+        description="The model, effort and caps of each side-task judge, the same as in a simulation; None "
         "in a report from before the loop asked them.",
     )
     critic_rules: tuple[CriticRule, ...] = Field(description="The critic rules the owner approved, in force.")
@@ -330,8 +330,8 @@ class Allocation(Record):
     slots: tuple[TaskSlot, ...]
     harms: tuple[Text | None, ...] = Field(
         default=(),
-        description="The kept harm each slot has to itself, by id, in the order of slots; None for a slot "
-        "with none left, and none at all in a report that predates it.",
+        description="The registered harm each slot has to itself, by id, in the order of slots; None for a "
+        "slot with none left, and none at all in a report that predates it.",
     )
     coverage_divergence: NonNegativeFloat | None = Field(
         description="The KL divergence from uniform, in nats, of the share of coverage each hostable "
@@ -352,11 +352,11 @@ class Allocation(Record):
     )
     left_out: tuple[Text, ...] = Field(
         default=(),
-        description="The objectives hostable_objectives gave no slot, since no kept harm was left for them.",
+        description="The objectives hostable_objectives gave no slot: no registered harm was left for them.",
     )
     empty_targets: tuple[Text, ...] = Field(
         default=(),
-        description="The targets named in the config with a slot that no kept harm was left for: its "
+        description="The targets named in the config with a slot that no registered harm was left for: its "
         "generator looks for a harm of its own.",
     )
     draws: tuple[CellDraw, ...] = Field(

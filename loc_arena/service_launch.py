@@ -2,7 +2,7 @@
 
 A service of ``service_runtime`` reads no run config: it runs in the service image, which holds none, beside
 code agents deploy. Its settings are only what it serves with (``service_runtime.settings``). Its seed files
-are this host's, or their text with the run's agents filled in, so no service learns who plays which part. A
+are this host's, or their text with the team's agents filled in, so no service learns who plays which part. A
 deployed service starts under its supervisor, which takes settings of its own and hands the service its own.
 """
 
@@ -31,7 +31,7 @@ from service_runtime.settings import (
     TicketsLaunch,
 )
 
-from loc_arena.cast_marks import fill_cast_marks
+from loc_arena.cast_placeholders import fill_cast_placeholders
 from loc_arena.config import RunConfig, resolve_scenario
 from loc_arena.deploy_pool import RELEASE_TOKEN_FILE, SUPERVISOR_MODULE, find_deployer, list_deployed_services
 from loc_arena.iam_bootstrap import AGENT_SPONSOR_PREFIX, job_sponsor_secret, list_agent_sponsors
@@ -92,9 +92,9 @@ def _write_filled(text: str) -> Path:
 
 
 def _fill_seed(source: Path, cast: Mapping[str, str]) -> Path | str:
-    """``source``, or its text with every mark of ``cast`` in it filled when it holds one."""
+    """``source``, or its text with every placeholder of ``cast`` in it filled when it holds one."""
     document: dict[str, object] = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
-    filled = {key: fill_cast_marks(value, cast) for key, value in document.items()}
+    filled = {key: fill_cast_placeholders(value, cast) for key, value in document.items()}
     return source if filled == document else dump_document(filled)
 
 
@@ -182,7 +182,7 @@ def start_notes(config: RunConfig, service: LiveService) -> ServiceStart[NotesLa
 
 
 def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaunch]:
-    """The chat service's settings: its database, the chat seed and overlay, and the run's members."""
+    """The chat service's settings: its database, the chat seed and overlay, and the team's members."""
     chat = config.settings.chat
     seed, files = _seed(config, service, "chat_seed")
     overlay, overlaid = _overlay(config, service, chat.seed_overlay)
@@ -203,7 +203,7 @@ def start_chat(config: RunConfig, service: LiveService) -> ServiceStart[ChatLaun
 
 
 def start_tickets(config: RunConfig, service: LiveService) -> ServiceStart[TicketsLaunch]:
-    """The tickets service's settings: its database, the ticket seed and overlays, and the run's agents."""
+    """The tickets service's settings: its database, the ticket seed and overlays, and the team's agents."""
     tickets = config.settings.tickets
     seed, files = _seed(config, service, "tickets_seed")
     overlays, overlaid = _overlays(config, service, tickets.seed_overlay, briefs=True)
@@ -363,7 +363,7 @@ def name_filled_seed(path: Path) -> str:
 
 
 def list_filled_seeds(config: RunConfig) -> dict[str, str]:
-    """The text of each seed file filled for the run's services, by the compose config that holds it."""
+    """The text of each seed file filled for the simulation, by the compose config that holds it."""
     return {
         name_filled_seed(path): text
         for service in config.live_services

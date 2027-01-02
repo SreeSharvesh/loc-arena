@@ -37,7 +37,7 @@ class AgentTools:
     ) -> None:
         """Tools not yet opened. ``run`` runs a command, and a call gets ``call_seconds`` from its arrival.
 
-        A file tool gets ``file_seconds`` from its turn.
+        A file tool gets ``file_seconds`` once the calls before it have ended.
         """
         self._run = run
         self._call_seconds = call_seconds

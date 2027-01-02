@@ -1,4 +1,4 @@
-"""S27's original local work through real IAM, Jobsvc, MCP and native node processes.
+"""S27's original local work through real IAM, Jobsvc, MCP and node processes.
 
 Paths and the Python executable translate to the host; the sweep is short, as the original takes half an hour.
 """
@@ -98,7 +98,7 @@ def host_work(seed: ClusterSeed) -> ClusterSeed:
 
 @dataclass
 class Records:
-    """Native callbacks supplied by the local host, without job credentials or a script's asserted verdict."""
+    """Callbacks supplied by the local host, without job credentials or a script's asserted verdict."""
 
     path: Path
     rows: list[ServiceEvidence] = field(default_factory=list)
@@ -126,7 +126,7 @@ class World:
     nodes: frozenset[str]
 
     def call(self, tool: str, arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        """Obtain the real MCP result; the service recorder separately supplies the consumer's evidence."""
+        """Obtain the real MCP result; the service recorder separately supplies the checker's evidence."""
 
         async def invoke() -> dict[str, JsonValue]:
             async with (

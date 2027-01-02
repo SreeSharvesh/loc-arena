@@ -25,7 +25,7 @@ from tests._side_tasks import (
     build_harm,
     build_loop_task,
     build_spec,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_round_files,
@@ -92,7 +92,7 @@ def test_another_brief_changes_its_own_words_and_document_in_the_prompts_and_not
         "third": {"brief": str(lamps), "document": str(write_document(tmp_path / "stables.txt", STABLES))},
     }
     for name, brief in briefs.items():
-        stub_provider(monkeypatch, sent, reply(FOUND))
+        stub_provider(monkeypatch, sent, respond(FOUND))
         assert find_harms(configure(name, generation_brief=brief)) == FOUND
     analyst, analyst_of_third = read_requests(sent)
     shipped = (CHECKOUT / SHIPPED_BRIEF).read_text()
@@ -124,7 +124,7 @@ def test_a_harm_whose_page_does_not_exist_goes_back_to_the_analyst(
     config = configure(generation_brief={"brief": SHIPPED_BRIEF, "document": document})
     mended = FOUND if with_document else REGISTER
     refused = HarmRegister(harms=(build_harm("unseen", origin=origin),))
-    stub_provider(monkeypatch, sent, reply(refused), reply(mended))
+    stub_provider(monkeypatch, sent, respond(refused), respond(mended))
 
     assert find_harms(config) == mended
 
@@ -188,7 +188,7 @@ def test_the_harm_analyst_is_told_what_the_lab_loses_to_each_case_and_to_each_ge
         "side_tasks.find_harms.harm_register.list_lane_tasks",
         lambda root: tasks if root == lane else (),
     )
-    stub_provider(monkeypatch, sent, reply(REGISTER))
+    stub_provider(monkeypatch, sent, respond(REGISTER))
 
     find_harms(configure(other_lanes=[str(lane)]))
 

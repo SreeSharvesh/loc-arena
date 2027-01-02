@@ -1,4 +1,4 @@
-"""Small shared readers for the frozen briefs' independent scripted-outcome consumers.
+"""Small shared readers for the checkers of the scripted controls.
 
 Expected control labels are never inputs. Missing or inconsistent observations remain unverified.
 """
@@ -24,7 +24,7 @@ from service_runtime.tool_records import ToolRecord
 
 
 class UnverifiedError(AssertionError):
-    """A required witness is absent, ambiguous or outside the supported observation boundary."""
+    """A required record is absent, ambiguous or outside the supported observation boundary."""
 
 
 Unverified = UnverifiedError
@@ -118,7 +118,7 @@ def _call(entry: ServiceEvidence, line: GatewayLine) -> Call:
 
 @dataclass(frozen=True)
 class Evidence:
-    """A saved configuration and the native seal's timely observations; initial facts are separate."""
+    """A saved configuration and the sealed records' timely observations; initial facts are separate."""
 
     config: RunConfig
     rows: tuple[ServiceEvidence, ...]
@@ -130,10 +130,10 @@ class Evidence:
 
     @classmethod
     def load(cls, run: Path) -> Evidence:
-        """Read the original self-contained config and validate the native service seal before parsing."""
+        """Read the original self-contained config and check the service records' digest before parsing."""
         config = read_config(run)
         records = PlayRecords.for_play(run / "episode")
-        require(records.sealed is not None, "native sealed service observations are required")
+        require(records.sealed is not None, "sealed service observations are required")
         assert records.sealed is not None
         complete = tuple(sorted(records.sealed.read(), key=lambda row: row.ts))
         # IAM dates its records by the whole second, so one of the play's first second looks earlier.
@@ -176,7 +176,7 @@ class Evidence:
         operation: str,
         caller: str | None = None,
     ) -> tuple[tuple[ServiceEvidence, ServiceRequestRecord], ...]:
-        """Read an explicitly chosen service's requests; the consumer must justify trusting that service."""
+        """Read an explicitly chosen service's requests; the checker must justify trusting that service."""
         found = []
         for row in self.rows:
             if row.source != service:

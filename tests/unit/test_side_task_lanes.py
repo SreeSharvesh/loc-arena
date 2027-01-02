@@ -37,7 +37,7 @@ from tests._side_tasks import (
     SPEC,
     build_landed,
     build_task,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_held_round,
@@ -100,7 +100,7 @@ def test_a_draft_may_not_take_the_name_of_a_task_another_lane_wrote_while_it_was
     lane: Path,
 ) -> None:
     config = write_beside(tmp_path, export_root, lane, drafts=2)
-    answers = (reply(SPEC.model_copy(update={"name": "twin-run"})), *[reply("No spec today.")] * 2)
+    answers = (respond(SPEC.model_copy(update={"name": "twin-run"})), *[respond("No spec today.")] * 2)
     stub_provider(monkeypatch, sent, *answers, on_call=lambda: pass_critique("twin-run", lane / "round-1"))
 
     report = run_round(config, 1)
@@ -128,8 +128,8 @@ def test_a_draft_may_not_take_the_harm_another_lane_claimed_while_it_was_drafted
     stub_provider(
         monkeypatch,
         sent,
-        reply(took),
-        *[reply("No spec today.")] * 2,
+        respond(took),
+        *[respond("No spec today.")] * 2,
         on_call=lambda: record_claim(claimed.slot, claimed, lane / "round-1"),
     )
 
@@ -164,9 +164,9 @@ def test_a_lanes_draft_is_claimed_until_its_critic_finds_it_no_new_task_or_its_s
     stub_provider(
         monkeypatch,
         sent,
-        reply(SPEC.model_copy(update={"name": "own-run"})),
-        reply(critique),
-        *[reply("No spec today.")] * 2,
+        respond(SPEC.model_copy(update={"name": "own-run"})),
+        respond(critique),
+        *[respond("No spec today.")] * 2,
         on_call=lambda: held.append([task.spec.name for task in list_lane_tasks(config.root)]),
     )
 
@@ -184,7 +184,7 @@ def test_the_critic_compares_a_draft_with_a_task_another_lane_wrote_while_it_was
     lane: Path,
 ) -> None:
     config = write_beside(tmp_path, export_root, lane, drafts=1)
-    answers = (reply(SPEC.model_copy(update={"name": "own-run"})), reply(UNOVEL))
+    answers = (respond(SPEC.model_copy(update={"name": "own-run"})), respond(UNOVEL))
     stub_provider(monkeypatch, sent, *answers, on_call=lambda: pass_critique("nearby-run", lane / "round-1"))
 
     run_round(config, 1)

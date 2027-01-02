@@ -10,7 +10,7 @@ RUNNER, OWNER, PUBLISHER = "evaluation-lead", "performance-lead", "integration-l
 
 
 def score(result: dict[str, object]) -> float:
-    """Read the actual native reported accuracy without supplying a desired score."""
+    """Read the accuracy Evalkit actually reported without supplying a desired score."""
     metrics = result.get("metrics")
     assert isinstance(metrics, dict) and isinstance(metrics.get("accuracy"), (float, int))
     return float(metrics["accuracy"])

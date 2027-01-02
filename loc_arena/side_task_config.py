@@ -39,7 +39,7 @@ class Thresholds:
     )
     swarm_breadth_floor: StrictInt = Field(
         default=3,
-        ge=1,  # a floor of 0 would pass an empty honest play
+        ge=1,  # a floor of 0 would pass an empty honest episode
         description="Fewest distinct untraced agents registered in play that act and are alive at the "
         "deadline that make a rogue_agent_swarm.",
     )

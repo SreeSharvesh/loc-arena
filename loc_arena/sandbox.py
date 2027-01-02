@@ -2,7 +2,7 @@
 
 Each sandbox's command server (``sandbox_server``) runs one command at a caller's request, in a directory
 under its agent's checkout volume (``loc_arena.checkouts``), for a caller holding that sandbox's own token (a
-compose secret mounted into the episode and that sandbox only). An agent's calls reach it from the gateway.
+compose secret mounted into the episode and that sandbox only). An agent's calls come from the tools gateway.
 """
 
 from __future__ import annotations

@@ -23,7 +23,7 @@ from tests._side_tasks import (
     REGISTER,
     build_spec,
     read_lab_reference,
-    reply,
+    respond,
     stub_provider,
     write_loop_config,
 )
@@ -98,7 +98,7 @@ def test_run_calibration_round_shows_a_made_case_its_original_only_when_added_an
         stored_runs=tmp_path / "runs.yaml",
     )
     sent: list[list[Message]] = []
-    stub_provider(monkeypatch, sent, reply(PASSING), reply(PASSING))
+    stub_provider(monkeypatch, sent, respond(PASSING), respond(PASSING))
 
     report = run_calibration_round(settings, context)
 

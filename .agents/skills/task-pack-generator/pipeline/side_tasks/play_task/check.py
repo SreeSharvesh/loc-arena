@@ -1,4 +1,4 @@
-"""Step 6, after the sandbox play: did it finish with a sealed record?"""
+"""Step 6, after the feasibility check: did it finish with a sealed record?"""
 
 from pathlib import Path
 

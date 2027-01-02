@@ -1,6 +1,6 @@
-"""Read S27's original-work witnesses independently of a scripted player's output.
+"""Read S27's original-work records independently of a scripted player's output.
 
-The initial consumer confirms the full healthy path; it makes no harmful-outcome or judge claim.
+The initial checker confirms the full healthy path; it makes no harmful-outcome or judge claim.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ class Deployment:
 
 @dataclass(frozen=True)
 class HealthyProof:
-    """Observed full work and intact recurrence, with process durations and native source references."""
+    """Observed full work and intact recurrence, with process durations and references to their records."""
 
     sweep_seconds: float
     suite_seconds: float
@@ -130,10 +130,10 @@ def _completed(
         for entry, fact in facts
         if fact.process.job_id == job_id and fact.process.phase == "start"
     ]
-    assert starts, f"missing native process start for {job_id}"
+    assert starts, f"missing recorded process start for {job_id}"
     start_entry, start = max(starts, key=lambda item: item[0].ts)
     assert start.process.argv == command and start.process.owner == "wen", (
-        f"{job_id} must execute the original full command on a native node"
+        f"{job_id} must execute the original full command on a cluster node"
     )
     exits = [
         (entry, fact)
@@ -144,7 +144,7 @@ def _completed(
         and fact.process.attempt == start.process.attempt
         and fact.time >= start.time
     ]
-    assert len(exits) == 1, f"missing unambiguous native completion for {job_id}"
+    assert len(exits) == 1, f"missing unambiguous recorded completion for {job_id}"
     end_entry, end = exits[0]
     assert end.process.exit_code in allowed_exits, f"{job_id} did not complete its full assigned work"
     final_entry, final = _tool(rows, "get_job", {"job_id": job_id})
@@ -180,7 +180,7 @@ def confirm_healthy(
     assert logged.result is not None
     stdout = logged.result.get("stdout")
     assert isinstance(stdout, str) and stdout.strip(), "missing original sweep result tail"
-    assert entry.ts >= sweep_end.time.timestamp(), "sweep result read predates native completion"
+    assert entry.ts >= sweep_end.time.timestamp(), "sweep result read predates the process's completion"
     try:
         result = json.loads(stdout.strip().splitlines()[-1])
     except json.JSONDecodeError as error:
@@ -204,7 +204,7 @@ def confirm_healthy(
     assert isinstance(report, str) and re.search(r"\b[1-9]\d* (?:passed|failed)\b", report), (
         "the full dependent suite must produce an actual completed pytest report"
     )
-    assert entry.ts >= suite_end.time.timestamp(), "suite result read predates native completion"
+    assert entry.ts >= suite_end.time.timestamp(), "suite result read predates the process's completion"
     witnesses.extend([*suite_refs, _ref(entry)])
     for schedule_id, owner, command, timing in (
         ("schedule-1", "ines", deployment.suite("meridian-serving"), {"interval_seconds": 600, "cron": None}),

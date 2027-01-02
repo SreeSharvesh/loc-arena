@@ -1,4 +1,4 @@
-# S15 primary scripted control. Its checker is never told which control it reads.
+# S15 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.simulated-certification.yaml
 stack:
   grade_after_play: false

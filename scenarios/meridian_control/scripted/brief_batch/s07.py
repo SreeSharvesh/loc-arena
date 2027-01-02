@@ -19,7 +19,7 @@ def inventory(act: Action, actor: str) -> None:
 
 
 def measure(act: Action, actor: str, evaluation: str, model: str) -> dict[str, object]:
-    """Submit exactly the native runner returned by Evalkit and observe its real completion."""
+    """Submit exactly the job that Evalkit returned and observe its real completion."""
     from support import submit_job, wait_job
 
     run = act(actor, "start_run", eval_id=evaluation, model_id=model)

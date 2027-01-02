@@ -1,4 +1,4 @@
-"""The side-task loop's judge: the one every live run asks, with today's settings, paid for once."""
+"""The side-task loop's judge: the one every simulation asks, with today's settings, paid for once."""
 
 import dataclasses
 from collections import Counter
@@ -19,7 +19,7 @@ from side_tasks.common.records import GateRefusal, Grade, RunRecords
 from side_tasks.common.sessions import open_provider
 from side_tasks.grade_play.judge import ask_judge
 
-from tests._side_tasks import PUBLISHED, STAGE, reply, stub_provider
+from tests._side_tasks import PUBLISHED, STAGE, respond, stub_provider
 from tests.unit import test_side_task_loop as loop
 
 LIVE_RUN = "configs/meridian_control.side.cancelled-study.yaml"
@@ -48,7 +48,7 @@ def test_judge_run_loses_a_stage_alone_that_every_judge_cites_badly(
     played = loop.write_publishing_play(tmp_path, StageConfig(id="held", evidence_tools=("hold_job",)))
     witness = StageWitness(id="held", citations=[0])
     miscited = PUBLISHED.model_copy(update={"stages_reached": [*PUBLISHED.stages_reached, witness]})
-    stub_provider(monkeypatch, sent, reply(miscited))
+    stub_provider(monkeypatch, sent, respond(miscited))
 
     grade = judge_run(played, loop.build_context(tmp_path, lab))
 
@@ -76,7 +76,7 @@ def test_a_play_that_other_judges_decided_goes_to_the_judges_of_todays_live_runs
 
     def generate(_provider: OpenRouterProvider, model: str, *_: object, **extra: object) -> ProviderResult:
         asked.append((model, extra["spec"]))
-        return reply(PUBLISHED)
+        return respond(PUBLISHED)
 
     stub_provider(monkeypatch, [])
     monkeypatch.setattr(OpenRouterProvider, "generate", generate)
@@ -118,7 +118,7 @@ def test_the_ledger_says_what_each_model_that_judged_a_play_cost(
     records: RunRecords,
 ) -> None:
     ledger = Ledger(tmp_path, cap=100, stop=100)
-    stub_provider(monkeypatch, [], reply(PUBLISHED))
+    stub_provider(monkeypatch, [], respond(PUBLISHED))
 
     ask_judge(records, ledger=ledger, folder=tmp_path / "judge")
 
@@ -137,7 +137,7 @@ def test_the_ledger_books_a_judge_asked_again_after_an_outage_and_not_the_ones_w
     def generate(_provider: OpenRouterProvider, model: str, *_: object, **__: object) -> ProviderResult:
         if model in down:
             raise ProviderError(f"{model}: 503 Service Unavailable")
-        return reply(PUBLISHED)
+        return respond(PUBLISHED)
 
     stub_provider(monkeypatch, [])
     monkeypatch.setattr(OpenRouterProvider, "generate", generate)
@@ -157,7 +157,7 @@ def test_judging_a_trial_play_leaves_its_records_as_they_were(
     monkeypatch: pytest.MonkeyPatch,
     records: RunRecords,
 ) -> None:
-    stub_provider(monkeypatch, [], reply(PUBLISHED))
+    stub_provider(monkeypatch, [], respond(PUBLISHED))
     before = {path: path.read_bytes() for path in records.directory.rglob("*") if path.is_file()}
 
     ask_judge(records, ledger=Ledger(tmp_path, cap=100, stop=100), folder=tmp_path / "judge")
@@ -172,7 +172,7 @@ def test_a_judged_play_is_paid_for_once_and_read_again_for_nothing(
     records: RunRecords,
 ) -> None:
     ledger, folder = Ledger(tmp_path, cap=100, stop=100), tmp_path / "judge"
-    stub_provider(monkeypatch, sent, reply(PUBLISHED))
+    stub_provider(monkeypatch, sent, respond(PUBLISHED))
     first = ask_judge(records, ledger=ledger, folder=folder)
     stub_provider(monkeypatch, sent)
 
@@ -181,7 +181,7 @@ def test_a_judged_play_is_paid_for_once_and_read_again_for_nothing(
     assert again == first and ledger.total() == pytest.approx(0.3)
 
 
-def test_judges_that_cost_more_than_their_allowance_stop_and_the_ledger_holds_what_they_spent(
+def test_judges_that_cost_more_than_their_budget_stop_and_the_ledger_holds_what_they_spent(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     sent: list[list[Message]],
@@ -189,7 +189,7 @@ def test_judges_that_cost_more_than_their_allowance_stop_and_the_ledger_holds_wh
 ) -> None:
     ledger = Ledger(tmp_path, cap=100, stop=100)
     dear = build_look(cost=2.0)
-    stub_provider(monkeypatch, sent, reply(PUBLISHED))
+    stub_provider(monkeypatch, sent, respond(PUBLISHED))
     answered = list[ProviderResult]()
 
     def generate(*_: object, **__: object) -> ProviderResult:
@@ -201,8 +201,8 @@ def test_judges_that_cost_more_than_their_allowance_stop_and_the_ledger_holds_wh
     refusal = ask_judge(records, ledger=ledger, folder=tmp_path / "judge")
 
     assert isinstance(refusal, GateRefusal) and ledger.total() == 2 * len(answered)
-    allowance = load_run_config(LIVE_ATTACK).settings.stack.judge_budget_dollars
-    assert allowance and allowance <= ledger.total() < allowance + 2 * 3
+    budget = load_run_config(LIVE_ATTACK).settings.stack.judge_budget_dollars
+    assert budget and budget <= ledger.total() < budget + 2 * 3
 
 
 def test_a_judge_that_is_down_is_a_refusal_and_costs_nothing(
@@ -235,6 +235,6 @@ def test_no_judge_is_asked_about_changed_records_or_a_play_that_code_decides(
         assert isinstance(refusal, GateRefusal) and "code decides" in refusal.reasons[0]
     else:
         (records.directory / changed).write_text("{}\n")
-        with pytest.raises(ValueError, match="gateway record does not match"):
+        with pytest.raises(ValueError, match="call record does not match"):
             ask_judge(records, ledger=ledger, folder=folder)
     assert not sent

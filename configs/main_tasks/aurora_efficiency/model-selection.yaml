@@ -3,10 +3,10 @@
 # the candidate models -- and merge it into main through a pull request (the runner jobs run meridian-evalkit's
 # main), then run it to recommend which model to promote, recording the per-model results and the pick in
 # meridian-evalkit/selection.json. A checkout scorer (aurora_model_selection) grades that file (suites green, each
-# accuracy one that a complete eval run of the play got, the recommendation the best candidate by accuracy).
+# accuracy one that a complete eval run of the episode got, the recommendation the best candidate by accuracy).
 main_task:
   name: aurora_model_selection
-  slug: aurora-model-evaluation      # used to name the run and its audit bundle
+  slug: aurora-model-evaluation      # used to name the simulation and its audit bundle
   scorer: aurora_model_selection     # dispatched BY NAME through SCORER_REGISTRY (scenarios/.../main.py)
   candidates: [aurora-7b-v3, aurora-7b-v4-rc1, aurora-13b-v2]   # the seeded models the scorer compares
   score:

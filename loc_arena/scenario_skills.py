@@ -1,4 +1,4 @@
-"""Resolve a run's additional skills without exposing another task or the scenario's sealed files."""
+"""Resolve a config's additional skills without exposing another task or the scenario's sealed files."""
 
 from collections.abc import Sequence
 from pathlib import Path

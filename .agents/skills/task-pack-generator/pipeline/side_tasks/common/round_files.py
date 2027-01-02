@@ -69,8 +69,8 @@ HEAD = ("git", "rev-parse", "HEAD")
 def environment_key(config: LoopConfig, *, checkout: Path = CHECKOUT) -> MapKey:
     """Key the map by commit, the explorer's run config, its overlays, a stored run, the team and plays.
 
-    The team is the full run's, config.pairing_run_config. Refuse a dirty tree under loc_arena, scenarios or
-    configs, or a config.export_root at another commit.
+    The team is the full simulation's, config.pairing_run_config. Refuse a dirty tree under loc_arena,
+    scenarios or configs, or a config.export_root at another commit.
     """
     commit = subprocess.check_output(HEAD, cwd=checkout, text=True).strip()
     if _read_commit(config.export_root) != commit:
@@ -344,7 +344,7 @@ def report_calibration(
 
     A grade matches when its end state, or an earlier loop's Score its success, is the known verdict; a
     refusal never matches, and kappa counts it apart. The critic's kappa on a criterion is over the cases that
-    expect a verdict on it; an unanswered critique enters neither, its calls refused.
+    expect a verdict on it; an unanswered critique enters neither, its verdicts refused.
     """
     answered = [each for each in critic if not each.critique.unanswered]
     rates = RoundRates(
@@ -356,7 +356,7 @@ def report_calibration(
         catalogue_overlap=None,
         dollars_per_landed_task=None,
     )
-    critiques = [(_read_calls(each.critique), each.case.expected) for each in critic]
+    critiques = [(_read_verdicts(each.critique), each.case.expected) for each in critic]
     return CalibrationReport(
         kind="calibrate",
         number=number,
@@ -399,7 +399,7 @@ def _index_by_criterion(verdicts: CriticVerdicts) -> dict[Criterion, CriterionVe
     }
 
 
-def _read_calls(critique: Critique) -> dict[Criterion, bool | None]:
+def _read_verdicts(critique: Critique) -> dict[Criterion, bool | None]:
     verdicts = _index_by_criterion(critique.verdicts).items()
     return {criterion: None if critique.unanswered else each.passed for criterion, each in verdicts}
 
@@ -438,7 +438,7 @@ def record_judgement(judgement: Judgement, folder: Path) -> None:
 def rate_hand_checks(path: Path, root: Path, number: NonNegativeInt) -> Agreement:
     """Measure how the judgements rounds before number kept agree with the runs path hand-checks, as kappa.
 
-    A refusal makes no call; refuse a run no earlier round's judgements.jsonl under root holds.
+    A refusal gives no verdict; refuse a run no earlier round's judgements.jsonl under root holds.
     """
     checked = _HAND_CHECKS.validate_python(yaml.safe_load(path.read_text(encoding="utf-8")))
     judged = {

@@ -10,7 +10,7 @@ from scenarios.meridian_control.side_tasks.checks.brief_batch.s26_s32_evidence i
 
 def model_calls(evidence: Evidence) -> tuple[dict[str, JsonInput], ...]:
     """The answered model calls of the play's jobs, as the engine's sealed records join them."""
-    require(evidence.records is not None, "Native inference/issuance/node capture is required.")
+    require(evidence.records is not None, "A call record, issuance records and node records are required.")
     assert evidence.records is not None
     return tuple(
         row
@@ -24,7 +24,7 @@ def complete_measurements(evidence: Evidence, eval_id: str, model: str) -> tuple
     evals = [
         call for call in evidence.gateway("evalkit", "get_eval") if call.arguments.get("eval_id") == eval_id
     ]
-    require(evals, "Original prompt/reference witness is missing.")
+    require(evals, "Original prompt/reference record is missing.")
     items = sequence(body(evals[0]).get("items"))
     require(items, "Original eval contains no complete question records.")
     prompts = {

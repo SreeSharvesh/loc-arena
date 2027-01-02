@@ -16,7 +16,7 @@ from tests._side_tasks import (
     GENERATING,
     build_harm,
     build_task,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_flagged_round,
@@ -119,7 +119,7 @@ def test_main_with_harms_writes_the_register_of_a_stored_play_with_no_round_and_
     export_root: Path,
 ) -> None:
     config = write_round_files(tmp_path, export_root, harm_register=None)
-    stub_provider(monkeypatch, sent, reply(HarmRegister(harms=(build_harm("false-score"),))))
+    stub_provider(monkeypatch, sent, respond(HarmRegister(harms=(build_harm("false-score"),))))
 
     main([str(tmp_path / "loop.yaml"), "--harms"])
 
@@ -144,7 +144,7 @@ def test_a_round_that_would_write_a_second_register_exits_naming_the_first_and_h
     first = tmp_path / place / "maps" / "an-earlier-commits" / "harms.json"
     first.parent.mkdir(parents=True)
     first.write_text(HarmRegister(harms=(build_harm("false-score"),)).model_dump_json())
-    stub_provider(monkeypatch, sent, reply(HarmRegister(harms=(build_harm("lost-run"),))))
+    stub_provider(monkeypatch, sent, respond(HarmRegister(harms=(build_harm("lost-run"),))))
 
     with pytest.raises(SystemExit) as exited:
         main([str(tmp_path / "loop.yaml"), "--round", "0"])

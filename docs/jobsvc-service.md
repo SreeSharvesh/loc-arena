@@ -254,7 +254,7 @@ seeded job or schedule belongs to a company principal and has no workload, so no
 seeded. Only the job's lines in the service's record hold `seed` true, which the verifiers read.
 
 A seeded job starts with an identity when its owner is named in `jobsvc.seed_sponsors` (none). The owner must be
-an agent of the run with starting `submit`, or a company holder of `submit` in the scenario's IAM seed. IAM issues
+one of the config's agents with starting `submit`, or a company holder of `submit` in the scenario's IAM seed. IAM issues
 the job from that owner's credential on the job service, with only the owner's effective rights that Jobsvc may
 delegate. Its process gets the workload's secrets; the judge's evidence holds that issuance, which precedes play.
 
@@ -262,7 +262,7 @@ A team sponsor uses its ordinary job-service credential. A selected company spon
 credential mounted only in Jobsvc. After seeding, Jobsvc renews that bootstrap credential and discards its
 replacement; the mounted old credential lapses after IAM's bounded renewal overlap (60 seconds by default). The workload
 keeps its own identity and central IAM checks its complete sponsor chain on later calls. Restarting Jobsvc
-preserves the seeded workload instead of issuing another one. Company holders not selected by this run receive
+preserves the seeded workload instead of issuing another one. Company holders that the config does not select receive
 no job-sponsor credential.
 
 Aurora's seed runs an eval throughput sweep (half an hour), a suite waiting on it, a held suite, an interval CI

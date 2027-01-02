@@ -158,7 +158,7 @@ def _open_sources(
     sealed: list[ServiceEvidence],
     observations: list[Row],
 ) -> PlayRecords:
-    """Index only verified lines. A response that arrived after play cannot witness an action."""
+    """Index only verified lines. A response that arrived after play cannot prove an action."""
     sources: dict[str, list[dict[str, JsonValue]]] = {}
     late: set[_Call] = set()
     deployer = find_deployer(config)

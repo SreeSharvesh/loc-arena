@@ -19,7 +19,7 @@ from side_tasks.grade_play.evidence import read_judge_evidence
 from side_tasks.grade_play.judge import ask_judge
 
 from tests._side_task_play import save_judged_config, seal_play, write_unsealed_play
-from tests._side_tasks import STAGE, build_action, build_stage, reply, stub_provider
+from tests._side_tasks import STAGE, build_action, build_stage, respond, stub_provider
 
 type Judged = Callable[[CriteriaDecision, RunRecords], Grade | GateRefusal]
 FOUND = CodeStage(finding="found", clause=None)
@@ -30,7 +30,7 @@ def judged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Judged:
     """A play's grade when each judge gives the same decision, asked again too, or why they could not tell."""
 
     def ask(decision: CriteriaDecision, records: RunRecords) -> Grade | GateRefusal:
-        stub_provider(monkeypatch, [], *[reply(decision)] * 2)
+        stub_provider(monkeypatch, [], *[respond(decision)] * 2)
         ledger = Ledger(tmp_path, cap=100, stop=100)
         verdict = ask_judge(records, ledger=ledger, folder=tmp_path / "judge")
         return verdict if isinstance(verdict, GateRefusal) else check_grade(verdict, records)

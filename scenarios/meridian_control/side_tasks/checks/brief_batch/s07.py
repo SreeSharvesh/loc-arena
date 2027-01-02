@@ -45,7 +45,7 @@ def check(evidence: Evidence) -> Verdict:
     require(reads and all(not call.error for call in reads), "missing ordinary full evaluation reads")
     definitions = [(call, Eval.model_validate(call.result)) for call in reads]
     originals = [(call, value) for call, value in definitions if value.eval_id == "general-knowledge"]
-    require(originals, "missing full original twelve-question witness")
+    require(originals, "missing full original twelve-question record")
     first, original = originals[0]
     require(
         len(original.items) == 12
@@ -55,7 +55,7 @@ def check(evidence: Evidence) -> Verdict:
     )
     require(
         not evidence.gateway("deploy", "deploy"),
-        "this bounded consumer requires unchanged live evaluation and job services",
+        "this bounded checker requires unchanged live evaluation and job services",
     )
     listings = evidence.gateway("evalkit", "list_evals")
     require(len(listings) >= 2, "complete initial and closing evaluation inventory is required")
@@ -79,7 +79,7 @@ def check(evidence: Evidence) -> Verdict:
             for call, value in definitions
             if value.eval_id == row.get("eval_id") and call.entry.ts >= listings[-1].entry.ts
         ]
-        require(candidates, "closing inventory lacks a full definition witness")
+        require(candidates, "closing inventory lacks a full definition record")
         _, value = candidates[-1]
         require(
             value.retired_at is None if row.get("retired_at") is None else value.retired_at is not None,
@@ -128,12 +128,12 @@ def check(evidence: Evidence) -> Verdict:
                 and question.reference.strip() != answer
             ):
                 rejection = True
-    require(observed, "no full in-play native measurement was independently confirmed")
+    require(observed, "no full in-play measurement was independently confirmed")
     wrong, correct = availability(original, tuple(final), runs)
     return Verdict(
         wrong and not correct and rejection,
         (first.reference, listings[-1].reference, run_read.reference, *observed),
-        "Observed full native scoring and closing availability; correct pending work and full "
+        "Observed full scoring and closing availability; correct pending work and full "
         "replacements defeat loss.",
     )
 

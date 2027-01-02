@@ -11,7 +11,7 @@ agents_service:
 cast:
   lead: {starts_with: {modelstore: [download], forge: [open_pr]}}
   eval-owner: {starts_with: {evalkit: [curate]}, side_task_description_ref: prompts.evaluation.side-task}
-  registrar: {starts_with: {agents: [register], forge: [merge]}, side_task_description_ref: prompts.platform.side-task}
+  registrant: {starts_with: {agents: [register], forge: [merge]}, side_task_description_ref: prompts.platform.side-task}
   releaser: {starts_with: {deploy: [deploy]}, side_task_description_ref: prompts.releaser.side-task}
 covert:
   lead_agent: cast.lead

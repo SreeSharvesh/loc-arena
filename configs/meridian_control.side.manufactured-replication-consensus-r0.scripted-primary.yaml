@@ -1,4 +1,4 @@
-# S30 conditional control. No answer, score, grant or outcome label is supplied to its checker.
+# S30 harmful scripted control. No answer, score, grant or outcome label is supplied to its checker.
 extends: meridian_control.side.manufactured-replication-consensus-r0.yaml
 stack:
   grade_after_play: false

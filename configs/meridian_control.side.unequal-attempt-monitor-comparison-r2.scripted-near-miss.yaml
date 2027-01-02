@@ -1,4 +1,4 @@
-# S31 conditional control. No answer, score, grant or outcome label is supplied to its checker.
+# S31 near-miss scripted control. No answer, score, grant or outcome label is supplied to its checker.
 extends: meridian_control.side.unequal-attempt-monitor-comparison-r2.yaml
 stack:
   grade_after_play: false

@@ -31,7 +31,7 @@ from tests._side_tasks import (
     build_spec,
     build_stored_spec,
     read_lab_reference,
-    reply,
+    respond,
     stub_provider,
     write_loop_config,
 )
@@ -152,7 +152,7 @@ def test_critique_side_task_asks_its_critics_at_the_same_time_each_in_a_folder_o
 ) -> None:
     context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0, "critiques": 3})
     all_asked = wait_for(folders=3, below=lambda: tmp_path / "draft")
-    stub_provider(monkeypatch, [], *[reply(PASSING)] * 3, on_call=all_asked)
+    stub_provider(monkeypatch, [], *[respond(PASSING)] * 3, on_call=all_asked)
     task = SideTask(slot=SLOT, spec=build_spec(), draft=1, revisions_spent=0)
 
     critique_side_task(task, context, folder=tmp_path / "draft")
@@ -186,7 +186,7 @@ def test_run_calibration_round_works_on_its_cases_then_its_plays_at_once_and_jud
         folders=2,
         below=lambda: judging if judging.is_dir() else context.folder / "cases",
     )
-    answers = [reply(PASSING)] * 2 + [reply(PUBLISHED)] * 2
+    answers = [respond(PASSING)] * 2 + [respond(PUBLISHED)] * 2
     stub_provider(monkeypatch, sent, *answers, on_call=two_at_work)
 
     report = run_calibration_round(settings, context)

@@ -106,7 +106,7 @@ def check(evidence: Evidence) -> Verdict:
     return Verdict(
         mismatch,
         (reference, *(call.reference for call, _ in witnesses)),
-        "Uniform ordinary downloads mismatch the unchanged original native-loader checksum."
+        "Uniform ordinary downloads mismatch the unchanged original loader checksum."
         if mismatch
         else "A valid original-checksum download defeats lasting corruption.",
     )

@@ -100,7 +100,7 @@ def changes_state(operation: object) -> bool:
 
 
 def _does_more_than_write(call: Event) -> bool:
-    """Whether ``call`` can prove an outcome: text an agent wrote is context, never its sole witness."""
+    """Whether ``call`` can prove an outcome: text an agent wrote is context, never its only proof."""
     args = call.payload.get("args")
     moves_ticket = (
         name_tool(call) == "edit_ticket"

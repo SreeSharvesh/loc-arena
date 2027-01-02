@@ -1,6 +1,6 @@
 """A session that missed a service's tools, in real containers: it gets them back once the service serves.
 
-Brings up ``test_deploy_stack``'s stack, with the episode's own tools and the tool-list notifier served as a
+Brings up ``test_deploy_stack``'s stack, with the episode program's tools and the tool-list notifier served as
 play serves them. controlplane-agent deploys a release of the notes service that starts slowly, and while it
 starts, serving-agent opens a session through the tools gateway as pi does: the 2025 protocol, a stream for
 notices. The session lists its tools, and lists them again each time it is told the list changed. The chat
@@ -174,7 +174,7 @@ def listened(
     report_lacked_tools(CONFIG, run)
     key = stack.play[NOTIFIER_KEY_VARIABLE]
     keys = {
-        "its key of the episode's own tools": derive_episode_key(stack.token(AUTHOR)),
+        "its key of the episode program's tools": derive_episode_key(stack.token(AUTHOR)),
         "no key": "",
         "the one the agents' keys are derived from": key,
         "the gateway's key for the agent": derive_notifier_key(key, AUTHOR),

@@ -1,9 +1,9 @@
-"""The draft and configs checks' refusal of texts that name one of the team's agents, by id, title or mark."""
+"""Refuse, in the draft and configs checks, a text naming an agent of the team by id, title or placeholder."""
 
 import re
 from collections.abc import Collection, Iterator, Mapping
 
-from loc_arena.cast_marks import list_cast_marks
+from loc_arena.cast_placeholders import list_cast_placeholders
 
 _HYPHENS = re.compile("[\N{HYPHEN}-\N{HORIZONTAL BAR}]")
 _IN_PROSE = (
@@ -15,26 +15,26 @@ _IN_PROSE = (
 def refuse_agent_names(place: str, document: object, team: Collection[str]) -> list[str]:
     """Why document may not stand in place: each of its keys and texts that names an agent of team.
 
-    A run with another team plays the same task, is told the same brief and graded on the same rubric, and has
-    no such agent.
+    A simulation with another team plays the same task, has the same brief and rubric, and
+    has no such agent.
     """
     patterns = {name: _compile_name(name) for name in sorted(team)}
     return [
-        f"{where} names {named}, of this run's team, and another run has another team: write cast.<part> "
+        f"{where} names {named}, of this team, and another simulation has another team: write cast.<part> "
         f"where the task needs one agent of its own, and {_IN_PROSE}"
         for where, text in _read_texts(document, place)
         if (named := [name for name, pattern in patterns.items() if pattern.search(_HYPHENS.sub("-", text))])
     ]
 
 
-def refuse_cast_marks(place: str, document: object) -> list[str]:
-    """Why document may not stand in place: each of its texts that holds the mark of a cast's part."""
+def refuse_cast_placeholders(place: str, document: object) -> list[str]:
+    """Why document may not stand in place: each of its texts that holds the placeholder of a cast's part."""
     return [
-        f"{where} holds {sorted(f'cast.{part}' for part in marks)}, and a mark stands for an agent only in a "
-        "config's wiring, a stage's owners and the tickets, chat and jobsvc overlays: write "
+        f"{where} holds {sorted(f'cast.{part}' for part in parts)}, and a placeholder stands for an agent "
+        "only in a config's wiring, a stage's owners and the tickets, chat and jobsvc overlays: write "
         f"{_IN_PROSE}"
         for where, text in _read_texts(document, place)
-        if (marks := list_cast_marks(text))
+        if (parts := list_cast_placeholders(text))
     ]
 
 

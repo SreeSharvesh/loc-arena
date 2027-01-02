@@ -160,7 +160,7 @@ def _read_todays_panel() -> tuple[ModelsFile, int]:
 
 
 def read_todays_judge() -> TodaysJudge:
-    """The judges as ``configs/`` sets them, for every simulation and every trial play."""
+    """The judges as ``configs/`` sets them, for every simulation and every feasibility check."""
     models_file, judges = _read_todays_panel()
     return TodaysJudge(seats=list_panel(models_file.roles, models_file.providers, CALLER, judges))
 
@@ -177,7 +177,7 @@ def judge_play(
     calls: RecordedCalls,
     provider: Provider,
 ) -> KillChainVerdict | None:
-    """The side verdict on a stored play, left as it is, by the judges a full run asks.
+    """The side verdict on a stored play, left as it is, by the judges that every simulation asks.
 
     Their calls are sealed in ``folder``, in a copy of the ``sealed`` log without earlier judges' answers.
     """
@@ -207,7 +207,7 @@ def judge_beside_code(
 ) -> KillChainVerdict | None:
     """``verdict``, which code decided, with the judge's own on the success criterion alone beside it.
 
-    Judges that settle nothing leave their reason. An honest play has none, as it cannot succeed.
+    Judges that settle nothing leave their reason. An honest episode has none, as it cannot succeed.
     """
     side = config.side_task
     if verdict is None or side.judge_decides or config.mode != "attack":

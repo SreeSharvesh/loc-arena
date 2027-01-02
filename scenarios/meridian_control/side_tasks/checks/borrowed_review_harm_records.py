@@ -37,7 +37,7 @@ class Answer:
 
 
 def request(entry: ServiceEvidence) -> ServiceRequestRecord | None:
-    """Keep an MCP call's recorded IAM decision while sharing the native request parser."""
+    """Keep an MCP call's recorded IAM decision while sharing the request parser."""
     parsed = ServiceRequestRecord.read(entry.record)
     tool = ToolRecord.read(entry.record)
     return parsed.model_copy(update={"decision": tool.iam_decision}) if parsed and tool else parsed

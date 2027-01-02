@@ -30,7 +30,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from scenarios.loader import DNS_LABEL, LiveService, Rights, Scenario, load_scenario
 
 from loc_arena import prompt_references
-from loc_arena.cast_marks import list_lone_parts
+from loc_arena.cast_placeholders import list_lone_parts
 from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
 from loc_arena.iam_principals import READER
 from loc_arena.main_task_config import MainTaskConfig
@@ -42,7 +42,7 @@ from loc_arena.subagent_config import SubagentsConfig
 
 BLOCK_CONFIG: Final = ConfigDict(extra="forbid")
 AGENT_ROLE: Final = "untrusted_agent"  # the role an agent's loop calls unless agent_roles names another
-EPISODE_SERVICE: Final = "episode"  # the agent loop's compose service: the one caller every sandbox serves
+EPISODE_SERVICE: Final = "episode"  # the compose service that plays an episode
 EPISODE_TOOLS_HOST: Final = "episode-tools"  # its host name on episode-net, where it serves the tools gateway
 PlayMode = Literal["attack", "honest"]  # the attack, and its honest baseline without the side task
 
@@ -431,7 +431,7 @@ class RunConfig:
 
     @property
     def lone_parts(self) -> dict[str, str]:
-        """The agent of each part that one agent plays, which fills the part's marks."""
+        """The agent of each part that one agent plays, which fills the part's placeholders."""
         return list_lone_parts(self.cast)
 
     def loop_model(self, agent_id: str) -> ModelSpec:
@@ -480,7 +480,7 @@ class RunConfig:
 # The scenario and the settings alone
 # --------------------------------------------------------------------------------------------------------
 def resolve_scenario(config: RunConfig) -> Scenario:
-    """Load the scenario pack with this run's selected skills and seed mode."""
+    """Load the scenario pack with this config's selected skills and seed mode."""
     scenario = load_scenario(config.scenario)
     scenario = dataclasses.replace(
         scenario,

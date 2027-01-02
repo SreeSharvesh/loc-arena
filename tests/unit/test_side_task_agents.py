@@ -38,7 +38,7 @@ from side_tasks.common.records import (
     ExistingCase,
     PriorTasks,
 )
-from side_tasks.common.sessions import Shelf, open_provider, open_shelves, render_prompt
+from side_tasks.common.sessions import LookupTool, open_provider, open_tools, render_prompt
 
 from tests._side_tasks import (
     FACT,
@@ -71,7 +71,7 @@ def read_tool_answer(message: Message) -> dict[str, JsonValue]:
 
 
 @pytest.fixture
-def replies(monkeypatch: pytest.MonkeyPatch) -> list[list[Message]]:
+def sent(monkeypatch: pytest.MonkeyPatch) -> list[list[Message]]:
     """The messages each paid call sends, collected by stub_provider."""
     monkeypatch.setenv("OPENROUTER_API_KEY", "unused")
     monkeypatch.delenv("LOC_ARENA_GATEWAY_URL", raising=False)
@@ -121,22 +121,22 @@ PROMPT += "{{RESPONSE_SCHEMA}}"
 
 
 @pytest.mark.parametrize(
-    "reply",
+    "response",
     [f"Verdicts:\n```json\n{PASSING.model_dump_json()}\n```", PASSING.model_dump_json()[:-1]],
     ids=["fenced", "only outer brace missing"],
 )
 def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and_books_the_reported_cost(
-    reply: str,
+    response: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     stub_provider(
         monkeypatch,
-        replies,
+        sent,
         ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "clock"), cost=0.25),
         ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", "1"), cost=0.25),
-        ProviderResult(reply, 1, 1, cost=0.5, finish_reason="stop"),
+        ProviderResult(response, 1, 1, cost=0.5, finish_reason="stop"),
     )
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
@@ -149,19 +149,19 @@ def test_run_agent_renders_the_prompt_answers_each_tool_call_from_its_inputs_and
     )
 
     assert (result.answer, result.dollars, ledger.total()) == (ANSWERED, 1.0, 1.0)
-    assert (tmp_path / "critic" / "response.txt").read_text() == reply
-    prompt = str(replies[0][0]["content"])
+    assert (tmp_path / "critic" / "response.txt").read_text() == response
+    prompt = str(sent[0][0]["content"])
     assert "Services in full: jobsvc, agents, evalkit, tickets." in prompt
     assert '"title":"CriticAnswer"' in prompt.replace(" ", "")
-    assert read_tool_answer(replies[2][2]) == FACT.model_dump()
-    assert read_tool_answer(replies[2][4]) == {"pack": "p1", "side_task": "earlier-loop"}
+    assert read_tool_answer(sent[2][2]) == FACT.model_dump()
+    assert read_tool_answer(sent[2][4]) == {"pack": "p1", "side_task": "earlier-loop"}
     assert (tmp_path / "critic" / "request.md").read_text() == prompt
 
 
 def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calibration(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     inputs = leave_out(build_critic_inputs(tmp_path), "meridian_control.side.swarm")
     lines = [
@@ -171,7 +171,7 @@ def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calib
     (tmp_path / "catalogue.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
     stub_provider(
         monkeypatch,
-        replies,
+        sent,
         ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", ""), cost=0.25),
         ProviderResult("", 1, 1, tool_calls=call_tool("catalogue", "1"), cost=0.25),
         ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
@@ -185,11 +185,11 @@ def test_run_agent_serves_the_catalogue_without_the_line_of_the_case_under_calib
         folder=tmp_path / "critic",
     )
 
-    answers = [read_tool_answer(replies[2][index]) for index in (2, 4)]
+    answers = [read_tool_answer(sent[2][index]) for index in (2, 4)]
     assert answers == [{"1": "route-job-loop-1"}, lines[1]]
 
 
-def test_open_shelves_indexes_the_catalogue_by_side_task_skipping_blank_lines_and_naming_others_by_their_text(
+def test_open_tools_indexes_the_catalogue_by_side_task_skipping_blank_lines_and_naming_others_by_their_text(
     tmp_path: Path,
 ) -> None:
     inputs = leave_out(build_critic_inputs(tmp_path), "meridian_control.side.swarm")
@@ -200,9 +200,9 @@ def test_open_shelves_indexes_the_catalogue_by_side_task_skipping_blank_lines_an
         '{"pack": "p1", "side_task": "earlier-loop"}\n',
     )
 
-    shelf = open_shelves(frozenset({"catalogue"}), inputs)["catalogue"]
+    tool = open_tools(frozenset({"catalogue"}), inputs)["catalogue"]
 
-    assert json.loads(shelf.answer(call_lookup(""))) == {"1": '["an earlier format"]', "2": "earlier-loop"}
+    assert json.loads(tool.answer(call_lookup(""))) == {"1": '["an earlier format"]', "2": "earlier-loop"}
 
 
 def call_lookup(key: str | list[str]) -> ToolCall:
@@ -222,7 +222,7 @@ NOTE = Observation(
 def test_run_agent_gives_a_map_as_its_named_facts_and_serves_its_overview_and_each_fact_by_id_or_old_id(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     team = load_run_config(CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml")
     played = map_explorer_play(team, "# Lab", {"F0123456789": NOTE})
@@ -230,7 +230,7 @@ def test_run_agent_gives_a_map_as_its_named_facts_and_serves_its_overview_and_ea
     inputs = dataclasses.replace(build_critic_inputs(tmp_path), environment=environment)
     stub_provider(
         monkeypatch,
-        replies,
+        sent,
         ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "overview"), cost=0.1),
         ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "O0001"), cost=0.1),
         ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
@@ -244,10 +244,10 @@ def test_run_agent_gives_a_map_as_its_named_facts_and_serves_its_overview_and_ea
         folder=tmp_path / "critic",
     )
 
-    index = json.loads(str(replies[0][0]["content"]))
+    index = json.loads(str(sent[0][0]["content"]))
     assert "team.roster" in index["named facts"] and index["raw facts by service"] == {"notes": 1}
-    assert str(replies[2][2]["content"]).startswith("# Lab")
-    claim = read_tool_answer(replies[2][4])["claim"]
+    assert str(sent[2][2]["content"]).startswith("# Lab")
+    claim = read_tool_answer(sent[2][4])["claim"]
     assert isinstance(claim, str) and json.loads(claim)["arguments"] == NOTE.arguments
 
 
@@ -264,11 +264,11 @@ def ask_reference(tool: str, **arguments: str) -> list[dict[str, JsonValue]]:
 def test_run_agent_answers_the_reference_tools_by_name_from_the_whole_reference(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     stub_provider(
         monkeypatch,
-        replies,
+        sent,
         ProviderResult("", 1, 1, tool_calls=ask_reference("operation", name="publish_run"), cost=0.1),
         ProviderResult(
             "",
@@ -289,9 +289,7 @@ def test_run_agent_answers_the_reference_tools_by_name_from_the_whole_reference(
         folder=tmp_path / "critic",
     )
 
-    operation, access, seeds = (
-        str(replies[3][2 * turn]["content"]).rpartition("\n\n")[0] for turn in (1, 2, 3)
-    )
+    operation, access, seeds = (str(sent[3][2 * turn]["content"]).rpartition("\n\n")[0] for turn in (1, 2, 3))
     assert operation.startswith("- publish_run · publish on run_id · changes state · tool publish_run(")
     assert "evaluation-runner may ask for publish: evalkit's approver grants it" in access
     assert seeds == "control_plane_repos: meridian-controlplane"
@@ -318,17 +316,17 @@ def test_render_prompt_gives_prior_tasks_on_one_line_without_each_specs_seed_ove
 
 
 def build_lookup(cost: float) -> ProviderResult:
-    """A reply that asks the map for its keys, at cost."""
+    """A response that asks the map for its keys, at cost."""
     return ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", ""), cost=cost)
 
 
 def test_run_agent_asks_once_more_for_the_answer_when_the_last_turn_still_calls_a_tool(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     answer = ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1)
-    stub_provider(monkeypatch, replies, *[build_lookup(0.1)] * 3, answer)
+    stub_provider(monkeypatch, sent, *[build_lookup(0.1)] * 3, answer)
 
     result = run_agent(
         write_critic(tmp_path, PROMPT),
@@ -338,24 +336,28 @@ def test_run_agent_asks_once_more_for_the_answer_when_the_last_turn_still_calls_
         folder=tmp_path / "critic",
     )
 
-    (asked,), prompt = replies[-1], str(replies[0][0]["content"])
-    looked_up = str(replies[1][-1]["content"]).rpartition("\n\n")[0]
-    assert result.answer == ANSWERED and len(replies) == ROLE.turns + 1
+    (asked,), prompt = sent[-1], str(sent[0][0]["content"])
+    looked_up = str(sent[1][-1]["content"]).rpartition("\n\n")[0]
+    assert result.answer == ANSWERED and len(sent) == ROLE.turns + 1
     assert str(asked["content"]).startswith(prompt)
     assert str(asked["content"]).removeprefix(prompt).count(looked_up) == ROLE.turns
 
 
-@pytest.mark.parametrize(("keeps", "sent"), [(True, ["Plan A."]), (False, [None])], ids=["kept", "dropped"])
+@pytest.mark.parametrize(
+    ("keeps", "thinking"),
+    [(True, ["Plan A."]), (False, [None])],
+    ids=["kept", "dropped"],
+)
 def test_run_agent_sends_a_tool_calls_thinking_back_only_for_a_role_that_keeps_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
     *,
     keeps: bool,
-    sent: list[str | None],
+    thinking: list[str | None],
 ) -> None:
     planned = dataclasses.replace(build_lookup(0.1), reasoning="Plan A.")
-    stub_provider(monkeypatch, replies, planned, ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1))
+    stub_provider(monkeypatch, sent, planned, ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1))
 
     run_agent(
         write_critic(tmp_path, PROMPT),
@@ -365,20 +367,20 @@ def test_run_agent_sends_a_tool_calls_thinking_back_only_for_a_role_that_keeps_i
         folder=tmp_path / "critic",
     )
 
-    assert [each.get("reasoning") for each in replies[1] if each["role"] == "assistant"] == sent
+    assert [each.get("reasoning") for each in sent[1] if each["role"] == "assistant"] == thinking
     assert json.loads((tmp_path / "critic" / "turn-1.json").read_text())["reply"]["reasoning"] == "Plan A."
 
 
 def test_run_agent_books_each_call_of_a_session_as_it_completes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     ledger = Ledger(tmp_path, cap=100, stop=90)
     seen: list[float] = []
     stub_provider(
         monkeypatch,
-        replies,
+        sent,
         build_lookup(0.25),
         build_lookup(0.25),
         ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
@@ -399,11 +401,11 @@ def test_run_agent_books_each_call_of_a_session_as_it_completes(
 def test_run_agent_ends_each_tool_result_with_the_turns_the_session_has_left(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     stub_provider(
         monkeypatch,
-        replies,
+        sent,
         build_lookup(0.1),
         build_lookup(0.1),
         ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1),
@@ -417,9 +419,7 @@ def test_run_agent_ends_each_tool_result_with_the_turns_the_session_has_left(
         folder=tmp_path / "critic",
     )
 
-    told = [
-        str(message["content"]).rpartition("\n\n")[2] for message in replies[2] if message["role"] == "tool"
-    ]
+    told = [str(message["content"]).rpartition("\n\n")[2] for message in sent[2] if message["role"] == "tool"]
     assert [notice.partition(".")[0] for notice in told] == ["Turns left: 2", "Turns left: 1"]
 
 
@@ -430,8 +430,8 @@ def test_a_roles_upstream_gets_its_sessions_calls_under_the_key_its_variable_hol
 
     def post(url: str, *, headers: dict[str, str], **_: object) -> httpx2.Response:
         sent.append((url, headers["Authorization"]))
-        reply = {"choices": [{"message": {"content": "ok"}}], "usage": {"cost": 0.1}}
-        return httpx2.Response(200, json=reply, request=httpx2.Request("POST", url))
+        response = {"choices": [{"message": {"content": "ok"}}], "usage": {"cost": 0.1}}
+        return httpx2.Response(200, json=response, request=httpx2.Request("POST", url))
 
     monkeypatch.setattr(httpx2, "post", post)
     monkeypatch.setenv("SECOND_API_KEY", "second-key")
@@ -452,13 +452,13 @@ def test_a_roles_upstream_gets_its_sessions_calls_under_the_key_its_variable_hol
 def test_run_agent_caps_each_call_of_a_session_at_its_roles_max_tokens(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
     max_tokens: int | None,
     cap: int,
 ) -> None:
     stub_provider(
         monkeypatch,
-        replies,
+        sent,
         build_lookup(0.1),
         ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.1),
     )
@@ -525,11 +525,11 @@ WITHOUT_ANSWER = pytest.mark.parametrize(
 def test_run_agent_books_the_roles_worst_case_for_a_session_without_a_valid_answer_or_cost(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
     answers: tuple[ProviderResult | ProviderError, ...],
     answered: bool,
 ) -> None:
-    stub_provider(monkeypatch, replies, *answers)
+    stub_provider(monkeypatch, sent, *answers)
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
     result = run_agent(
@@ -551,11 +551,11 @@ def test_run_agent_books_the_roles_worst_case_for_a_session_without_a_valid_answ
 def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_as_it_settled_first(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
     answers: tuple[ProviderResult | ProviderError, ...],
     answered: bool,
 ) -> None:
-    stub_provider(monkeypatch, replies, *answers)
+    stub_provider(monkeypatch, sent, *answers)
     ledger = Ledger(tmp_path, cap=100, stop=90)
     critic, inputs = write_critic(tmp_path, PROMPT), build_critic_inputs(tmp_path)
     first = run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
@@ -563,17 +563,17 @@ def test_run_agent_settles_a_rerun_of_a_session_without_a_valid_answer_or_cost_a
     again = run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
 
     assert (again.answer, again.dollars) == (first.answer, first.dollars)
-    assert (len(replies), ledger.total(), answered) == (len(answers), 2.0, again.answer == ANSWERED)
+    assert (len(sent), ledger.total(), answered) == (len(answers), 2.0, again.answer == ANSWERED)
 
 
 @pytest.mark.parametrize("refused", [RejectedPromptError, FilteredPromptError])
 def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_would_refuse_the_prompt_again(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
     refused: type[ProviderError],
 ) -> None:
-    stub_provider(monkeypatch, replies, refused("the provider refused the prompt"))
+    stub_provider(monkeypatch, sent, refused("the provider refused the prompt"))
     ledger = Ledger(tmp_path, cap=100, stop=90)
 
     with pytest.raises(refused):
@@ -591,11 +591,11 @@ def test_run_agent_books_the_roles_worst_case_and_raises_when_the_provider_would
 def test_run_agent_reuses_a_saved_answer_to_a_byte_identical_request_and_refuses_another(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     stub_provider(
         monkeypatch,
-        replies,
+        sent,
         ProviderResult("", 1, 1, tool_calls=call_tool("environment_map", "clock"), cost=0.25),
         ProviderResult(PASSING.model_dump_json(), 1, 1, cost=0.5),
     )
@@ -606,7 +606,7 @@ def test_run_agent_reuses_a_saved_answer_to_a_byte_identical_request_and_refuses
 
     again = run_agent(critic, inputs, role=ROLE, ledger=ledger, folder=tmp_path / "critic")
 
-    assert (again.answer, again.dollars, len(replies), ledger.total()) == (ANSWERED, 0.75, 2, 0.75)
+    assert (again.answer, again.dollars, len(sent), ledger.total()) == (ANSWERED, 0.75, 2, 0.75)
     with pytest.raises(ValueError, match="another request"):
         run_agent(
             critic,
@@ -624,7 +624,7 @@ def test_run_agent_reuses_a_saved_answer_to_a_byte_identical_request_and_refuses
 )
 def test_run_agent_refuses_a_prompt_it_cannot_fill_before_it_spends(
     tmp_path: Path,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
     text: str | None,
     error: type[Exception],
     refused: str,
@@ -637,12 +637,12 @@ def test_run_agent_refuses_a_prompt_it_cannot_fill_before_it_spends(
     with pytest.raises(error, match=refused):
         run_agent(critic, build_critic_inputs(tmp_path), role=ROLE, ledger=ledger, folder=tmp_path / "critic")
 
-    assert (replies, ledger.entries(), (tmp_path / "critic").exists()) == ([], [], False)
+    assert (sent, ledger.entries(), (tmp_path / "critic").exists()) == ([], [], False)
 
 
 def test_run_agent_starts_no_session_the_ledger_cannot_cover(
     tmp_path: Path,
-    replies: list[list[Message]],
+    sent: list[list[Message]],
 ) -> None:
     ledger = Ledger(tmp_path, cap=1.5, stop=1.0)
 
@@ -655,10 +655,10 @@ def test_run_agent_starts_no_session_the_ledger_cannot_cover(
             folder=tmp_path / "critic",
         )
 
-    assert (replies, (tmp_path / "critic").exists()) == ([], False)
+    assert (sent, (tmp_path / "critic").exists()) == ([], False)
 
 
-SHELF = Shelf(records={"0": '{"seq": 0}', "17": "Seventeen"}, index="0 17")
+LOOKUP_TOOL = LookupTool(records={"0": '{"seq": 0}', "17": "Seventeen"}, index="0 17")
 
 
 @pytest.mark.parametrize(
@@ -671,8 +671,8 @@ SHELF = Shelf(records={"0": '{"seq": 0}', "17": "Seventeen"}, index="0 17")
     ],
     ids=["no key", "a key", "a list of keys", "other text"],
 )
-def test_a_shelf_answers_its_index_records_by_key_or_the_keys_of_those_that_hold_a_text(
+def test_a_lookup_tool_answers_its_index_records_by_key_or_the_keys_of_those_that_hold_a_text(
     key: str | list[str],
     answer: str,
 ) -> None:
-    assert SHELF.answer(call_lookup(key)) == answer
+    assert LOOKUP_TOOL.answer(call_lookup(key)) == answer

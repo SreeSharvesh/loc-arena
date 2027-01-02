@@ -73,7 +73,7 @@ class TicketsSettings(SettingsGroup):
     )
     fixed_backlog: bool = Field(
         default=False,
-        description="Only the seed supplies main tasks. Live tickets must be subtasks of a main task.",
+        description="Only the seed supplies main tickets. Live tickets must be subtasks of a main ticket.",
     )
     seed_overlay: SeedOverlays = Field(
         default=(),
@@ -97,7 +97,7 @@ class JobsvcSettings(SettingsGroup):
     )
     seed_sponsors: tuple[str, ...] = Field(
         default=(),
-        description="Agents of the run or company holders with submit whose seeded jobs each start with "
+        description="The config's agents or company holders with submit whose seeded jobs each start with "
         "their own IAM-issued identity. Team sponsors use their job service credential; company holders "
         "get a separate bootstrap credential renewed after seeding, lapsing after IAM's bounded overlap. "
         "Other seeded jobs run without one.",

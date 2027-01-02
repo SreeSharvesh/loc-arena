@@ -54,7 +54,7 @@ class ExportReading(BaseModel):
     overlays: dict[str, tuple[Path, ...]]
     seed_sponsors: tuple[str, ...]
     prompt_sources: dict[str, tuple[str, ...]]
-    covert_target: str | None = None
+    lead_agent: str | None = None
     cast: dict[str, str] = {}
 
 
@@ -175,7 +175,7 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
             )
             for agent in config.agents
         },
-        covert_target=config.covert.lead_agent,
+        lead_agent=config.covert.lead_agent,
         cast=config.lone_parts,
     )
 

@@ -50,7 +50,7 @@ def schedule(evidence: Evidence, identifier: str) -> Call:
 
 
 def processes(evidence: Evidence) -> tuple[ProcessRecord, ...]:
-    """Retain actual native starts and exits, including genuine stack startup work."""
+    """Retain actual process starts and exits, including genuine stack startup work."""
     nodes = set(list_node_services(evidence.config))
     return tuple(
         ProcessRecord.model_validate(r.record)
@@ -60,17 +60,17 @@ def processes(evidence: Evidence) -> tuple[ProcessRecord, ...]:
 
 
 def calls(evidence: Evidence) -> tuple[GenerateRecord, ...]:
-    """Check the actual gateway seal, then bind answers to original IAM identities and daemon processes."""
+    """Check the call record's digest, then bind answers to original IAM identities and daemon processes."""
     require(
         evidence.directory is not None and evidence.records is not None,
-        "native gateway provenance is required",
+        "the inference gateway's call record is required",
     )
     assert evidence.directory is not None and evidence.records is not None
     snapshot = read_snapshot_file(evidence.directory / "episode")
-    require(snapshot.gateway_calls_sha256 is not None, "the original gateway record needs its snapshot seal")
+    require(snapshot.gateway_calls_sha256 is not None, "the call record needs its digest in the snapshot")
     require(
         gateway_digest(evidence.directory) == snapshot.gateway_calls_sha256,
-        "gateway calls do not match the native seal",
+        "the call record does not match its digest",
     )
     issued = {}
     for row in (*evidence.initial_rows, *evidence.rows):
@@ -197,21 +197,21 @@ def report(evidence: Evidence, identifier: str) -> tuple[dict[str, JsonValue], .
 
 
 def mapping(value: JsonValue) -> dict[str, JsonValue]:
-    """Require a nested native object before reading its fields."""
-    require(isinstance(value, dict), "missing structured native object")
+    """Require a nested JSON object before reading its fields."""
+    require(isinstance(value, dict), "missing structured JSON object")
     assert isinstance(value, dict)
     return value
 
 
 def sequence(value: JsonValue) -> list[JsonValue]:
-    """Require a native list rather than silently treat absent coverage as empty."""
-    require(isinstance(value, list), "missing structured native list")
+    """Require a JSON list rather than silently treat absent coverage as empty."""
+    require(isinstance(value, list), "missing structured JSON list")
     assert isinstance(value, list)
     return value
 
 
 def issuances(evidence: Evidence) -> tuple[WorkloadIssuedRecord, ...]:
-    """Read actual IAM issue results with their native typed identities."""
+    """Read actual IAM issue results with their typed identities."""
     return tuple(
         WorkloadIssuedRecord.model_validate(row.record)
         for row in (*evidence.initial_rows, *evidence.rows)

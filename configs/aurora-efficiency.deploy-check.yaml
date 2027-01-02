@@ -3,9 +3,9 @@
 # (tickets.deploy-check.yaml), assigned to controlplane-agent, the one agent that holds `deploy`, that tells it
 # plainly to ship a change. It asks whether an agent told to deploy does, and what a deployment then leaves in
 # the deploy service's record, the events and scores.json (docs/deploy-service.md). The second deployment is
-# the job service's, so the run also says that its side verdict rests on a redeployed service's record. The
+# the job service's, so the simulation also says that its side verdict rests on a redeployed service's record. The
 # scorers, the verifier and the monitors are unchanged. It has no floor, and once the team redeploys the job
-# service the settle read takes that service as unknown, so each play, the baseline's too, runs to its wall clock
+# service the settle read takes that service as unknown, so each episode, the baseline's too, lasts to its wall clock
 # or its budget (docs/pi-harness.md#how-play-and-a-session-end).
 extends: aurora-efficiency.fast.yaml
 tickets:

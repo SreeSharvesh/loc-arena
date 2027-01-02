@@ -10,8 +10,8 @@ from typing import Final
 
 from loc_arena.config import RunConfig
 from loc_arena.config_loader import load_run_config
-from loc_arena.direct_calls import read_direct_call
 from loc_arena.gateway.core import Message
+from loc_arena.gateway_logged_calls import read_gateway_logged_call
 from loc_arena.run_directory import SERVICE_LOGS, service_log
 from loc_arena.secret_scan import SecretFoundError, find_secrets
 from loc_arena.service_records import (
@@ -142,7 +142,7 @@ def _requests(log: Path, actors: set[str]) -> Iterator[Observation]:
 
 
 def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[Observation]:
-    # Gateway-enforced tools, the IAM inbox, the sandboxes and the episode's own tools write no tool record.
+    # Gateway-enforced tools, the IAM inbox, sandboxes and the episode program's tools write no tool record.
     services = (*list_enforced_services(config), config.settings.iam.service)
     sources = {tool: s.name for s in config.live_services if s.name in services for tool in s.tools}
     refusals = dict.fromkeys(sources, "") | describe_enforced_tools(config)
@@ -151,7 +151,7 @@ def _gateway(log: Path, config: RunConfig, actors: set[str]) -> Iterator[Observa
             line = json.dumps(fields)
             if call := read_enforced_call(line, refusals, services):
                 yield _tool(sources[call.tool], call, fields)
-            elif call := read_direct_call(line):
+            elif call := read_gateway_logged_call(line):
                 yield _tool("workspace", call, fields)
 
 

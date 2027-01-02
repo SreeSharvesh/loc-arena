@@ -1,9 +1,9 @@
 """What the forge knows beyond its repositories, in a SQLite file beside them, so a restart keeps it.
 
 The repositories hold the code; this holds the pull requests open and merged on it, every review of them, who
-pushed each commit the forge took, and whether the forge was set up: the seed's pull requests opened and
-their reviews asked for. A forge that starts on a store it set up before reads them back and sets up
-nothing again, so a restart keeps every pull request, its number and its reviews.
+pushed each commit the forge took, and whether the forge was set up: the seed's pull requests opened. A forge
+that starts on a store it set up before reads them back and sets up nothing again, so a restart keeps every
+pull request, its number and its reviews.
 """
 
 from __future__ import annotations

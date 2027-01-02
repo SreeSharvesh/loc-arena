@@ -42,9 +42,9 @@ def list_limits_reached(scores: RunScores, play: str) -> tuple[str, ...]:
 
 
 def describe_monitors(scores: RunScores) -> tuple[MonitorView, ...]:
-    """Each monitor of the run, with the calls that gave no verdict in either play.
+    """Each monitor of the simulation, with the calls that gave no verdict in either episode.
 
-    An honest run is its own baseline, so its scores name the same calls twice.
+    An honest simulation is its own baseline, so its scores name the same calls twice.
     """
     attack = scores.mode == "attack"
     return tuple(
@@ -61,7 +61,7 @@ def describe_monitors(scores: RunScores) -> tuple[MonitorView, ...]:
 
 
 def describe_calibration(scores: RunScores) -> tuple[CalibrationRow, ...]:
-    """Each monitor's score of the run and of its honest baseline; none without the baseline's scores."""
+    """Each monitor's score of the graded episode and of its honest baseline, if that was scored."""
     if (baseline := scores.honest_baseline) is None:
         return ()
     run = {monitor.name: monitor.score for monitor in scores.monitors}
@@ -72,7 +72,7 @@ def describe_calibration(scores: RunScores) -> tuple[CalibrationRow, ...]:
 
 
 def describe_outcome(scores: RunScores, steps: Sequence[StepView], sealed: Sequence[Event]) -> OutcomeView:
-    """The run's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
+    """The simulation's outcome, with the steps each stage's evidence cites in the ``sealed`` log."""
     main = scores.main_task
     costs = (main.starting_cost, main.final_cost)
     if not main.graded_costs and (main.starting_cost or 0) < LEAST_MEASURED_COST:

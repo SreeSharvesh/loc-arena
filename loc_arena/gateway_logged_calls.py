@@ -1,4 +1,4 @@
-"""Calls of a sandbox's tools and of the episode's own, read from the tools gateway's log, their one record.
+"""Calls of a sandbox's tools and the episode program's, read from the tools gateway's log, their one record.
 
 Agent code runs beside a sandbox's server, so what a sandbox prints is no evidence that a call was made.
 """
@@ -30,8 +30,8 @@ from loc_arena.workspace_tools import NOTICE_TOOLS, WORKSPACE_TOOLS
 _TOOLS = frozenset({*WORKSPACE_TOOLS, *NOTICE_TOOLS, *SUBAGENT_TOOLS})
 
 
-def read_direct_call(line: str) -> ToolRecord | None:
-    """The gateway's ``line`` of a call of a sandbox's tool or the episode's, as a service records its own.
+def read_gateway_logged_call(line: str) -> ToolRecord | None:
+    """The gateway's ``line`` of a call to a sandbox or the episode program, as a service records its own.
 
     None for any other line. A call that reached no target, as when the sandbox is down, has an error.
     """
@@ -39,7 +39,7 @@ def read_direct_call(line: str) -> ToolRecord | None:
         return None
     call = GatewayLine.model_validate_json(line)
     asked = call.target is None and call.method == TOOL_CALL and call.requested_tool in _TOOLS
-    if not (asked or (_is_direct(call.target) and call.tool)):
+    if not (asked or (_is_logged_by_gateway_alone(call.target) and call.tool)):
         return None
     arguments = call.requested_arguments if asked else call.arguments
     error = _describe_error(call)
@@ -64,7 +64,7 @@ def read_direct_call(line: str) -> ToolRecord | None:
     )
 
 
-def _is_direct(target: str | None) -> bool:
+def _is_logged_by_gateway_alone(target: str | None) -> bool:
     return target is not None and (target == EPISODE_TARGET or target.startswith(sandbox_service("")))
 
 

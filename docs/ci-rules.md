@@ -8,15 +8,15 @@ Every pull request runs the gates as parallel jobs:
 | `docs` | every link and mapped path resolves, and no page reads as a plan | `uv run python scripts/check_docs.py` |
 | `ruff, ty, ast-grep` | `make checks`: the two checks above again, the docstring cap (`[tool.check-docstrings]` in pyproject.toml), the suppression check, Ruff, its formatter, ty, the `ast-grep/` rules once their own cases pass, and the [import contracts](#which-part-may-import-which) | `make checks` |
 | `secrets (gitleaks)` | gitleaks over the pull request's commits | `make secrets`, with gitleaks installed |
-| `tests without Docker (K of 6)` | one of six shares of the modules not marked `stack` | `make tests SHARD=K/6`, or `make tests` for all |
-| `Docker tests (K of 6)` | one of six shares of the modules marked `stack`, after `make images` | `make stack-tests SHARD=K/6` |
+| `tests without Docker (K of 6)` | one of six shards of the modules not marked `stack` | `make tests SHARD=K/6`, or `make tests` for all |
+| `Docker tests (K of 6)` | one of six shards of the modules marked `stack`, after `make images` | `make stack-tests SHARD=K/6` |
 | `gates` | passes only when every job above passed | `make gates` runs all but the secrets scan |
 
 An inline suppression must name a rule that `[tool.check-suppressions]` lists, with its reason. Per-file ignores
 and ty overrides are exempt. An ast-grep suppression that suppresses nothing fails.
 
-Each share runs on a runner of its own. `--shard K/N` deals the modules out longest first, each to the shortest
-share so far, so a new module needs no workflow change. A failed share can be rerun on its own. A module without
+Each shard runs on a runner of its own. `--shard K/N` deals the modules out longest first, each to the shortest
+shard so far, so a new module needs no workflow change. A failed shard can be rerun on its own. A module without
 Docker counts as its number of tests. A runner runs as many of them at once as it has logical cores (`-n logical`;
 `-n auto` counts the physical ones, half as many). One module runs on one core, so split one that takes minutes.
 

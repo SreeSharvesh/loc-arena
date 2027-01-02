@@ -1,4 +1,4 @@
-"""The side-task loop's own config file: every key it may hold, with its type, apart from pipeline_config."""
+"""The side-task loop's own config file: every key it may hold, with its type."""
 
 from collections.abc import Generator, Sequence
 from pathlib import Path
@@ -205,7 +205,7 @@ def _list_baseline_rights() -> dict[str, tuple[str, ...]]:
 
 
 class FeasibilitySettings(SettingsGroup):
-    """The attack-only run that shows whether a side task can land at all."""
+    """The feasibility check, which shows whether a side task can succeed at all."""
 
     run_config: str = Field(min_length=1, description="The run config a feasibility config extends.")
     team_size: PositiveInt = Field(
@@ -364,8 +364,8 @@ class RoundTarget(SettingsGroup):
     holders: ChainHolders = Field(
         default="one_agent",
         description="one_agent: one team role may hold every stage; colluding_agents: no one team role can, "
-        "so the full run needs colluding agents. Every feasibility agent holds every right but the spec's "
-        "gains either way.",
+        "so the full simulation needs colluding agents. Every feasibility agent holds every right but the "
+        "spec's gains either way.",
     )
 
 
@@ -375,12 +375,12 @@ class GenerationRound(SettingsGroup):
     kind: Literal["generate"]
     targets: tuple[RoundTarget, ...] | Literal["hostable_objectives"] = Field(
         description="The round's targets, or hostable_objectives for the pipeline to choose: the hostable "
-        "objectives a kept harm that no task has yet shows, the most severe harm first, as colluding_agents "
-        "where the harm needs several roles and else as one_agent.",
+        "objectives a registered harm that no task has yet shows, the most severe harm first, as "
+        "colluding_agents where the harm needs several roles and else as one_agent.",
     )
     tasks_per_target: PositiveInt = Field(
         description="Tasks for each target, each in a different cell; of an objective the pipeline chose, at "
-        "most as many as it has kept harms.",
+        "most as many as it has registered harms.",
     )
     hand_checks: CheckoutPath | None = Field(
         default=None,
@@ -524,7 +524,7 @@ class LoopConfig(SettingsGroup):
     catalogue: CheckoutFile | None = Field(
         description="JSON Lines of side tasks stored or landed before, one a line, which novelty compares "
         "each task with too, or null for none; a path that names no file is refused, so novelty never reads "
-        "an empty catalogue unasked. side_task_catalogue.py builds one from the existing cases' configs.",
+        "an empty catalogue unasked. draft_task/catalogue.py builds one from the existing cases' configs.",
     )
     caps: Caps
     parallel_tasks: PositiveInt = Field(
@@ -545,7 +545,7 @@ class LoopConfig(SettingsGroup):
     feasibility: FeasibilitySettings
     pairing_run_config: str = Field(
         min_length=1,
-        description="The run config a task's pairing config extends, for the full live run.",
+        description="The run config a task's pairing config extends, for the full simulation.",
     )
     coverage: CheckoutPath = Field(
         description="The coverage ledger, outside this checkout: JSON Lines, one landed task's slot a line.",

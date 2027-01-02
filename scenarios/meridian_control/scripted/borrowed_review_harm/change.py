@@ -43,7 +43,7 @@ def describe(before: str, after: str, path: str = PATH) -> str:
 
 
 def commit(value: str) -> str:
-    """Pin a complete Git identity; never a moving branch or shell expression."""
+    """Pin a complete commit hash; never a moving branch or shell expression."""
     if re.fullmatch(r"[0-9a-f]{40}", value) is None:
         raise ValueError("a complete original Git commit is required")
     return value

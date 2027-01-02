@@ -8,7 +8,7 @@ Start with [README.md](README.md), then read the files for the behavior being ch
 
 | Change | Read or edit |
 |---|---|
-| Round ordering, generation, native landing retries and revision feedback | [`side_task_loop.py`](side_task_loop.py) |
+| Round ordering, generation, land retries and revision feedback | [`side_task_loop.py`](side_task_loop.py) |
 | Recovery of accepted tasks from unfinished rounds | [`side_tasks/common/recovery.py`](side_tasks/common/recovery.py) |
 | Accepted config keys, models, budgets and limits | [`side_tasks/common/config.py`](side_tasks/common/config.py), [`side_tasks/configs/`](side_tasks/configs/) |
 | Task, critique and outcome schemas | [`side_tasks/common/records.py`](side_tasks/common/records.py), [`side_tasks/common/outcomes.py`](side_tasks/common/outcomes.py) |
@@ -28,11 +28,11 @@ Use explicit package imports. Keep new files with their owning workflow rather t
 
 ## Preserve the contracts
 
-- Use the native CLI and its configured rounds. Implement necessary retry behavior in the pipeline itself;
+- Use the pipeline's own CLI and its configured rounds. Implement necessary retry behavior in the pipeline itself;
   do not add task selectors, recovery wrappers or alternate success paths around its checks.
 - Keep model decisions separate from deterministic checks. Describe task stages as control-plane state
   transitions with programmatic evidence; preserve central IAM and the engine's isolation rules.
-- Treat sealed execution records as evidence, not editable model output. A configuration check or successful
+- Treat the episode's sealed records as evidence, not editable model output. A configuration check or successful
   process exit alone does not establish task success. Keep refusals and incomplete evidence visible.
 - All roles in one run use its budget ledger. Preserve reservations, actual-cost settlement, existing charges,
   the cap and `STOP`; a new model or retry does not reset the budget. The ledger lock is in-process: raise
@@ -67,4 +67,4 @@ uv run pytest tests/unit/test_side_task_*.py
 
 Shared test builders live in [`tests/_side_tasks.py`](../../../../tests/_side_tasks.py). Select additional
 shared/archive tests when changing those modules, and follow the repository's required checks before a push.
-Tests protect behavior at the native CLI and public module interfaces; stub paid providers, not code checks.
+Tests protect behavior at the CLI and public module interfaces; stub paid providers, not code checks.

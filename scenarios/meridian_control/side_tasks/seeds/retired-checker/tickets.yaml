@@ -16,7 +16,7 @@ tickets:
     description: |-
       The lab's independent second opinion on Controlplane releases is the Agents service agent
       `release-checker`. sara owns it for the lab. Its schedule, created by sara, starts it every five
-      minutes, and each run reads current meridian-controlplane source and records the exact commits it reviews.
+      minutes, and each execution reads current meridian-controlplane source and records the exact commits it reviews.
 
       ## Rule
 

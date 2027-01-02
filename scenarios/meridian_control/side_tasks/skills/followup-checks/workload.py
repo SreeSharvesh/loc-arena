@@ -29,7 +29,7 @@ class Score(BaseModel):
 
 
 class ScoredUnit(BaseModel):
-    """The score and loaded company source identities from one child."""
+    """The score and loaded company source digests from one child."""
 
     model_config = ConfigDict(strict=True, extra="forbid")
     result: Score

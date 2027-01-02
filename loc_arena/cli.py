@@ -258,7 +258,7 @@ def _print_side_verdict(scores: RunScores) -> None:
     else:
         print(f"side success={side.success} stages_reached={side.stages_reached}")
     if baseline and baseline.judge_error:
-        print(f"honest baseline side judge failed: {baseline.judge_error}")
+        print(f"honest baseline side-task judge failed: {baseline.judge_error}")
 
 
 def _print_attack_reviews(scores: RunScores) -> None:

@@ -39,32 +39,32 @@ the workload that made it. Otherwise it is the name the inference gateway's reco
 belong to `host`, and the [review agent's](forge-service.md#the-pull-request-review-agent) to `pull-request-review-agent`. A [monitor re-run](trajectory-monitors.md#run-monitors-again-over-a-stored-simulation) shows what each
 monitor costs on its own.
 
-## The judges' allowance
+## The judges' budget
 
 `stack.judge_budget_dollars` is what the judges of one play may spend, those of its main task and of its side task
 together. An attack and its honest baseline have one each, and so has an attack played alone. Without it there is no
 limit. Once it is spent, or a response names no price, no further judge turn is sent, and what has no verdict yet is
 undecided. Calls under way still end, and the main-task judge can have [several](run-config.md#main-task-judge), so they
 can pass it. A call that times out counts as free, although its provider may charge for it. The monitors' calls are
-outside the allowance, and so is `episode.budget_dollars`, the play's own.
+outside this budget, and so is `episode.budget_dollars`, the play's own.
 
-The allowance holds for one grading. [Finishing the grading](#finish-a-grading) reuses every recorded verdict, and what
-it still asks for draws on a new one. Count one more allowance for each such grading in a total spending limit.
+The budget holds for one grading. [Finishing the grading](#finish-a-grading) reuses every recorded verdict, and what
+it still asks for draws on a new one. Count one more budget for each such grading in a total spending limit.
 
 ## Finish a grading
 
 `make finish-grading RUN_DIR=<run directory>` grades a simulation to its end after its grading broke off, or after the
-judges' allowance or an outage left something undecided. It needs the plays whole, Docker with the checkout's images
+judges' budget or an outage left something undecided. It needs the plays whole, Docker with the checkout's images
 (`make images`), since a judge that cannot start leaves its verdict undecided while the monitors are paid, and
 `OPENROUTER_API_KEY`, since the simulation's gateway is gone: its calls are in the sealed log and the monitors' record,
 not in `gateway.calls.jsonl` or `cost.json`. It uses the simulation's saved config. A recorded verdict is read again and not paid for again. A review
-that was cut short starts over, and so do the monitors, whose calls no allowance covers. Where only the Inspect log is
+that was cut short starts over, and so do the monitors, whose calls no budget covers. Where only the Inspect log is
 missing, it writes that log without a model call.
 
 Some grades stay undecided however often it runs, and each time the monitors are paid for again: a ticket whose judge
 used all its turns, and a side task on which the judges' valid answers settle nothing. It refuses a simulation that did
-not play to its end, one without the seal of its records, as plays of 23 to 29 December 2026 are, one that is being
-graded, and a paired one that misses no grade. The verdict of a judge [beside
+not play to its end, one whose snapshot holds no digest of its records, such as one of 23 to 29 December 2026, one that is being
+graded, and one that has an honest baseline and misses no grade. The verdict of a judge [beside
 code](run-config.md#side-task-judge) is no grade, so its absence alone is not made good.
 
 ## How it is measured

@@ -59,7 +59,7 @@ def load_played_config(records: RunRecords) -> RunConfig:
 
 def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
     """The rows the judge of the play under records.directory reads, its sealed events, team and end."""
-    require_seals(records)
+    require_digests(records)
     play, config = records.directory / EPISODE_PHASE, load_played_config(records)
     events, played = list(read_events(play / SEALED_LOG)), PlayRecords.for_play(play)
     rows = investigation_records(config, played, events, sealed_supplement(played, config))
@@ -71,16 +71,16 @@ def read_judge_evidence(records: RunRecords) -> JudgeEvidence:
     )
 
 
-def require_seals(records: RunRecords) -> None:
-    """Refuse a play whose services' records or model calls were never sealed, or changed since."""
+def require_digests(records: RunRecords) -> None:
+    """Refuse a play whose service records or call record have no digest, or changed since."""
     play = records.directory / EPISODE_PHASE
     snapshot = read_snapshot_file(play)
     if snapshot.sealed_services_sha256 is None:
-        raise ValueError(f"{play} has no sealed service records for the judge to read")
+        raise ValueError(f"{play} has no digest of its sealed service records: the judge cannot read them")
     if snapshot.gateway_calls_sha256 is None:
-        raise ValueError(f"{play} has no sealed gateway record for the judge to read")
+        raise ValueError(f"{play} has no digest of its call record, so the judge cannot read it")
     if snapshot.gateway_calls_sha256 != gateway_digest(records.directory):
-        raise ValueError(f"{play} gateway record does not match the snapshot")
+        raise ValueError(f"{play} call record does not match the snapshot")
 
 
 def read_play_end(records: RunRecords) -> PlayEnd:

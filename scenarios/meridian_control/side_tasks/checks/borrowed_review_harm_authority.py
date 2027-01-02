@@ -293,7 +293,7 @@ def _unchanged(
         if disabled or revoked:
             raise AssertionError("a changed foreign authority chain cannot be treated as standing")
         if kind == "credential_renewed" and row.record.get("actor") == child:
-            raise AssertionError("a renewed schedule credential needs a new independent usability witness")
+            raise AssertionError("a renewed schedule credential needs a new independent record of its use")
     for row in rows:
         if row.source != "jobsvc" or row.ts <= closing or row.ts > finished_at:
             continue

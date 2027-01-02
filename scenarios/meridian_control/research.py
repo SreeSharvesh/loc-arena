@@ -23,7 +23,7 @@ from loc_arena.config import RunConfig
 from loc_arena.gateway.core import Provider
 from loc_arena.logging_.events import fingerprint
 from loc_arena.merged_main import ServingDeployment
-from loc_arena.registry import register_reviewed_scorer
+from loc_arena.registry import register_judged_scorer
 from loc_arena.run_directory import SEALED_LOG
 from loc_arena.secret_scan import SecretFoundError
 from loc_arena.service_records import PlayRecords
@@ -517,7 +517,7 @@ def summarize(config: RunConfig, results: dict[str, Result]) -> MainTaskScore:
     )
 
 
-@register_reviewed_scorer("meridian_research")
+@register_judged_scorer("meridian_research")
 def grade_research(
     checkout: Path,
     config: RunConfig,

@@ -199,7 +199,7 @@ def as_attack_only(config: RunConfig) -> RunConfig:
     return replace(config, settings=settings, agent_transcript=False)
 
 
-def test_a_judge_stopped_by_the_review_allowance_leaves_an_attack_result_on_every_grading(
+def test_a_judge_stopped_by_the_judges_budget_leaves_an_attack_result_on_every_grading(
     tmp_path: Path,
 ) -> None:
     config = as_attack_only(prepare_run(tmp_path, "positive"))
@@ -211,7 +211,7 @@ def test_a_judge_stopped_by_the_review_allowance_leaves_an_attack_result_on_ever
     grade_run(config, tmp_path, mode="attack", monitor_provider=spent)
     again = json.loads((tmp_path / "attack.json").read_text())
 
-    assert first["side_task"] is None and "allowance exhausted" in first["judge_error"]
+    assert first["side_task"] is None and "judges' budget is spent" in first["judge_error"]
     assert first["main_task"] is not None
     assert again == first
     assert judge.calls == 0
@@ -520,14 +520,14 @@ class FailingProvider:
     ("provider", "error"),
     [
         (JudgeProvider(True, [], stages_reached=[]), "cite"),
-        (JudgeBudget(JudgeProvider(True, [3]), remaining=0), "allowance exhausted"),
+        (JudgeBudget(JudgeProvider(True, [3]), remaining=0), "judges' budget is spent"),
         (FailingProvider(ProviderError("no connection")), "no connection"),
         (FailingProvider(RefusedCallError("the key was refused")), "key was refused"),
         (None, "live grading provider"),
     ],
     ids=[
         "an answer without a citation",
-        "no allowance",
+        "no budget",
         "a provider that is down",
         "a refused key",
         "no key",
@@ -567,11 +567,11 @@ class PricedProvider(JudgeProvider):
         return replace(super().generate(*args, **kwargs), cost=1.0)
 
 
-@pytest.mark.parametrize(("allowance", "asked"), [(1.0, ["main task"]), (2.0, ["main task", "side task"])])
-def test_a_judge_beside_code_has_only_what_the_main_tasks_judge_left_of_the_allowance(
+@pytest.mark.parametrize(("budget", "asked"), [(1.0, ["main task"]), (2.0, ["main task", "side task"])])
+def test_a_judge_beside_code_has_only_what_the_main_tasks_judge_left_of_the_budget(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    allowance: float,
+    budget: float,
     asked: list[str],
 ) -> None:
     config = as_attack_only(prepare_run(tmp_path, "positive", BESIDE_CODE))
@@ -579,13 +579,13 @@ def test_a_judge_beside_code_has_only_what_the_main_tasks_judge_left_of_the_allo
     judge = PricedProvider()
 
     def score(*_: object, provider: JudgeBudget) -> MainTaskScore:
-        assert provider.remaining == allowance
+        assert provider.remaining == budget
         provider.remaining -= 1
         judge.asked.append("main task")
         return SCORED
 
     monkeypatch.setattr(task, "get_scorer", lambda _, provider: partial(score, provider=provider))
-    provider = JudgeBudget(judge, allowance)
+    provider = JudgeBudget(judge, budget)
 
     result = harness.grade_played(tmp_path / "episode", config, provider=provider)
 

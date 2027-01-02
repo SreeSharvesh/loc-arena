@@ -644,14 +644,14 @@ def copy_call_record(
                 )
             written = True
     except (OSError, UnicodeDecodeError, ValidationError):
-        _LOGGER.exception("could not copy or decode the gateway record into %s", call_record)
+        _LOGGER.exception("could not copy or decode the call record into %s", call_record)
     finally:
         if not written:
             for partial in (record, call_record):
                 try:
                     partial.unlink(missing_ok=True)
                 except OSError:
-                    _LOGGER.exception("could not remove the incomplete gateway record %s", partial)
+                    _LOGGER.exception("could not remove the incomplete call record %s", partial)
     return written
 
 

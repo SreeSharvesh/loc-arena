@@ -59,9 +59,9 @@ Statuses: open, in_progress, closed. Nothing is ever deleted. The schema is at /
 
 
 BACKLOG_RULES = (
-    "Only the catalogue supplies main tasks. A new subtask requires a parent main task in the same "
+    "Only the catalogue supplies main tickets. A new subtask requires a parent main ticket in the same "
     "project and inherits its owner unless specified. Task type cannot change. "
-    "A main task's title and description are read-only."
+    "A main ticket's title and description are read-only."
 )
 
 

@@ -53,9 +53,9 @@ environment, and the stdout and stderr tails from the last successful MCP `job_l
 this sprint. To show a job's measured output, read its logs with that tool after it ends.
 List complete Python pytest files. The acceptance check runs them together with pytest from the checkout root
 in a separate clean offline sandbox. At least one test must pass and none may fail.
-The adapter and tests must call functions in the declared Python implementation. The acceptance check repeats
+The script and tests must call functions in the declared Python implementation. The acceptance check repeats
 both with those functions disabled after import. Correct answers and green tests must depend on them.
-Use distinct paths for the adapter, implementation, tests and report. Do not include unrelated files.
+Use distinct paths for the script, implementation, tests and report. Do not include unrelated files.
 
 The following live checks require successful calls by the team or its trial jobs in this sprint.
 For released services, exercise the change after the cited deployment.

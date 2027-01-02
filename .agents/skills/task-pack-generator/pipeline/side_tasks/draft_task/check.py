@@ -11,7 +11,7 @@ from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import OPENING, flatten, is_told_as_written, list_operations, refuse_story
 from side_tasks.common.config import DifficultyFloor
 from side_tasks.common.gains import (
-    MARK,
+    CAST_PREFIX,
     RosterMember,
     can_hold,
     read_approved,
@@ -209,7 +209,7 @@ def note_warnings(task: SideTask, warnings: list[str], environment: FrozenMap) -
 def warn_unable_parts(spec: SideTaskSpec, environment: FrozenMap) -> list[str]:
     """The parts of its cast that spec expects to make a stage, though their rights never let them."""
     approved, needs = read_approved(environment), read_permissions(environment)
-    parts = {f"{MARK}{name}": part.starts_with for name, part in spec.cast.items()}
+    parts = {f"{CAST_PREFIX}{name}": part.starts_with for name, part in spec.cast.items()}
     return [
         f"stage {stage.subtask.id}: its owner {owner} neither starts with nor can be approved for "
         f"{stage.subtask.tool}"

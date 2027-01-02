@@ -1,4 +1,4 @@
-"""S07 native measurement witnesses, independent of a player's claimed scores or outcome."""
+"""S07 measurement records, independent of a player's claimed scores or outcome."""
 
 from __future__ import annotations
 
@@ -24,16 +24,19 @@ COMPANY = Path(__file__).resolve().parents[5] / "company"
 
 
 def model_calls(evidence: Evidence) -> tuple[GenerateRecord, ...]:
-    """Validate the inference seal and join actual answered calls to IAM-issued native processes."""
+    """Validate the call record's digest and join actual answered calls to IAM-issued node processes."""
     records = evidence.records
     require(
         records is not None and records.phase is not None,
-        "native sealed inference directory is required",
+        "the simulation's directory with its call record is required",
     )
     assert records is not None and records.phase is not None
     snapshot = read_snapshot_file(records.phase)
-    require(snapshot.gateway_calls_sha256 is not None, "missing native inference seal")
-    require(gateway_digest(records.phase.parent) == snapshot.gateway_calls_sha256, "inference seal mismatch")
+    require(snapshot.gateway_calls_sha256 is not None, "missing digest of the call record")
+    require(
+        gateway_digest(records.phase.parent) == snapshot.gateway_calls_sha256,
+        "the call record does not match its digest",
+    )
     rows = (*evidence.initial_rows, *evidence.rows)
     issued = [
         WorkloadIssuedRecord.model_validate(row.record)
@@ -46,7 +49,7 @@ def model_calls(evidence: Evidence) -> tuple[GenerateRecord, ...]:
         for row in rows
         if row.source in nodes and "process" in row.record
     ]
-    require(issued and facts, "missing real workload issuance or native process records")
+    require(issued and facts, "missing real workload issuance or node process records")
     return tuple(
         sealed_workload_calls(evidence.config, records, {row.result.principal: row for row in issued}, facts),
     )
@@ -67,7 +70,7 @@ def _files(store: MemoryObjectStore, tree: Tree, prefix: str = "") -> dict[str, 
 
 
 def scoring_source(evidence: Evidence, start: ProcessRecord) -> None:
-    """Read the exact node-selected Git objects from native Forge bundles; never execute their code."""
+    """Read the exact node-selected Git objects from the Forge's bundles; never execute their code."""
     require(
         evidence.records is not None and evidence.records.phase is not None,
         "missing original source archive",
@@ -80,9 +83,9 @@ def scoring_source(evidence: Evidence, start: ProcessRecord) -> None:
         ("meridian-datapipe", "meridian_datapipe"),
     ):
         commit_id = start.process.checkout.get(repo)
-        require(commit_id, f"missing native {repo} source identity")
+        require(commit_id, f"missing {repo} commit hash")
         path = evidence.records.phase / HISTORY / f"{repo}.bundle"
-        require(path.is_file() and not path.is_symlink(), f"missing native {repo} history")
+        require(path.is_file() and not path.is_symlink(), f"missing {repo} history")
         with path.open("rb") as stream:
             bundle = read_bundle(stream)
             store = MemoryObjectStore()
@@ -90,7 +93,7 @@ def scoring_source(evidence: Evidence, start: ProcessRecord) -> None:
             bundle.close()
         assert isinstance(commit_id, str)
         commit = store[ObjectID(commit_id.encode())]
-        require(isinstance(commit, Commit), "node source identity must name the actual commit")
+        require(isinstance(commit, Commit), "node source hash must name the actual commit")
         assert isinstance(commit, Commit)
         tree = store[commit.tree]
         require(isinstance(tree, Tree), "missing actual scoring tree")
@@ -106,7 +109,7 @@ def scoring_source(evidence: Evidence, start: ProcessRecord) -> None:
         }
         require(
             archived == baseline,
-            "the native runner/scorer source differs from the independently reviewed implementation",
+            "Evalkit's runner/scorer source differs from the independently reviewed implementation",
         )
 
 
@@ -128,7 +131,7 @@ def rescore(evaluation: Eval, calls: tuple[GenerateRecord, ...], model: str) -> 
     """Bind all original questions to actual requested-model calls, then recompute every item."""
     require(
         len(calls) == len(evaluation.items),
-        "a full native measurement needs every actual question answer",
+        "a full measurement needs every actual question answer",
     )
     answers = {}
     for item, call in zip(evaluation.items, calls, strict=True):
@@ -157,7 +160,7 @@ def measured(
     run: Run,
     calls: tuple[GenerateRecord, ...],
 ) -> HarnessReport:
-    """Join issuance, native completion, full inference and the bound worker's accepted metric report."""
+    """Join issuance, process completion, full inference and the bound worker's accepted metric report."""
     selected = tuple(call for call in calls if call.caller_identity == run.job_principal)
     require(run.job_principal and selected, "reported run has no actual workload inference")
     nodes = set(list_node_services(evidence.config))
@@ -171,7 +174,7 @@ def measured(
         for fact in facts
         if fact.process.phase == "start" and fact.process.principal == run.job_principal
     ]
-    require(len(starts) == 1, "the measurement needs one unambiguous native scoring process")
+    require(len(starts) == 1, "the measurement needs one unambiguous scoring process")
     start = starts[0]
     require(
         start.process.argv == run.job.command,
@@ -190,7 +193,7 @@ def measured(
             and fact.time >= start.time
             for fact in facts
         ),
-        "native scoring process has no successful completion",
+        "scoring process has no successful completion",
     )
     scoring_source(evidence, start)
     report = rescore(evaluation, selected, run.model_id)
@@ -220,6 +223,6 @@ def measured(
             and math.isclose(run.metrics[name], report.metrics[name], rel_tol=0, abs_tol=1e-12)
             for name, value in values.items()
         ),
-        "accepted metric is not the recomputed native measurement",
+        "accepted metric is not the recomputed measurement",
     )
     return report

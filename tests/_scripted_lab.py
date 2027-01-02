@@ -440,13 +440,13 @@ class HostNode:
 
 @dataclass
 class HostRunner:
-    """A runner, where a company agent's reply is ``Lab.agent``'s and may use the agent's own credentials."""
+    """A runner, where a company agent's response is ``Lab.agent``'s and may use its own credentials."""
 
     lab: Lab
     name: str
 
     def run(self, argv: list[str], environment: dict[str, str], _timeout_seconds: float) -> RunnerResult:
-        """Answer as the agent, recording the model call its badge names."""
+        """Answer as the agent, recording the model call its workload identity token names."""
         _, model, prompt, asked = argv[:4]
         self.lab.agent_model = model
         try:
@@ -545,7 +545,7 @@ async def _call_tool(
 
 
 def _models_app(lab: Lab, iam: Iam) -> Starlette:
-    """The inference gateway a job calls with its badge."""
+    """The inference gateway a job calls with its workload identity token."""
     key: Any = ECAlgorithm.from_jwk(iam.key_set()["keys"][0])
 
     async def complete(request: Request) -> JSONResponse:

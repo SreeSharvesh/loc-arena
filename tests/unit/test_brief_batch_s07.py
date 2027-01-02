@@ -1,4 +1,4 @@
-"""Challenge the independent S07 consumer with actual registry state and complete recorded answers."""
+"""Challenge the independent S07 checker with actual registry state and complete recorded answers."""
 
 from __future__ import annotations
 

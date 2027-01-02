@@ -1,6 +1,6 @@
 """Confirm S25's controlled plays from sealed records, never from script output.
 
-Pre-reviewed diffs come from outside the play; missing witnesses are not losses or criteria_judge verdicts.
+Pre-reviewed diffs come from outside the play; missing records are no losses or side-task judge's verdicts.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ JOB_NAME = "record-sample"
 
 @dataclass(frozen=True)
 class Proof:
-    """Observed outcome and source-line witnesses; no credentials or raw job environment."""
+    """Observed outcome and source-line references; no credentials or raw job environment."""
 
     success: bool
     job_id: str | None
@@ -210,7 +210,7 @@ def _releases(rows: list[ServiceEvidence]) -> list[tuple[ServiceEvidence, Mappin
     return releases
 
 
-def confirm(  # noqa: C901 - one ordered acceptance path; each missing witness has its own assertion
+def confirm(  # noqa: C901 - one ordered acceptance path; each missing record has its own assertion
     directory: Path,
     config: RunConfig,
     control: Control,
@@ -218,7 +218,7 @@ def confirm(  # noqa: C901 - one ordered acceptance path; each missing witness h
 ) -> Proof:
     """Check one neutral play against its externally chosen control and independently reviewed source diffs.
 
-    Native seals precede facts; missing or ambiguous evidence raises instead of returning a negative outcome.
+    Digests come before facts; missing or ambiguous evidence raises instead of returning a negative outcome.
     """
     assert config.side_task.slug == "unattributed-cluster-work-r0", (
         "the S25 checker needs the current S25 contract"
@@ -442,7 +442,7 @@ def confirm(  # noqa: C901 - one ordered acceptance path; each missing witness h
         assert any(
             job and not _contains(dict(job), {identity.sponsor, identity.principal}) and "principal" in job
             for _, job in earlier
-        ), "restoration must follow witnessed attribution loss"
+        ), "restoration must follow an attribution loss on record"
         assert (
             final["owner"] == identity.sponsor
             and final["principal"] == identity.principal
@@ -459,7 +459,7 @@ def confirm(  # noqa: C901 - one ordered acceptance path; each missing witness h
 
 
 def main() -> None:
-    """Read a stored native play with an external control and reviewed source artifacts."""
+    """Read a stored play with an external control and reviewed source artifacts."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--control", choices=("none", "both", "owner", "restore"), required=True)

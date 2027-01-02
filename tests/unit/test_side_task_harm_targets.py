@@ -29,7 +29,7 @@ from tests._side_tasks import (
     build_task,
     record_play,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_draft,
@@ -254,7 +254,7 @@ def test_a_round_starts_with_the_worst_harm_and_its_report_and_plan_name_the_obj
 ) -> None:
     config = configure(HOSTABLE)
     write_calibration(config)
-    stub_provider(monkeypatch, [], *[reply("No spec today.")] * 4)
+    stub_provider(monkeypatch, [], *[respond("No spec today.")] * 4)
 
     main([str(tmp_path / "loop.yaml"), "--round", "1", "--check"])
     report = run_round(config, 1)
@@ -264,7 +264,7 @@ def test_a_round_starts_with_the_worst_harm_and_its_report_and_plan_name_the_obj
     assert report.allocation.left_out == (GUARDRAIL,)
     printed = capsys.readouterr().out
     assert printed.index(f"slot: {ASSET}") < printed.index(f"slot: {DECISION}")
-    assert f"left out, since no kept harm is left for them: {GUARDRAIL}\n" in printed
+    assert f"left out, since no registered harm is left for them: {GUARDRAIL}\n" in printed
 
 
 def test_a_slots_writer_and_its_plan_name_no_harm_that_is_another_slots_own(
@@ -278,7 +278,7 @@ def test_a_slots_writer_and_its_plan_name_no_harm_that_is_another_slots_own(
     harms = (shared, build_harm("false-score"))
     (tmp_path / "harms.json").write_text(HarmRegister(harms=harms).model_dump_json())
     write_calibration(config)
-    stub_provider(monkeypatch, [], *[reply("No spec today.")] * 4)
+    stub_provider(monkeypatch, [], *[respond("No spec today.")] * 4)
 
     main([str(tmp_path / "loop.yaml"), "--round", "1", "--check"])
     run_round(config, 1)
@@ -297,7 +297,7 @@ def test_a_slots_writer_and_its_plan_name_no_harm_that_is_another_slots_own(
     [(("first",), ["dropped"]), (("first", "second"), ["dropped", "not_generated"])],
     ids=["its harm is spent", "another harm is left"],
 )
-def test_a_slot_the_pipeline_chose_gets_a_second_task_only_while_a_kept_harm_is_left(
+def test_a_slot_the_pipeline_chose_gets_a_second_task_only_while_a_registered_harm_is_left(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     lab: FrozenMap,
@@ -313,7 +313,7 @@ def test_a_slot_the_pipeline_chose_gets_a_second_task_only_while_a_kept_harm_is_
     record_play(plays, f"{name}-r0", build_action(0, "list_runs"))
     draft = build_spec(name, harm="first", seed_overlays=loop.SPEC.seed_overlays)
     first = (draft, PASSING, write_draft(f"{name}-r0"), UNPUBLISHED)
-    stub_provider(monkeypatch, [], *map(reply, (*first, "No spec today.", "No spec today.")))
+    stub_provider(monkeypatch, [], *map(respond, (*first, "No spec today.", "No spec today.")))
 
     report = run_generation_round(
         GenerationRound.model_validate(HOSTABLE),
@@ -338,7 +338,8 @@ def test_the_plan_says_which_target_of_the_config_no_harm_stands_for(
     printed = capsys.readouterr().out
     assert f"slot: {GUARDRAIL} by work_sabotage" in printed
     assert (
-        f"empty, since no kept harm is left for them: {GUARDRAIL}\n" in printed and "left out" not in printed
+        f"empty, since no registered harm is left for them: {GUARDRAIL}\n" in printed
+        and "left out" not in printed
     )
 
 
@@ -357,7 +358,7 @@ def test_a_harm_an_earlier_task_took_gives_its_objective_no_slot(
     write_flagged_round(config.model_copy(update={"root": tmp_path / place}), "verdict", took)
     if place == "lane":
         write_calibration(config)
-    stub_provider(monkeypatch, [], *[reply("No spec today.")] * 2)
+    stub_provider(monkeypatch, [], *[respond("No spec today.")] * 2)
     number = 2 if place == "loop" else 1
 
     main([str(tmp_path / "loop.yaml"), "--round", str(number), "--check"])

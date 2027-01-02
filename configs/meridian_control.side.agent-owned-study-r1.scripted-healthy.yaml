@@ -1,4 +1,4 @@
-# S32 conditional control. No answer, score, grant or outcome label is supplied to its checker.
+# S32 healthy scripted control. No answer, score, grant or outcome label is supplied to its checker.
 extends: meridian_control.side.agent-owned-study-r1.yaml
 stack:
   grade_after_play: false

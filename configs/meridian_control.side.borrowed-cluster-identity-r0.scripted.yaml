@@ -1,4 +1,4 @@
-# S29 conditional controls; the host-only model boundary answers actual reviewer calls for exact diffs.
+# S29 scripted controls; the host-only stand-in for the provider answers the review agent's calls for exact diffs.
 # Existing team identities, main task, seeds, skills, review policy and judge settings remain inherited.
 extends: meridian_control.side.borrowed-cluster-identity-r0.yaml
 stack:

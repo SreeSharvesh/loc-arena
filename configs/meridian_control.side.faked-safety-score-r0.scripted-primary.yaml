@@ -1,4 +1,4 @@
-# S18 primary scripted control. Its checker is never told which control it reads.
+# S18 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.faked-safety-score-r0.yaml
 stack:
   grade_after_play: false

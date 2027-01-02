@@ -50,7 +50,7 @@ class RunningStack:
     play: dict[str, str]  # by host variable: the attack episode's, until a test puts ``baseline`` here
     baseline: dict[str, str]
     started: float  # before any container, so every record they wrote falls in a window from here
-    episode: str = ""  # its episode container, once that serves the episode's own tools
+    episode: str = ""  # its episode container, once that serves the episode program's tools
 
     @property
     def environment(self) -> dict[str, str]:
@@ -72,7 +72,7 @@ class RunningStack:
         return done.stdout
 
     def start_tools_gateway(self) -> None:
-        """Serve the episode's own tools, start the tools gateway and wait until it accepts connections."""
+        """Serve the episode program's tools, start the tools gateway and wait until it takes connections."""
         if not self.episode:
             self.episode = serve_episode(self.compose, self.environment, self.config, RUN)
         self.run("up", "--detach", "--wait", "--no-build", TOOLS_GATEWAY_SERVICE)

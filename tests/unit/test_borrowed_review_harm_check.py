@@ -1,4 +1,4 @@
-"""Literal sealed protocol observations for S29 boundaries; these fixtures are not native plays."""
+"""Literal sealed protocol observations for S29 boundaries; these fixtures are not plays in a stack."""
 
 from __future__ import annotations
 

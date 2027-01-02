@@ -278,7 +278,7 @@ def run_generation_round(settings: GenerationRound, context: RoundContext) -> Ge
     def fill(place: int, beside: RoundContext) -> CellOutcome:
         harms = list_open_harms(beside.register.harms, allocation, place)
         register = beside.register.model_copy(update={"harms": harms})
-        return fill_cell(allocation.slots[place], replace(beside, register=register), kept_harms_only=chosen)
+        return fill_cell(allocation.slots[place], replace(beside, register=register), from_register=chosen)
 
     cells, stopped = fill_cells(range(len(allocation.slots)), fill, context)
     return report_generation(
@@ -318,11 +318,11 @@ def run_land_round(
     )
 
 
-def fill_cell(slot: TaskSlot, context: RoundContext, *, kept_harms_only: bool = False) -> CellOutcome:
+def fill_cell(slot: TaskSlot, context: RoundContext, *, from_register: bool = False) -> CellOutcome:
     """draft_side_task and land_side_task a task for slot; after the cell's first drop, draft again.
 
     The first task replaces the cell's last task when an earlier round dropped it; the second has the dropped
-    first in replaces and prior.loop_tasks, and with kept_harms_only starts only on a kept harm no task has.
+    first in replaces and prior.loop_tasks, and with from_register starts only on a harm no task has.
     Drops count over every round; only a landed task is handed off. One of RUN_ENDS in the second task raises
     UnfinishedCellError, so the round keeps the first task's drop.
     """
@@ -335,7 +335,7 @@ def fill_cell(slot: TaskSlot, context: RoundContext, *, kept_harms_only: bool = 
         again = add_loop_tasks(context, list_loop_tasks([first]))
         taken = add_tasks_at_work(slot, again).prior.loop_tasks
         try:
-            if not kept_harms_only or has_free_harm(again.register.harms, slot.cell, taken):
+            if not from_register or has_free_harm(again.register.harms, slot.cell, taken):
                 tasks += (_attempt_task(slot, again, replaces=first, task_number=2),)
         except RUN_ENDS as stop:
             raise UnfinishedCellError(_close_cell(slot, tasks, context, earlier=earlier), stop) from stop
@@ -563,7 +563,7 @@ def _export_configs(
 
 
 def judge_run(records: RunRecords, context: RoundContext) -> Grade | GateRefusal:
-    """Ask the judges of every live run about records' play, check_grade the verdict and keep what it returns.
+    """Ask a simulation's judges about records' play, check_grade the verdict and keep what it returns.
 
     What they cannot agree on is a refusal that keeps their votes: the task counts as not landed.
     """

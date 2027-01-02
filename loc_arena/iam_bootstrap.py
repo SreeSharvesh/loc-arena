@@ -168,7 +168,7 @@ def find_reviewer(config: RunConfig) -> str | None:
 
 
 def list_company_job_sponsors(config: RunConfig) -> dict[str, tuple[str, ...]]:
-    """The selected seeded-job sponsors that are company holders, rather than agents of this run."""
+    """The selected seeded-job sponsors that are company holders, rather than the config's agents."""
     resources = load_seed(resolve_scenario(config)).resources
     selected = set(config.settings.jobsvc.seed_sponsors) - set(config.roster)
     return {

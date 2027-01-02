@@ -69,7 +69,7 @@ def describe_hand_off(
 ) -> CoverageEntry:
     """Return landed's coverage ledger line in round number, for hand_off_released to append once it reports.
 
-    Refuse a side task the ledger or a cell of closed covers; the loop never starts the full live run.
+    Refuse a side task the coverage ledger or a cell of closed covers; the loop starts no full simulation.
     """
     entry = describe_coverage(landed, number)
     held = [*read_lines(coverage, CoverageEntry), *(cell.coverage for cell in closed if cell.coverage)]

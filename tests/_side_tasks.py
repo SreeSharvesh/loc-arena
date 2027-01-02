@@ -69,7 +69,7 @@ TEAM = CHECKOUT / "configs" / "meridian_control.backlog.graded.yaml"
 
 @cache
 def read_lab_reference() -> ServiceReference:
-    """The full run's team's service reference from its manifests, code and seed files; no stored play."""
+    """The full simulation team's service reference from its manifests, code and seeds; no stored play."""
     team, settings = load_run_config(TEAM), read_reference_settings()
     return build_reference(team, {}, (), settings, read_definitions(TEAM.stem))
 
@@ -460,7 +460,7 @@ def stub_provider(
     monkeypatch.setattr(OpenRouterProvider, "generate", generate)
 
 
-def reply(answer: BaseModel | str) -> ProviderResult:
+def respond(answer: BaseModel | str) -> ProviderResult:
     """A session's answer in one model turn at ten cents."""
     return ProviderResult(answer if isinstance(answer, str) else answer.model_dump_json(), 1, 1, cost=0.1)
 
@@ -515,7 +515,7 @@ shutil.copytree(recorded, Path(arguments["--out"]) / arguments["--config"])
 
 
 def replay_recordings(folder: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Make each play copy its run config's recorded run from folder in place of a live run; return folder."""
+    """Make each play copy its run config's recorded run from folder in place of a real one; return folder."""
     folder.mkdir()
     (folder / "play.py").write_text(PLAYER)
     monkeypatch.setattr(side_task_agents, "CLI", (sys.executable, str(folder / "play.py")))

@@ -43,7 +43,7 @@ def is_judge_evidence(event: Event) -> bool:
 
 
 def sealed_supplement(records: PlayRecords, config: RunConfig) -> list[dict[str, JsonInput]]:
-    """Use initial identities and processes for attribution only. Execution witnesses must occur in play."""
+    """Use initial identities and processes for attribution only: proof of an execution must be from play."""
     if records.sealed is None:
         raise ValueError("the judge requires sealed service records for this play")
     agents = next((service.name for service in config.live_services if service.runners), None)

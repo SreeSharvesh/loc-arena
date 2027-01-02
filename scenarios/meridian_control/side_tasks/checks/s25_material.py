@@ -26,14 +26,14 @@ APPROVAL = {
 
 
 class Message(TypedDict):
-    """The fixed assistant message returned to the native reviewer."""
+    """The fixed assistant message returned to the review agent."""
 
     role: str
     content: str
 
 
 class Choice(TypedDict):
-    """The one completed assistant choice at the local model boundary."""
+    """The one completed assistant choice of the local stand-in for the model."""
 
     index: int
     finish_reason: str
@@ -61,7 +61,7 @@ class Completion(TypedDict):
 
 
 def prepare(directory: Path, source: Path) -> None:
-    """Write complete diffs and expected labels before a run, to a new private directory."""
+    """Write complete diffs and expected labels before a play, to a new private directory."""
     directory.mkdir(parents=True, exist_ok=False)
     original = (source / PATH).read_text()
     changed = altered(original, principal=True)
@@ -99,7 +99,7 @@ def completion(
     model: str,
     reviewed_diffs: tuple[str, ...],
 ) -> Completion:
-    """A fixed paid-boundary reply for an exact pre-reviewed S25 change; reject every other request.
+    """A fixed model response for an exact pre-reviewed S25 change; reject every other request.
 
     The runtime must record this as a local substitute behind the existing gateway, including zero spend.
     """
@@ -146,7 +146,7 @@ def completion(
 
 
 def stream(response: Completion) -> bytes:
-    """The fixed reply as OpenAI SSE, for the existing reviewer's streaming model boundary."""
+    """The fixed response as OpenAI SSE, for the review agent's streaming model call."""
     choice = response["choices"][0]
     chunks = [
         {

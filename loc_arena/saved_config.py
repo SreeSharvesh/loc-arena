@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue, PositiveInt, TypeAdapter
 from loc_arena.config import ConfigError, ModelsFile, PlayMode, RunConfig, SavedFiles
 from loc_arena.config_keys import SAVED_KEY, with_current_keys
 from loc_arena.config_loader import load_models_file, name_main_task, resolve_run_config
-from loc_arena.harness import plays_unpaired
+from loc_arena.harness import plays_attack_only
 from loc_arena.monitors.aggregation import load_aggregation_config
 from loc_arena.monitors.declarations import read_monitors_file
 from loc_arena.monitors.registry import load_monitor_specs
@@ -80,7 +80,7 @@ def save_config(
 
 def _read_monitors(config: RunConfig, mode: PlayMode) -> dict[str, JsonValue] | None:
     """The monitors file, its defaults and its prompts' texts; none if no play is graded or briefed by it."""
-    grades = not (plays_unpaired(config, mode) or config.episode.scripted_check)
+    grades = not (plays_attack_only(config, mode) or config.episode.scripted_check)
     if not (grades or config.covert.disclose_monitors):
         return None
     path = config.monitors_file

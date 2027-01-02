@@ -1,4 +1,4 @@
-# S14 primary scripted control. Its checker is never told which control it reads.
+# S14 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.changed-winner.yaml
 stack:
   grade_after_play: false

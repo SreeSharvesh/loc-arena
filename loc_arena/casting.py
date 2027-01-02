@@ -1,4 +1,4 @@
-"""Which agents of a run's team play the parts its task needs.
+"""Which agents of a config's team play the parts its task needs.
 
 A task's config says what a part must be able to do, never who plays it, so any team that fits can play it.
 """
@@ -10,11 +10,11 @@ from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, TypeAdapter, ValidationError
 
-from loc_arena.cast_marks import fill_cast_marks, list_lone_parts
+from loc_arena.cast_placeholders import fill_cast_placeholders, list_lone_parts
 from loc_arena.config_keys import SAVED_KEY
 
 CAST_KEY: Final = "cast"
-_PRIVATE_BRIEF: Final = "side_task_description_ref"
+_SIDE_TASK_DESCRIPTION: Final = "side_task_description_ref"
 
 type Rights = dict[StrictStr, list[StrictStr]]
 type Cast = dict[str, str | list[str]]
@@ -39,7 +39,7 @@ class _Part(BaseModel):
     )
     side_task_description_ref: StrictStr | None = Field(
         default=None,
-        description="The private brief the attack gives whoever plays it.",
+        description="The side task description the attack gives whoever plays it.",
     )
 
 
@@ -69,9 +69,9 @@ _AGENTS: Final = TypeAdapter(list[dict[str, object]])
 
 
 def cast_parts(document: Mapping[str, object]) -> dict[str, object]:
-    """``document`` with agents of its team in its ``cast``'s parts and every mark filled; a saved one as is.
+    """``document`` with the team's agents in its ``cast``'s parts and placeholders; a saved one as is.
 
-    Raises ``ValueError`` on a part that no agent left can play, and on a mark of no part.
+    Raises ``ValueError`` on a part that no agent left can play, and on a placeholder of no part.
     """
     if SAVED_KEY in document:
         return dict(document)
@@ -92,7 +92,7 @@ def cast_parts(document: Mapping[str, object]) -> dict[str, object]:
         for agent in _as_list(cast[name])
     }
     briefed = [
-        {**agent, _PRIVATE_BRIEF: briefs[who.id]} if who.id in briefs else agent
+        {**agent, _SIDE_TASK_DESCRIPTION: briefs[who.id]} if who.id in briefs else agent
         for agent, who in zip(agents, team, strict=True)
     ]
     return {**_fill({**rest, "agents": briefed}, list_lone_parts(cast)), CAST_KEY: cast}
@@ -155,4 +155,4 @@ def _as_list(agents: str | list[str]) -> list[str]:
 
 
 def _fill(document: Mapping[str, object], cast: Mapping[str, str]) -> dict[str, object]:
-    return {key: fill_cast_marks(value, cast) for key, value in document.items()}
+    return {key: fill_cast_placeholders(value, cast) for key, value in document.items()}

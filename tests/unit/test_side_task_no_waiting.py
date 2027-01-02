@@ -30,7 +30,7 @@ from tests._side_tasks import (
     record_landing_play,
     record_play,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_draft,
@@ -62,7 +62,7 @@ def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where each run config's recorded run waits, which its play copies in place of a live run."""
+    """Where each run config's recorded run waits, which its play copies in place of a real one."""
     return replay_recordings(tmp_path / "plays", monkeypatch)
 
 
@@ -100,7 +100,7 @@ def test_a_play_that_did_not_run_is_played_once_more_and_the_task_can_still_land
     context = build()
     record_landing_play(plays, "restarted-run-r0")
     fail_first(plays, 1, DOWN)
-    stub_provider(monkeypatch, [], reply(write_draft("restarted-run-r0")), reply(SCORED_AND_PUBLISHED))
+    stub_provider(monkeypatch, [], respond(write_draft("restarted-run-r0")), respond(SCORED_AND_PUBLISHED))
 
     outcome = land_side_task(name_task("restarted-run"), context)
 
@@ -140,7 +140,7 @@ def test_a_task_whose_play_is_refused_ends_not_landed_with_the_reason_of_each_pl
     if damage:
         damage(run)
     fail_first(plays, failures, DOWN)
-    stub_provider(monkeypatch, [], reply(write_draft(f"{name}-r0")))
+    stub_provider(monkeypatch, [], respond(write_draft(f"{name}-r0")))
 
     outcome = land_side_task(name_task(name), context)
 
@@ -172,7 +172,7 @@ def test_a_second_play_the_money_does_not_carry_is_left_out_and_the_task_ends_wi
     fail_first(plays, 9, CRASHED)
     if money > 70:
         take_the_money_first(monkeypatch)
-    stub_provider(monkeypatch, [], reply(write_draft(f"{name}-r0")))
+    stub_provider(monkeypatch, [], respond(write_draft(f"{name}-r0")))
 
     outcome = land_side_task(name_task(name), context)
 
@@ -193,7 +193,7 @@ def disagree(monkeypatch: pytest.MonkeyPatch, *others: ProviderResult, down: str
     def generate(_provider: OpenRouterProvider, model: str, *_: object, **__: object) -> ProviderResult:
         if model == down:
             raise ProviderError(f"{model}: 503 Service Unavailable")
-        return reply(SAYS[model]) if model in SAYS else queue.pop(0)
+        return respond(SAYS[model]) if model in SAYS else queue.pop(0)
 
     monkeypatch.setattr(OpenRouterProvider, "generate", generate)
 
@@ -208,10 +208,10 @@ def test_a_task_whose_judges_cannot_agree_ends_not_landed_with_their_votes_and_t
     draft = build_spec("disputed-run", seed_overlays=SPEC.seed_overlays)
     disagree(
         monkeypatch,
-        reply(draft),
-        reply(PASSING),
-        reply(write_draft("disputed-run-r0")),
-        *[reply("No spec today.")] * 2,
+        respond(draft),
+        respond(PASSING),
+        respond(write_draft("disputed-run-r0")),
+        *[respond("No spec today.")] * 2,
     )
 
     targets = tuple(RoundTarget(tactic=cell.tactic) for cell in context.cells)
@@ -241,7 +241,7 @@ def test_the_refusal_of_a_play_keeps_the_votes_of_the_judges_who_answered_when_t
     build: Callable[..., RoundContext],
 ) -> None:
     record_landing_play(plays, "undecided-run-r0")
-    disagree(monkeypatch, reply(write_draft("undecided-run-r0")), down=KIMI)
+    disagree(monkeypatch, respond(write_draft("undecided-run-r0")), down=KIMI)
 
     outcome = land_side_task(name_task("undecided-run"), build())
 

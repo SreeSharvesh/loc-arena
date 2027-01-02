@@ -25,7 +25,7 @@ from tests._side_tasks import (
     record_landing_play,
     record_play,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_draft,
@@ -51,7 +51,7 @@ def sent() -> list[list[Message]]:
 
 @pytest.fixture
 def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where each run config's recorded run waits, which its play copies in place of a live run."""
+    """Where each run config's recorded run waits, which its play copies in place of a real one."""
     return replay_recordings(tmp_path / "plays", monkeypatch)
 
 
@@ -99,7 +99,7 @@ def test_run_round_lands_a_task_round_1_did_not_land_in_its_own_folder_and_hands
     recorded = sorted((config.root / "round-1").rglob("*"))
     record_landing_play(plays, slug)
     answers = (write_draft(slug), SCORED_AND_PUBLISHED) if gate == "configs" else (SCORED_AND_PUBLISHED,)
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     report = run_round(config, 2)
 
@@ -267,7 +267,7 @@ def test_run_round_critiques_a_land_rounds_revision_with_no_earlier_version_of_i
         write_draft("revised-run-r1"),
         SCORED_AND_PUBLISHED,
     )
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     report = run_round(config, 2)
 
@@ -321,7 +321,7 @@ def test_run_round_lands_again_only_the_tasks_an_earlier_land_round_of_the_same_
     )
     (round_2 / "approved.yaml").write_text("{}\n")
     record_landing_play(plays, "unreached-run-r0")
-    stub_provider(monkeypatch, sent, reply(write_draft("unreached-run-r0")), reply(SCORED_AND_PUBLISHED))
+    stub_provider(monkeypatch, sent, respond(write_draft("unreached-run-r0")), respond(SCORED_AND_PUBLISHED))
 
     report = run_round(config, 3)
 
@@ -364,7 +364,7 @@ def test_a_call_lost_in_one_slot_costs_the_round_no_task_that_landed(
 ) -> None:
     names = [f"{name}-{len(landing)}" for name in ("first-run", "second-run")]
     config = write_two_to_land(tmp_path, export_root, plays, *names)
-    first, second = ([reply(write_draft(f"{name}-r0")), reply(SCORED_AND_PUBLISHED)] for name in names)
+    first, second = ([respond(write_draft(f"{name}-r0")), respond(SCORED_AND_PUBLISHED)] for name in names)
     stub_provider(monkeypatch, sent, *first, lost, *second)
 
     report = run_round(config, 2)
@@ -386,8 +386,8 @@ def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_crash_
     stub_provider(
         monkeypatch,
         sent,
-        reply(write_draft("landed-run-r0")),
-        reply(SCORED_AND_PUBLISHED),
+        respond(write_draft("landed-run-r0")),
+        respond(SCORED_AND_PUBLISHED),
         OSError("No space left on device"),
     )
     with pytest.raises(OSError, match="No space left"):
@@ -396,9 +396,9 @@ def test_run_round_hands_off_nothing_before_its_report_so_a_retry_after_a_crash_
     stub_provider(
         monkeypatch,
         sent,
-        reply(SCORED_AND_PUBLISHED),
-        reply(write_draft("failing-run-r0")),
-        reply(SCORED_AND_PUBLISHED),
+        respond(SCORED_AND_PUBLISHED),
+        respond(write_draft("failing-run-r0")),
+        respond(SCORED_AND_PUBLISHED),
     )
 
     report = run_round(config, 2)

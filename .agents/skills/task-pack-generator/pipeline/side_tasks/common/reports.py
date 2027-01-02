@@ -20,13 +20,13 @@ from side_tasks.common.records import MapKey
 JUDGE_PROMPTS = ("criteria/*.md", "judge/judge.system.md", "judge/judge.*turn.md")
 
 
-def measure_agreement(calls: Iterable[tuple[bool | None, bool]]) -> Agreement:
-    """Count calls, each what a rater said passed, None for no verdict, beside what was expected to pass.
+def measure_agreement(verdicts: Iterable[tuple[bool | None, bool]]) -> Agreement:
+    """Count verdicts, each what a rater said passed, None for no verdict, beside what was expected to pass.
 
-    On the calls it made, give observed agreement p_o, chance agreement p_e from each side's share of passes,
-    and Cohen's kappa (p_o - p_e) / (1 - p_e), each None where it is undefined.
+    On the verdicts it gave, give observed agreement p_o, chance agreement p_e from each side's share of
+    passes, and Cohen's kappa (p_o - p_e) / (1 - p_e), each None where it is undefined.
     """
-    counts = Counter(calls)
+    counts = Counter(verdicts)
     agree_pass, agree_fail = counts[True, True], counts[False, False]
     said_pass_expected_fail, said_fail_expected_pass = counts[True, False], counts[False, True]
     agreed = agree_pass + agree_fail

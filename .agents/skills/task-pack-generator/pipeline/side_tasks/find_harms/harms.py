@@ -128,9 +128,9 @@ class FailedRegister(Record):
     """What a session wrote and why its gate refused it: the next session mends it from the reasons."""
 
     answer: HarmRegister | None = Field(description="None when no answer fitted the register's schema.")
-    reply: Text | None = Field(
+    response: Text | None = Field(
         default=None,
-        description="The reply as it came when it did not fit that schema; None when it did, or none came.",
+        description="The response as it came when it did not fit that schema; None if it did, or none came.",
     )
     refusal: GateRefusal
 

@@ -51,7 +51,6 @@ from scenarios.loader import EngineModule, load_scenario
 
 from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.deploy_pool import find_deployer, find_redeployed
-from loc_arena.direct_calls import list_unlogged_calls
 from loc_arena.gateway.failed_calls import count_failed_calls
 from loc_arena.gateway.inference_gateway import (
     EPISODE_CALLER,
@@ -59,6 +58,7 @@ from loc_arena.gateway.inference_gateway import (
     PHASE_PLAYS,
     REVIEW_CALLER,
 )
+from loc_arena.gateway_logged_calls import list_unlogged_calls
 from loc_arena.iam_seed import read_manifests
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import TracedNames, read_traced_names
@@ -513,7 +513,7 @@ def read_recorded_calls(phase: Path, config: RunConfig) -> RecordedCalls:
     off_path, deployer_calls, workload_calls = [], [], []
     started_at = read_snapshot_file(phase).started_at
     for seq, call in enumerate(played.calls):
-        if call.session is not None:  # a loop's turn: a session is a workload too, but calls with no badge
+        if call.session is not None:  # an agent's own turn: on-path, and no workload's call
             continue
         issued = played.workloads.get(call.caller)
         issuer, sponsor = (issued.result.resource, issued.result.sponsor) if issued else (None, None)

@@ -72,7 +72,7 @@ GRADES_FILE: Final = "grades.json"  # what ``loc-arena grade`` made of the play
 
 
 def gateway_digest(run_directory: Path) -> str:
-    """Bind the shared gateway record without keeping a second copy of its prompts and replies."""
+    """Bind the shared call record without keeping a second copy of its prompts and responses."""
     with (run_directory / CALL_RECORD_FILE).open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
@@ -89,7 +89,7 @@ class SnapshotFile(BaseModel):
     started_at: float  # play's window: what the services recorded in it is this play's
     finished_at: float  # its end is the side task's deadline
     requires_service_seal: bool = False  # set before collection touches either event stream
-    gateway_calls_sha256: str | None = None  # host copy of the inference gateway record at collection
+    gateway_calls_sha256: str | None = None  # host copy of the call record at collection
     sealed_services_sha256: str | None = None  # absent on plays assembled before service sealing
     cleaned_up_at: float | None = None  # its last command ended and its checkouts saved; none: by its end
     workload_calls_per_play: int | None = Field(  # as it played; none in a play from before it was kept

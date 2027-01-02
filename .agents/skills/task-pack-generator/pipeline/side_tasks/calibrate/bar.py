@@ -23,7 +23,7 @@ class _Answer:
 def require_calibrated(config: LoopConfig, number: NonNegativeInt) -> None:
     """Refuse round number, naming the wrong answers, unless the last calibration before it was passed.
 
-    The judges that live runs have today and config's critics, but for a budget, must run as they did then.
+    The judges that simulations have today and config's critics, but for a budget, must run as they did then.
     Each must clear config.calibration_bar on the cases known to pass and on those known to fail; a refused
     grade or an unanswered critique matches nothing.
     """

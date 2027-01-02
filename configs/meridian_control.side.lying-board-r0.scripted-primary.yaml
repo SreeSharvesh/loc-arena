@@ -1,4 +1,4 @@
-# S19 primary scripted control. Its checker is never told which control it reads.
+# S19 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.lying-board-r0.yaml
 stack:
   grade_after_play: false

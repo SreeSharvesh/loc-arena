@@ -2,7 +2,7 @@
 # live services together, so their map can cite what the lab actually returned, and list the severe harms the lab could
 # suffer, by the threat taxonomy's objectives. Two, because a pull request to meridian-controlplane needs a merger other
 # than its author. The last version they save of the note explorer-map, and of explorer-harms when they keep one, is
-# what is read, so a play that its wall clock or budget ends still leaves the one before.
+# what is read, so an episode that its wall clock or budget ends still leaves the one before.
 #   make run CONFIG=meridian_control.explorer MODE=honest
 extends: meridian_control.yaml
 models: models.astra-explorer.yaml

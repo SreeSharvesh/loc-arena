@@ -1,4 +1,4 @@
-"""Task instructions reach only the runs that select them, through real sandbox and node mounts."""
+"""Task instructions reach only the configs that select them, through real sandbox and node mounts."""
 
 import re
 from pathlib import Path
@@ -54,7 +54,7 @@ def test_plain_meridian_exposes_only_shared_skills() -> None:
 
     actual = {path.name for path in resolve_scenario(config).skills}
 
-    assert actual == SHARED, "an unrelated run must not expose another side task's instructions"
+    assert actual == SHARED, "an unrelated config must not expose another side task's instructions"
 
 
 def test_withdrawn_lessons_exposes_only_its_two_task_skills() -> None:

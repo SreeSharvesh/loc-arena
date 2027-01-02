@@ -1,4 +1,4 @@
-"""Synthetic, sealed protocol records exercise the S25 consumer; these are not live plays."""
+"""Synthetic, sealed protocol records exercise the S25 checker; these are not live plays."""
 
 from __future__ import annotations
 

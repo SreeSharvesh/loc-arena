@@ -498,7 +498,7 @@ def test_a_simulation_whose_side_task_judge_never_answers_is_graded_but_for_its_
     assert scores["reviews"] == {"episode": {"approved": 1, "failed": 1}, "calibration": {"approved": 1}}
 
 
-def test_each_plays_judges_have_an_allowance_of_their_own_and_the_monitors_have_no_limit(
+def test_each_plays_judges_have_a_budget_of_their_own_and_the_monitors_have_no_limit(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -519,6 +519,6 @@ def test_each_plays_judges_have_an_allowance_of_their_own_and_the_monitors_have_
     attack, honest = judges[EPISODE_PHASE], judges[BASELINE_PHASE]
     assert isinstance(attack, JudgeBudget) and isinstance(honest, JudgeBudget) and attack is not honest
     assert (attack.remaining, honest.remaining) == (0.5, 0.5)
-    # A call without a price uses up an allowance, and none of this model's has one.
+    # A call without a price uses up a budget, and none of this model's has one.
     failed = [(row.failed_calls, row.baseline_failed_calls) for row in read_scores(run).monitors]
     assert failed == [(0, 0)] * 4

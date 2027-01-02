@@ -142,7 +142,7 @@ class SessionTool(Protocol):
 
 
 @dataclass(frozen=True)
-class Shelf:
+class LookupTool:
     """A read-only tool: its records by key, the index an empty lookup returns, and key aliases."""
 
     records: Mapping[str, str]
@@ -199,12 +199,12 @@ class QuestionTool[Question: BaseModel]:
         return self.look_up(asked)
 
 
-def open_shelves(tools: frozenset[str], inputs: object) -> dict[str, SessionTool]:
+def open_tools(tools: frozenset[str], inputs: object) -> dict[str, SessionTool]:
     """Each tool over what it reads: the map, its reference, the catalogue, the run configs or a play."""
-    return {tool: _open_shelf(tool, inputs) for tool in sorted(tools)}
+    return {tool: _open_tool(tool, inputs) for tool in sorted(tools)}
 
 
-def _open_shelf(tool: str, inputs: object) -> SessionTool:
+def _open_tool(tool: str, inputs: object) -> SessionTool:
     if tool in REFERENCE_LOOKUPS:
         question, describe = REFERENCE_LOOKUPS[tool]
         return QuestionTool(question, partial(describe, _take(inputs, "reference", ReferenceSlice)))
@@ -212,20 +212,20 @@ def _open_shelf(tool: str, inputs: object) -> SessionTool:
         environment = _take(inputs, "environment", FrozenMap)
         records = {key: fact.model_dump_json() for key, fact in environment.data.facts.items()}
         records[OVERVIEW] = environment.overview
-        return Shelf(records, _index_facts(environment), environment.aliases)
+        return LookupTool(records, _index_facts(environment), environment.aliases)
     if tool == "catalogue":
         lines = _read_catalogue(_take(inputs, "prior", PriorTasks))
         records = {str(number): line for number, (line, _) in enumerate(lines, 1)}
         index = {str(number): entry.side_task or line for number, (line, entry) in enumerate(lines, 1)}
-        return Shelf(records, json.dumps(index))
+        return LookupTool(records, json.dumps(index))
     if tool == "config_patterns":
         paths = sorted((CHECKOUT / "configs").glob("*.yaml"))
         records = {path.stem: path.read_text(encoding="utf-8") for path in paths}
-        return Shelf(records, json.dumps(list(records)))
+        return LookupTool(records, json.dumps(list(records)))
     if tool == "play_records":
         rows = read_judge_evidence(_take(inputs, "records", RunRecords)).rows
         records = {str(row["seq"]): _clip(json.dumps(row)) for row in rows}
-        return Shelf(records, "\n".join(_index_row(row) for row in rows))
+        return LookupTool(records, "\n".join(_index_row(row) for row in rows))
     raise ValueError(f"no tool is named {tool}")
 
 
@@ -274,11 +274,11 @@ def _take[Source](inputs: object, name: str, kind: type[Source]) -> Source:
     return value
 
 
-def specify_tools(shelves: Mapping[str, SessionTool]) -> list[ToolSpec]:
+def specify_tools(session_tools: Mapping[str, SessionTool]) -> list[ToolSpec]:
     """The tool definitions the model is offered, one function per tool taking its arguments."""
     return [
-        {"type": "function", "function": {"name": name, "parameters": shelf.parameters}}
-        for name, shelf in shelves.items()
+        {"type": "function", "function": {"name": name, "parameters": session_tool.parameters}}
+        for name, session_tool in session_tools.items()
     ]
 
 
@@ -304,38 +304,39 @@ type FindFault = Callable[[GenerateResponse], str | None]
 
 def converse(
     text: str,
-    shelves: Mapping[str, SessionTool],
+    session_tools: Mapping[str, SessionTool],
     turns: int,
     ask: Ask,
     find_fault: FindFault,
     *,
     keep_thinking: bool = False,
 ) -> GenerateResponse:
-    """Send text, answer each tool call from its shelf, and return the first reply without one.
+    """Send text, answer each tool call with its tool, and return the first response without one.
 
-    Each tool result says how many turns are left, and the last of turns offers no tools. A reply find_fault
-    finds a fault in goes back once, and the next is final. A session that calls a tool in its last turn is
-    asked afresh, with all it looked up as text. keep_thinking sends each tool call back with its thinking.
+    Each tool result says how many turns are left, and the last of turns offers no tools. A response
+    find_fault finds a fault in goes back once, and the next is final. A session that calls a tool in its
+    last turn is asked afresh, with all it looked up as text. keep_thinking sends each tool call back with
+    its thinking.
     """
     notice = TURNS_LEFT.read_text(encoding="utf-8").strip()
     messages: list[Message] = [{"role": "user", "content": text}]
     looked_up: list[str] = []
     for turn in range(1, turns + 1):
-        tools = specify_tools(shelves) if shelves and turn < turns else None
-        reply = ask(turn, list(messages), tools)
-        if not reply.tool_calls:
-            if (fault := find_fault(reply)) is None:
-                return reply
+        tools = specify_tools(session_tools) if session_tools and turn < turns else None
+        response = ask(turn, list(messages), tools)
+        if not response.tool_calls:
+            if (fault := find_fault(response)) is None:
+                return response
             correction = UNREADABLE.read_text(encoding="utf-8").strip().replace("{{REASON}}", fault)
-            messages += [reply.assistant_message(), {"role": "user", "content": correction}]
+            messages += [response.assistant_message(), {"role": "user", "content": correction}]
             return ask(turn + 1, messages, None)
-        thinking: Message = {"reasoning": reply.reasoning} if keep_thinking and reply.reasoning else {}
-        messages.append(reply.assistant_message() | thinking)
+        thinking: Message = {"reasoning": response.reasoning} if keep_thinking and response.reasoning else {}
+        messages.append(response.assistant_message() | thinking)
         told = notice.replace("{{TURNS_LEFT}}", str(turns - turn))
-        for raw in reply.tool_calls:
+        for raw in response.tool_calls:
             call = _TOOL_CALL.validate_python(raw)
-            shelf = shelves.get(call["function"]["name"])
-            answer = shelf.answer(call) if shelf else json.dumps({"error": "no such tool"})
+            session_tool = session_tools.get(call["function"]["name"])
+            answer = session_tool.answer(call) if session_tool else json.dumps({"error": "no such tool"})
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": f"{answer}\n\n{told}"})
             looked_up.append(f"{call['function']['name']} {call['function']['arguments']}\n{answer}")
     last = ANSWER_NOW.read_text(encoding="utf-8").strip().replace("{{LOOKED_UP}}", "\n\n".join(looked_up))
@@ -408,7 +409,7 @@ def open_gateway(
 
 
 def ask_live(core: GatewayCore, name: str, folder: Path) -> Ask:
-    """Ask the model through core, staging each turn's messages and reply in folder before it is sealed."""
+    """Ask the model through core, staging each turn's messages and response in folder before it is sealed."""
 
     def ask(turn: int, messages: list[Message], tools: list[ToolSpec] | None) -> GenerateResponse:
         request = GenerateRequest(messages=messages, tools=tools, caller_identity=name, role=name)
@@ -435,14 +436,15 @@ def ask_recorded(folder: Path, name: str, charges: Charges) -> Ask:
             raise ValueError(f"{folder} holds a session that stopped before its answer, at turn {turn}")
         recorded = Turn.model_validate_json((folder / f"turn-{turn}.json").read_bytes())
         request = GenerateRequest(messages=messages, tools=tools, caller_identity=name, role=name)
-        reply = recorded.response
+        response = recorded.response
         if (
             (recorded.messages, recorded.tools) != (messages, tools)
             or not matches_input(request, event := events[turn - 1])
-            or event.payload.get("output_fp") != output_fingerprint(request, reply.text, reply.tool_calls)
+            or event.payload.get("output_fp")
+            != output_fingerprint(request, response.text, response.tool_calls)
         ):
             raise ValueError(f"{folder} holds a session for another request, at turn {turn}")
         charges.add(event)
-        return reply
+        return response
 
     return ask

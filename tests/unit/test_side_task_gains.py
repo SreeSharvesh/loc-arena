@@ -209,7 +209,7 @@ FEASIBILITY_CONFIG = "configs/meridian_control.side.gaining-run-r0.feasibility.y
         "no agent starts with the gained right",
         "an agent starts with the gained right",
         "an agent lacks a right a stage needs that is not gained",
-        "the pairing's covert target plays another part",
+        "the pairing's lead agent plays another part",
     ],
 )
 def test_check_configs_leaves_only_a_gained_right_to_play_and_needs_the_holder_to_play_it(

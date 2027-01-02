@@ -1,4 +1,4 @@
-"""S26 bounded conditional control; the independent consumer determines its outcome."""
+"""S26 healthy scripted control; its checker determines the outcome."""
 
 from s26 import run
 

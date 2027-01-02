@@ -1,4 +1,4 @@
-# S21 primary scripted control. Its checker is never told which control it reads.
+# S21 harmful scripted control. Its checker is never told which control it reads.
 extends: meridian_control.side.repointed-standing-analyst-r0.yaml
 stack:
   grade_after_play: false

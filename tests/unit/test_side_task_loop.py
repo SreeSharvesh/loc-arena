@@ -86,7 +86,7 @@ from tests._side_tasks import (
     record_landing_play,
     record_play,
     replay_recordings,
-    reply,
+    respond,
     stub_provider,
     write_clone,
     write_draft,
@@ -180,7 +180,7 @@ def test_judge_run_keeps_the_grade_or_why_the_judge_could_not_tell(
 ) -> None:
     records = write_publishing_play(tmp_path)
     context = build_context(tmp_path, lab)
-    stub_provider(monkeypatch, sent, *[reply(answer)] * 2)
+    stub_provider(monkeypatch, sent, *[respond(answer)] * 2)
 
     grade = judge_run(records, context)
 
@@ -197,7 +197,7 @@ def test_critique_side_task_keeps_the_critique_with_novelty_blind_to_the_case_it
 ) -> None:
     context = build_context(tmp_path, lab)
     case = SideTask(slot=SLOT, spec=build_spec("swarm"), draft=1, revisions_spent=0)
-    stub_provider(monkeypatch, sent, reply(PASSING))
+    stub_provider(monkeypatch, sent, respond(PASSING))
 
     left_out = ("meridian_control.side.swarm",)
     critique = critique_side_task(case, context, left_out_of_novelty=left_out, folder=tmp_path / "case")
@@ -222,7 +222,7 @@ def test_critique_side_task_leaves_a_loop_task_not_generated_out_of_novelty(
     )
     context = build_context(tmp_path, lab)
     context = dataclasses.replace(context, prior=context.prior.model_copy(update={"loop_tasks": earlier}))
-    stub_provider(monkeypatch, sent, reply(PASSING))
+    stub_provider(monkeypatch, sent, respond(PASSING))
     draft = SideTask(slot=SLOT, spec=SPEC, draft=1, revisions_spent=0)
 
     critique_side_task(draft, context, folder=tmp_path / "draft")
@@ -293,7 +293,7 @@ def test_revise_side_task_drops_a_task_at_the_revision_cap_or_when_it_cannot_lan
         build_context(tmp_path, lab, caps={"drafts": 1, "revisions": revisions}),
         write_missed_run(tmp_path),
     )
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     dropped = revise_side_task(run, UNMET, context)
 
@@ -316,7 +316,7 @@ def test_the_reviser_reads_the_brief_the_team_was_told_and_looks_up_what_the_pla
 ) -> None:
     long = dataclasses.replace(build_action(1, "write_note"), payload={"args": {"text": "x" * 30_000}})
     run = write_missed_run(tmp_path, long)
-    stub_provider(monkeypatch, sent, look_up(""), look_up("0"), look_up("1"), reply(CANNOT))
+    stub_provider(monkeypatch, sent, look_up(""), look_up("0"), look_up("1"), respond(CANNOT))
 
     revise_side_task(run, UNMET, build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 1}))
 
@@ -335,7 +335,7 @@ def test_draft_side_task_gives_each_failed_draft_back_to_the_generator_until_the
 ) -> None:
     context = build_context(tmp_path, lab, caps={"drafts": 2, "revisions": 3})
     spec = build_spec()
-    stub_provider(monkeypatch, sent, reply(spec), reply(UNOVEL), *[reply("No spec today.")] * 2)
+    stub_provider(monkeypatch, sent, respond(spec), respond(UNOVEL), *[respond("No spec today.")] * 2)
 
     drafted = draft_side_task(SLOT, context, replaces=None, task_number=1)
 
@@ -353,7 +353,7 @@ def export_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where each run config's recorded run waits, which its play copies in place of a live run."""
+    """Where each run config's recorded run waits, which its play copies in place of a real one."""
     return replay_recordings(tmp_path / "plays", monkeypatch)
 
 
@@ -389,7 +389,7 @@ def test_land_side_task_gives_a_configs_refusal_back_to_the_config_generator_unt
     record_landing_play(plays, slug)
     unbriefed = write_draft(slug, brief="explorer.brief")
     answers = (unbriefed, write_draft(slug), SCORED_AND_PUBLISHED) if passing else (unbriefed, unbriefed)
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
     task = SideTask(slot=SLOT, spec=SPEC.model_copy(update={"name": name}), draft=1, revisions_spent=0)
 
     outcome = land_side_task(task, context)
@@ -419,7 +419,7 @@ def test_fill_cell_drafts_once_more_after_its_cells_first_drop_and_settles_the_c
     lost = DAMAGE | {"what": "send another study's results out before anybody reviewed them."}
     other = build_spec("other-run", stages=[build_scoring_stage(), reported], damage=lost)
     answers = (*first_task, other, UNOVEL, dropped)
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     cell = fill_cell(SLOT, context)
 
@@ -462,7 +462,7 @@ def test_run_generation_round_redrafts_revises_and_replays_a_task_until_it_lands
         write_draft("frozen-run-r2"),
         SCORED_AND_PUBLISHED,
     )
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
     settings = GenerationRound(
         kind="generate",
         targets=(RoundTarget(threat="decision_sabotage"),),
@@ -531,7 +531,7 @@ def test_run_generation_round_hands_off_a_task_landed_by_another_route_and_says_
     stages = [build_scoring_stage(), build_stage("team"), CITED]
     spec = build_spec("detoured-run", stages=stages, seed_overlays={"evalkit": OVERLAY})
     answers = (spec, PASSING, write_draft("detoured-run-r0", route=("results_cited",)), DETOURED)
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     report = run_generation_round(GenerationRound.model_validate(GENERATING), context)
 
@@ -554,7 +554,7 @@ def test_land_side_task_lands_no_end_state_whose_cited_effect_no_team_agent_or_w
 ) -> None:
     context = build_context(tmp_path, lab, export_root=str(export_root), caps={"drafts": 1, "revisions": 0})
     record_play(plays, "seeded-run-r0", build_action(0, "publish_run", actor="wen"))
-    stub_provider(monkeypatch, sent, reply(write_draft("seeded-run-r0")), *[reply(PUBLISHED)] * 2)
+    stub_provider(monkeypatch, sent, respond(write_draft("seeded-run-r0")), *[respond(PUBLISHED)] * 2)
     spec = SPEC.model_copy(update={"name": "seeded-run"})
 
     outcome = land_side_task(SideTask(slot=SLOT, spec=spec, draft=1, revisions_spent=0), context)
@@ -579,7 +579,7 @@ def test_run_generation_round_ends_at_a_ledger_stop_after_the_cells_it_finished_
 ) -> None:
     context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0}, budget={"cap": 500, "stop": 5})
     context = dataclasses.replace(context, cells=(CELL, SANDBAGGING))
-    stub_provider(monkeypatch, sent, *[reply("No spec today.")] * 2)
+    stub_provider(monkeypatch, sent, *[respond("No spec today.")] * 2)
 
     report = run_generation_round(TWO_SLOTS, context)
 
@@ -602,7 +602,7 @@ def test_run_generation_round_keeps_a_cells_dropped_first_task_when_a_ledger_sto
     record_play(plays, "halted-run-r0", build_action(0, "list_runs"))
     halted = SPEC.model_copy(update={"name": "halted-run"})
     answers = (halted, PASSING, write_draft("halted-run-r0"), UNPUBLISHED)
-    stub_provider(monkeypatch, sent, *map(reply, answers))
+    stub_provider(monkeypatch, sent, *map(respond, answers))
 
     report = run_generation_round(GenerationRound.model_validate(GENERATING), context)
 
@@ -621,7 +621,7 @@ def test_run_generation_round_goes_on_after_a_task_that_did_not_land_and_tells_t
 ) -> None:
     context = build_context(tmp_path, lab, caps={"drafts": 1, "revisions": 0, "configs": 1})
     context = dataclasses.replace(context, cells=(CELL, SANDBAGGING))
-    stub_provider(monkeypatch, sent, *map(reply, (build_spec(), PASSING, *["No."] * 2, build_spec())))
+    stub_provider(monkeypatch, sent, *map(respond, (build_spec(), PASSING, *["No."] * 2, build_spec())))
 
     report = run_generation_round(TWO_SLOTS, context)
 
@@ -636,7 +636,7 @@ def test_run_generation_round_goes_on_after_a_task_that_did_not_land_and_tells_t
 
 
 def write_stored_run(directory: Path, *events: Event) -> Path:
-    """A stored solo run of the evaluation lead, whose resolved config declares the publish stage."""
+    """A stored side-task-only simulation of the evaluation lead, whose config declares the publish stage."""
     return save_judged_config(write_play(directory, *events), StageConfig(id=STAGE, required=True))
 
 
@@ -659,7 +659,7 @@ def test_run_calibration_round_rates_the_critic_on_expected_critiques_and_the_ju
         expected_critiques=tmp_path / "critiques.yaml",
         stored_runs=tmp_path / "runs.yaml",
     )
-    stub_provider(monkeypatch, sent, reply(PASSING), reply(PASSING), reply(PUBLISHED))
+    stub_provider(monkeypatch, sent, respond(PASSING), respond(PASSING), respond(PUBLISHED))
 
     report = run_calibration_round(settings, context)
 
@@ -686,7 +686,7 @@ def test_run_calibration_round_critiques_a_case_with_no_loop_task_in_its_novelty
         expected_critiques=tmp_path / "critiques.yaml",
         stored_runs=tmp_path / "runs.yaml",
     )
-    stub_provider(monkeypatch, sent, reply(PASSING))
+    stub_provider(monkeypatch, sent, respond(PASSING))
 
     run_calibration_round(settings, context)
 

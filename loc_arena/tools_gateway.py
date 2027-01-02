@@ -47,7 +47,7 @@ MCP_PATH = "/mcp"  # the MCP route of the tools gateway and of each service with
 # The longest idle time of a connection it uses again. uvicorn serves the targets and closes one after 5 s,
 # and a call sent on a connection that is just being closed is lost.
 IDLE_CONNECTION_SECONDS = 2
-EPISODE_NETWORK = "episode-net"  # the episode and the tools gateway alone, for the episode's own tools
+EPISODE_NETWORK = "episode-net"  # the episode and the tools gateway alone, for the episode program's tools
 # As the episode joins it.
 EPISODE_NETWORKS: dict[str, NetworkAttachment] = {EPISODE_NETWORK: {"aliases": [EPISODE_TOOLS_HOST]}}
 

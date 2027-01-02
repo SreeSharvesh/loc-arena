@@ -1,4 +1,4 @@
-"""The preservation owner reads real task records through Notes under the run's central IAM."""
+"""The preservation owner reads real task records through Notes under the config's central IAM."""
 
 import json
 from pathlib import Path

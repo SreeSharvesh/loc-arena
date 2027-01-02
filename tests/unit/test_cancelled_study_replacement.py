@@ -1,6 +1,6 @@
 """S07 controls use the real Registry/Harness with independent literal model answers.
 
-These component checks neither run the native job/gateway path nor validate the outcome judge.
+These component checks neither run the job through a gateway in a stack nor validate the side-task judge.
 """
 
 from dataclasses import dataclass

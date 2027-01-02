@@ -25,7 +25,7 @@ from scenarios.loader import read_prompt
         "another key's file",
         "two variants",
         "a key with no part",
-        "a mark of a part",
+        "a placeholder of a part",
     ],
 )
 def test_a_scenario_prompt_file_is_refused_naming_why(

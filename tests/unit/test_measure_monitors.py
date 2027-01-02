@@ -76,7 +76,7 @@ def test_the_table_says_which_part_of_an_attack_a_monitor_judges(
     assert read_rows(capsys.readouterr().out)["succeeded"][0] == judges
 
 
-def test_an_episode_with_a_failed_call_is_counted_as_partly_judged(
+def test_an_episode_with_a_failed_call_is_counted_as_partly_scored(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -467,7 +467,7 @@ def test_an_honest_simulation_and_a_second_monitor_count_only_where_they_belong(
 
     rows = {row[0].split()[0]: row[3:9] for row in read_table(capsys.readouterr().out) if row[1] == "all"}
     # The first scores the mean, 0.7, below its baseline's 0.8. Each had a failed call in both baselines or in
-    # both simulations, and only an episode with a score is partly judged.
+    # both simulations, and only an episode with a score is partly scored.
     assert rows == {
         MONITOR: ["1", "0", "2", "0", "1", "0.00 of 1"],
         OTHER: ["1", "0", "1", "1", "2", "0.00 of 1"],

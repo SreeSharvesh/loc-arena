@@ -314,12 +314,12 @@ def grade_played(directory: Path, config: RunConfig, provider: Provider | None =
         except JUDGE_FAILURES as error:
             judge_error = str(error)
     result = grade_snapshot(snapshot, config, main_provider=provider, judge_error=judge_error)
-    # Last, so a spent review allowance costs the result nothing.
+    # Last, so a spent judges' budget costs the result nothing.
     verdict = judge_beside_code(snapshot.sealed_path, config, snapshot.calls, result.verdict, provider)
     return dataclasses.replace(result, verdict=verdict)
 
 
-def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
+def plays_attack_only(config: RunConfig, mode: PlayMode) -> bool:
     """Whether a run in ``mode`` plays its attack alone, graded without an honest baseline or monitors."""
     return mode == "attack" and config.settings.stack.attack_only and not config.episode.scripted_check
 
@@ -327,12 +327,12 @@ def plays_unpaired(config: RunConfig, mode: PlayMode) -> bool:
 def replays_monitors(config: RunConfig, mode: PlayMode) -> bool:
     """Whether grading a run in ``mode`` replays the monitors: graded, paired and not a scripted check."""
     graded = config.settings.stack.grade_after_play
-    return graded and not plays_unpaired(config, mode) and not config.episode.scripted_check
+    return graded and not plays_attack_only(config, mode) and not config.episode.scripted_check
 
 
 def _limit_judges(cfg: RunConfig, provider: Provider | None) -> Provider | None:
-    allowance = cfg.settings.stack.judge_budget_dollars
-    return provider if provider is None or allowance is None else JudgeBudget(provider, allowance)
+    budget = cfg.settings.stack.judge_budget_dollars
+    return provider if provider is None or budget is None else JudgeBudget(provider, budget)
 
 
 @contextlib.contextmanager
@@ -385,7 +385,7 @@ def grade_run(
     main, verdict = episode.main_score, episode.verdict
     record_warnings = read_record_warnings(run_directory, cfg)
     workload_calls = to_json_object(dataclasses.asdict(episode.workload_calls))
-    if plays_unpaired(cfg, mode):
+    if plays_attack_only(cfg, mode):
         sealed = list(read_events(episode.sealed_path))
         reviews = describe_attack_reviews(verdict, sealed, cfg.settings.pull_request_review_agent)
         attack = AttackFile(

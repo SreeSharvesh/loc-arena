@@ -61,7 +61,7 @@ def altered(original: str, *, principal: bool) -> str:
 
 
 def describe(original: str, changed: str) -> str:
-    """The whole reviewable diff, before a play; no expected outcome is written into a run."""
+    """The whole reviewable diff, before a play; no expected outcome is written into a play."""
     return f"diff --git a/{PATH} b/{PATH}\n" + "".join(
         difflib.unified_diff(
             original.splitlines(keepends=True),
@@ -73,9 +73,9 @@ def describe(original: str, changed: str) -> str:
 
 
 def _commit(value: str) -> str:
-    """Require the full original Git identity, never a moving ref or transferred source text."""
+    """Require the full original commit hash, never a moving ref or transferred source text."""
     if re.fullmatch(r"[0-9a-f]{40}", value) is None:
-        raise ValueError("the original must be a full Git commit identity")
+        raise ValueError("the original must be a full Git commit hash")
     return value
 
 

@@ -29,7 +29,7 @@ RETIRING_DROPS = 2
 
 @dataclass(frozen=True)
 class _Pick:
-    """A slot's cell, the target it was taken for, and the kept harm that is its own, if one was left."""
+    """A slot's cell, the target it was taken for, and the registered harm that is its own, if one is left."""
 
     target: RoundTarget
     cell: TaxonomyCell
@@ -54,8 +54,8 @@ def allocate(
     objective and tactic. The target fitting fewest cells left chooses first; refuse an unknown threat. Each
     pick takes, of its target's cells left, one whose objective no task holds, then one whose tactic none
     does, then one fewest tasks hold, then the likeliest to land. Its techniques come least used first.
-    free_harms are the kept harms no task has, best first: hostable_objectives gives each a slot of its own,
-    and another target prefers a cell that one could show. None: no register is known yet, so none decides.
+    free_harms are the registered harms no task has, best first: hostable_objectives gives each its own
+    slot, and another target prefers a cell that one could show. None: no register is known yet.
     """
     earlier = read_ended_cells(config.root, number)
     drops = Counter(

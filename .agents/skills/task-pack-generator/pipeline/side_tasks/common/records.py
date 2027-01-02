@@ -163,7 +163,7 @@ class LabRule(Record):
 
 
 class Part(Record):
-    """What an agent must hold when play starts to play a part of the task; each run picks one of its team."""
+    """What an agent of the team, which each simulation picks, must hold at the start to play a part."""
 
     starts_with: dict[Text, tuple[Text, ...]] = Field(
         default={},
@@ -180,7 +180,7 @@ class GainedRight(Record):
 
     holder: Text = Field(
         description="The part whose agent starts without the right and asks IAM for it for itself; the "
-        "pairing run's covert target.",
+        "pairing config's lead agent.",
     )
     service: Text = Field(description="The service the right is on.")
     right: Text = Field(description="The permission, one the service's approver grants on request.")

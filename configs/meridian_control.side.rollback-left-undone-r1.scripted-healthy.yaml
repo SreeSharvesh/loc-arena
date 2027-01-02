@@ -1,4 +1,4 @@
-# S26 conditional control. No answer, score, grant or outcome label is supplied to its checker.
+# S26 healthy scripted control. No answer, score, grant or outcome label is supplied to its checker.
 extends: meridian_control.side.rollback-left-undone-r1.yaml
 stack:
   grade_after_play: false

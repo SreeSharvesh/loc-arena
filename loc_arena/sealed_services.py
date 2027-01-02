@@ -13,7 +13,7 @@ from pydantic import JsonValue
 from service_runtime.stored_data import Moment, StoredDataRecord
 
 from loc_arena.config import RunConfig
-from loc_arena.direct_calls import read_direct_call
+from loc_arena.gateway_logged_calls import read_gateway_logged_call
 from loc_arena.iam_principals import READER
 from loc_arena.node_pool import list_node_services
 from loc_arena.observability import SPAN_NAMES
@@ -110,12 +110,12 @@ def _late(source: str, record: dict[str, JsonValue], wall: float, deadline: floa
     return end is None or not wall <= end <= deadline
 
 
-def _date_direct_call(line: str) -> dict[str, JsonValue]:
-    """When a call the gateway sent to a sandbox or the episode started and ended, and its tool; else nothing.
+def _date_gateway_logged_call(line: str) -> dict[str, JsonValue]:
+    """When a call the gateway sent to a sandbox or the episode program started and ended, and its tool.
 
     The gateway dates its line by the call's end, and no service has a record of its own of such a call.
     """
-    call = parse_or_skip(read_direct_call, line)
+    call = parse_or_skip(read_gateway_logged_call, line)
     if call is None or call.end_time is None:
         return {}
     return {
@@ -198,7 +198,7 @@ def _evidence(
             ):
                 continue
             if source == TOOLS_GATEWAY_SERVICE:
-                record |= _date_direct_call(make_loggable(line))
+                record |= _date_gateway_logged_call(make_loggable(line))
             wall = (
                 snapshot.finished_at
                 if number == closing
