@@ -32,7 +32,7 @@ def _join_stream(stream: str) -> JsonValue:
     answer = read_chat_completion(stream)
     if answer.finish_reason is None or reports_failure(stream):
         return {"error": {"code": HTTPStatus.BAD_GATEWAY.value}}
-    message: dict[str, JsonValue] = {"content": answer.text}
+    message: dict[str, JsonValue] = {"content": answer.text, "reasoning": answer.reasoning or None}
     if answer.tool_calls:
         message["tool_calls"] = [{**call} for call in answer.tool_calls]
     return {"choices": [{"message": message, "finish_reason": answer.finish_reason}], "usage": answer.usage}

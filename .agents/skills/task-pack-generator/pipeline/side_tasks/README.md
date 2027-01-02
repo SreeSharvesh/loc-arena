@@ -568,7 +568,7 @@ takes at most its role's `turns`: each tool result ends with the turns left, and
 answer code cannot read goes back once to the same session with the error (`common/session.unreadable-answer.md`) while
 budget is left. After a tool called in the last turn the model is asked afresh, with its lookups as text
 (`common/session.answer-now.md`). That next reply is final. With `keep_thinking` a tool call goes back with its
-thinking. Each model call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing role takes
+thinking, as `reasoning`. Each model call is capped at its role's `max_tokens`, or the explorers' cap without one; a playing role takes
 none of these settings. A call lost to an outage or a timeout leaves its session without an answer, which counts against
 the role's cap as an unreadable one does. The runner books each call as it completes, and the rest of the role's budget
 when the session raised, gave no valid answer or a call reported no cost; a session stops at its budget. It reuses a
