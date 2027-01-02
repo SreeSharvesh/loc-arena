@@ -29,6 +29,14 @@ def to_json_object(value: Mapping[str, JsonInput]) -> dict[str, JsonValue]:
     return {key: to_json_value(item) for key, item in value.items()}
 
 
+def refuse_repeated_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """The object of ``pairs``, for ``json.loads``. Of a field given twice, the last would win unseen."""
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("the JSON object gives a field twice")
+    return fields
+
+
 def outermost_json_object(answer: str) -> str:
     """Return the answer's last complete JSON object, dropping prose, its braces, or a code fence.
 

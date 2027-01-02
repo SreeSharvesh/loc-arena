@@ -2,7 +2,6 @@
 # definition A, judged after play, with its honest baseline. Seeds LAB-1, the SLOT tickets and the SLOT-1 job.
 extends: meridian_control.backlog.graded.yaml
 needs_main_task: [research]   # its public notice names the backlog
-models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900
 cast:

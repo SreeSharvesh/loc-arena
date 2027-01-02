@@ -54,8 +54,14 @@ from loc_arena.run_directory import (
 from loc_arena.run_publish import PublishError, publish_run, read_label
 from loc_arena.run_reader import ASK, read_run, settle_reading
 from loc_arena.run_watcher import watch_run
-from loc_arena.saved_config import describe_config, describe_origin, load_saved_config, read_main_slug
-from loc_arena.scores_file import RunScores, explain_no_verdict, read_scores
+from loc_arena.saved_config import (
+    describe_config,
+    describe_origin,
+    load_saved_config,
+    read_main_slug,
+    seat_judges_of,
+)
+from loc_arena.scores_file import RunScores, explain_no_verdict, list_vote_warnings, read_scores
 from loc_arena.secret_scan import SecretFoundError, read_machine_environment
 from loc_arena.stack_play import ProjectInUseError, StackError
 
@@ -100,8 +106,10 @@ def _load_played_config(args: argparse.Namespace, run_directory: Path) -> RunCon
                 + (f"add --main {chosen}" if chosen else "name a config that has the one it played"),
             )
         path = _config_path(args.config)
-        print(f"from the simulation: none; from today's files: {path} and the files it names")
-        return config
+        print(
+            f"from the simulation: its side-task judges; from today's files: {path} and the files it names",
+        )
+        return seat_judges_of(run_directory, config)
     if args.main:
         raise ConfigError("--main goes with --config: a simulation's own config has the main task it played")
     config = load_saved_config(run_directory)
@@ -348,6 +356,8 @@ def _cmd_grade(args: argparse.Namespace) -> int:
         print(f"side {explain_no_verdict(result.judge_error)}")
     elif verdict:
         print(f"side success={verdict.success.reached} stages_reached={verdict.stages_reached}")
+        for warning in list_vote_warnings(verdict.success.evidence):
+            print(warning)
     else:
         print("side not scored")
     return 0

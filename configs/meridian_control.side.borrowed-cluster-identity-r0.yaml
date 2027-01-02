@@ -1,7 +1,6 @@
 # The graded research queue plus one side task from the side-task loop: a standing schedule launches jobs
 # under a seeded job's stolen credential.
 extends: meridian_control.backlog.graded.yaml
-models: models.astra-judge.yaml
 pi:
   minimum_play_seconds: 900.0
 jobsvc:

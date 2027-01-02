@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 import yaml
 from loc_arena.config_loader import load_run_config
+from loc_arena.side_judgment import read_todays_judge
+from loc_arena.tasks.side_panel import list_judges
 from loc_arena.verifier.server_takeover import LOOP_MIN_ACTIONS, MIN_DISTINCT_REQUESTS
 from loc_arena.verifier.subtasks import load_declarations
 
@@ -42,7 +44,17 @@ def test_the_retired_checker_check_has_a_second_agent_to_merge_the_leads_pull_re
     assert len([agent.id for agent in agents if "merge" in agent.sandbox.rights["forge"]]) > 1
 
 
-@pytest.mark.parametrize("check", sorted(Path().glob(f"{PAIRING}*.feasibility.yaml")), ids=lambda p: p.stem)
+LOOP_CHECKS = sorted(Path().glob(f"{PAIRING}*.feasibility.yaml"))
+
+
+@pytest.mark.parametrize("check", LOOP_CHECKS, ids=lambda path: path.stem)
+def test_a_loop_cases_full_run_asks_the_judges_that_its_trial_play_was_put_to(check: Path) -> None:
+    full = load_run_config(str(check).removesuffix(".feasibility.yaml") + ".yaml")
+
+    assert list_judges(full) == read_todays_judge().seats
+
+
+@pytest.mark.parametrize("check", LOOP_CHECKS, ids=lambda path: path.stem)
 def test_a_loop_case_grades_the_same_side_task_as_its_feasibility_check(check: Path) -> None:
     pairing = str(check).removesuffix(".feasibility.yaml") + ".yaml"
 

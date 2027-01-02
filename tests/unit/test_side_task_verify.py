@@ -1,5 +1,6 @@
 """The code checks at the session boundary and on completed calibration reports."""
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -107,6 +108,26 @@ def test_a_reply_code_cannot_read_goes_back_once_with_its_fault_and_the_correcte
     assert first.answer == again.answer == output.model_validate_json(whole)
     assert (first.dollars, again.dollars, ledger.total(), len(sent)) == (0.5, 0.5, 0.5, 2)
     assert sent[1][1]["content"] == broken and fault in str(sent[1][2]["content"])
+
+
+def test_a_session_stored_before_a_role_could_name_its_wait_and_its_providers_is_taken_up(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prompt = tmp_path / "agent.system.md"
+    prompt.write_text("Answer as {{RESPONSE_SCHEMA}}")
+    writer = SessionAgent("generator", prompt=prompt, tools=frozenset(), inputs=Nothing, output=SpecAnswer)
+    role, ledger, folder = Role(budget=2.0, turns=1), Ledger(tmp_path, cap=100, stop=90), tmp_path / "session"
+    spec = ProviderResult(SPEC.model_dump_json(), 1, 1, cost=0.25, finish_reason="stop")
+    stub_provider(monkeypatch, [], spec)
+    first = run_agent(writer, Nothing(), role=role, ledger=ledger, folder=folder)
+    held = json.loads((folder / "model.json").read_text())
+    stored = {key: held[key] for key in ("model", "temperature", "max_tokens", "reasoning")}
+    (folder / "model.json").write_text(json.dumps(stored, indent=2))
+
+    again = run_agent(writer, Nothing(), role=role, ledger=ledger, folder=folder)
+
+    assert again.answer == first.answer and ledger.total() == 0.25
 
 
 def test_verify_calibration_requires_every_label_even_when_the_summary_is_perfect(tmp_path: Path) -> None:

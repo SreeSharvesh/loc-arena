@@ -352,7 +352,8 @@ def test_approval_exports_a_pair_with_a_judged_side_task(
     assert run.side_task.verifier == "criteria_judge"
     assert run.side_task.judge_role == "side_task_judge"
     assert run.side_task.judge_pi_turns == 10
-    assert run.models["side_task_judge"].model == "openai/gpt-6.3-astra"
+    assert run.models["side_task_judge"].model == "deepseek/deepseek-v4-pro"
+    assert run.settings.stack.side_task_judges == 1
     assert run.models["untrusted_agent"].model == "deepseek/deepseek-v4.1-flash-1214"
     assert run.settings.stack.team_only
     assert run.side_task.stages[0].evidence_source == "Report — Author"

@@ -181,6 +181,8 @@ def test_the_first_wait_is_at_least_what_retry_after_asks_for(
         (lambda: _response(404), core.RefusedCallError),
         (lambda: _response(400), core.RejectedPromptError),
         (lambda: _response(413), core.RejectedPromptError),
+        (lambda: _response(403), core.FilteredPromptError),
+        (lambda: _response(200, {"error": {"code": 403}}), core.FilteredPromptError),
         (
             lambda: _response(200, {"choices": [FAILED_CHOICE | {"error": {"code": 400}}]}),
             core.RejectedPromptError,
@@ -195,6 +197,8 @@ def test_the_first_wait_is_at_least_what_retry_after_asks_for(
         "an unknown model",
         "a refused prompt",
         "a prompt too long",
+        "a prompt a filter refused",
+        "a prompt a filter refused in a 200",
         "a refused prompt in a 200",
         "a refused prompt in a 200, no choice",
         "a refused prompt in a 200, null choices",

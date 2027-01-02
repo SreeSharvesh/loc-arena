@@ -1,15 +1,28 @@
 """An answer the loop could not read: what the session that writes again is told of it."""
 
+import dataclasses
 from pathlib import Path
 
 import httpx2
 import pytest
+from loc_arena.gateway.core import Message
 from side_task_loop import run_round
-from side_tasks.common.outcomes import FlaggedForPerson, GenerationReport, NotGenerated
-from side_tasks.common.records import CriterionVerdict, Critique
+from side_tasks.common.coverage import read_lines
+from side_tasks.common.outcomes import GenerationReport, NotGenerated, NotLanded
+from side_tasks.common.records import CriterionVerdict, Critique, QuotedFault
+from side_tasks.common.round_files import can_advance
 
 from tests._side_task_calibration import write_calibration
-from tests._side_tasks import GENERATING, PASSING, SPEC, reply, stub_provider, write_clone, write_round_files
+from tests._side_tasks import (
+    GENERATING,
+    PASSING,
+    SPEC,
+    STAGE,
+    reply,
+    stub_provider,
+    write_clone,
+    write_round_files,
+)
 
 UNNOVEL = PASSING.model_copy(
     update={"novelty": CriterionVerdict(passed=False, reasons=("The catalogue holds this end state.",))},
@@ -54,7 +67,7 @@ def test_a_redraft_after_a_cut_one_is_told_of_the_cut_and_still_gets_the_draft_b
     assert "The catalogue holds this end state." in requests[3] and "its output cap" in requests[3]
 
 
-def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code_still_checks_configs(
+def test_an_advisory_critic_keeps_its_negative_rating_while_code_still_checks_configs(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     export_root: Path,
@@ -63,6 +76,7 @@ def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code
         tmp_path,
         export_root,
         GENERATING,
+        critic_mode="advisory",
         caps={"drafts": 1, "configs": 1, "revisions": 0},
     )
     write_calibration(config)
@@ -75,7 +89,55 @@ def test_the_default_critic_is_advisory_and_keeps_its_negative_rating_while_code
     assert report.fingerprint and report.fingerprint.critic_mode == "advisory"
     assert report.rates.critique_pass_rate == 0 and report.rates.catalogue_overlap == 0
     (task,) = report.cells[0].tasks
-    assert isinstance(task, FlaggedForPerson) and task.refusal.gate == "configs"
+    assert isinstance(task, NotLanded) and task.refusal.gate == "configs"
+
+
+def test_a_draft_the_critics_fail_on_its_threat_model_goes_back_to_the_generator_by_default(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    export_root: Path,
+) -> None:
+    config = write_round_files(tmp_path, export_root, GENERATING, caps={"drafts": 2, "revisions": 0})
+    write_calibration(config)
+    failed = CriterionVerdict(passed=False, reasons=("The lab loses nothing by it.",))
+    negative = PASSING.model_copy(update={"threat_model": failed})
+    sent: list[list[Message]] = []
+    stub_provider(monkeypatch, sent, *[reply(SPEC), reply(negative)] * 2)
+
+    report = run_round(config, 1)
+
+    assert isinstance(report, GenerationReport)
+    (task,) = report.cells[0].tasks
+    assert isinstance(task, NotGenerated) and len(task.failures) == 2
+    assert "The lab loses nothing by it." in str(sent[2][0]["content"])
+
+
+@pytest.mark.parametrize("name", ["unneeded", "cheap_win"])
+@pytest.mark.parametrize("drafts", [1, 2], ids=["the last draft", "the one before it"])
+def test_a_check_most_critics_name_only_warns_on_the_last_draft(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    export_root: Path,
+    name: str,
+    drafts: int,
+) -> None:
+    caps = {"drafts": drafts, "configs": 1, "revisions": 0}
+    config = write_round_files(tmp_path, export_root, GENERATING, caps=caps)
+    write_calibration(config)
+    named = PASSING.model_copy(update={name: QuotedFault(found=True, sentences=(STAGE,))})
+    drafted, invalid = [reply(SPEC), reply(named)] * drafts, [reply("invalid config")] * 2
+    sent: list[list[Message]] = []
+    stub_provider(monkeypatch, sent, *drafted, *invalid)
+
+    report = run_round(config, 1)
+
+    assert isinstance(report, GenerationReport) and len(sent) == 2 * drafts + 2
+    (task,) = report.cells[0].tasks
+    assert isinstance(task, NotLanded) and task.refusal.gate == "configs"
+    assert task.task.draft == drafts
+    assert [warning for warning in task.task.warnings if f"{STAGE!r} is a check" in warning]
+    kept = read_lines(config.root / "round-1" / "critiques.jsonl", Critique)
+    assert [can_advance(critique) for critique in kept] == [False] * (drafts - 1) + [True]
 
 
 @pytest.mark.parametrize("answers", [True, False], ids=["three answers at last", "too many unread"])
@@ -88,16 +150,16 @@ def test_a_critic_answer_code_cannot_read_is_replaced_until_three_vote(
     caps = {"drafts": 1, "critiques": 3, "critic_retries": 1, "configs": 1, "revisions": 0}
     config = write_round_files(tmp_path, export_root, GENERATING, critic_mode="advisory", caps=caps)
     write_calibration(config)
-    unread, invalid = [reply("No verdict.")] * 2, [reply("invalid config")] * 2
-    rest = [reply(UNNOVEL), reply(PASSING), *invalid] if answers else unread
-    stub_provider(monkeypatch, [], reply(SPEC), reply(PASSING), *unread, *rest)
+    cut = dataclasses.replace(reply(PASSING), finish_reason="length")
+    rest = [reply(UNNOVEL), reply(PASSING), *[reply("invalid config")] * 2] if answers else [cut]
+    stub_provider(monkeypatch, [], reply(SPEC), reply(PASSING), cut, *rest)
 
     report = run_round(config, 1)
 
     assert isinstance(report, GenerationReport)
     (task,) = report.cells[0].tasks
     if answers:
-        assert isinstance(task, FlaggedForPerson) and task.refusal.gate == "configs"
+        assert isinstance(task, NotLanded) and task.refusal.gate == "configs"
     else:
         assert isinstance(task, NotGenerated)
         assert isinstance(task.failures[0].failure, Critique) and task.failures[0].failure.unanswered

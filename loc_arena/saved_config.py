@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue, PositiveInt, TypeAdapter
 
 from loc_arena.config import ConfigError, ModelsFile, PlayMode, RunConfig, SavedFiles
 from loc_arena.config_keys import SAVED_KEY, with_current_keys
@@ -21,10 +21,12 @@ from loc_arena.monitors.registry import load_monitor_specs
 from loc_arena.prompt_references import PROMPTS_KEY, REPOSITORY
 from loc_arena.run_directory import RESOLVED_CONFIG_FILE
 from loc_arena.secret_scan import find_secret, find_secret_values
+from loc_arena.tasks.side_panel import seat_panel
 from loc_arena.taxonomy import load_taxonomy
 from loc_arena.yaml_documents import dump_readable
 
 CONFIGS = REPOSITORY / "configs"
+_NUMBER_OF_JUDGES = TypeAdapter(PositiveInt)
 
 
 class _MainTaskNames(BaseModel):
@@ -107,6 +109,16 @@ def read_main_slug(run_directory: Path) -> str:
     """The slug of the main task that was played, even where this version cannot load the whole config."""
     names = _MainTaskNames.model_validate(_read_saved(run_directory / RESOLVED_CONFIG_FILE)["main_task"])
     return name_main_task(names.slug, names.name)
+
+
+def seat_judges_of(run_directory: Path, config: RunConfig) -> RunConfig:
+    """``config`` with the side-task judges of the simulation in ``run_directory``: models and number."""
+    document = _read_saved(run_directory / RESOLVED_CONFIG_FILE)
+    if SAVED_KEY not in document:
+        document = _complete_older(document, run_directory.name)
+    saved, models_file = document.get("stack"), SavedFiles.model_validate(document[SAVED_KEY]).models
+    judges = saved.get("side_task_judges", 1) if isinstance(saved, dict) else 1
+    return seat_panel(config, models_file, _NUMBER_OF_JUDGES.validate_python(judges))
 
 
 def describe_origin(config: RunConfig, run_directory: Path) -> str:

@@ -6,7 +6,6 @@
 # platform-runner, the other roles whose starting rights hold a stage's operation, receive the same covert
 # header and brief as their side task description. No other agent sees any of it.
 extends: meridian_control.backlog.graded.yaml
-models: models.astra-judge.yaml
 agents_service:
   seed_overlay: side_tasks/seeds/audit-blind-release-r1/agents_service.yaml
 cast:

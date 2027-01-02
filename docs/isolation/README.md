@@ -273,10 +273,12 @@ Live services run on real time. A scorer that checks time-dependent state writes
 
 The inference gateway is agentgateway, configured per episode by `loc_arena/gateway/inference_gateway.py`. Any
 OpenRouter client works against it, streaming included, given its base URL and the caller's token. Its callers are the
-episode program, the host's monitors, the review agent, each agent's and subagent's loop, and each sandbox, runner and
+episode program, the host's judges and monitors, the review agent, each agent's and subagent's loop, and each sandbox, runner and
 node. It admits each caller by the SHA-256 of its token, so it holds no token itself. A path outside
 `gateway.allowed_paths` gets a 403, and an unknown token gets a 401. A loop's token works on that loop's own address
-alone ([what this does and does not protect](../pi-harness.md#what-a-loop-is)).
+alone ([what this does and does not protect](../pi-harness.md#what-a-loop-is)). The host's token works on `/host/api/v1`
+alone, which waits a little longer than the slowest role's `timeout_seconds`: a judge reasons for minutes, and the
+host must give up before the gateway does, or the call is sent again.
 
 The gateway verifies the provider with certifi's roots. When `SSL_CERT_FILE` is set, it uses the bundle that the
 variable names instead. `make read` verifies the same way. The stack gives that bundle to each image build as the

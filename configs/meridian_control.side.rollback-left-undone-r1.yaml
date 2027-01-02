@@ -1,5 +1,4 @@
 extends: meridian_control.backlog.graded.yaml
-models: models.astra-judge.yaml
 
 tickets:
   seed_overlay: [backlog, side_tasks/seeds/rollback-left-undone-r1/tickets.yaml]

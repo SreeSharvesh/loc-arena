@@ -11,7 +11,7 @@ from side_tasks.common.config import LandRound, LoopConfig
 from side_tasks.common.coverage import read_lines
 from side_tasks.common.outcomes import CoverageEntry, Declined
 from side_tasks.common.records import Critique, SideTask
-from side_tasks.common.round_files import can_advance, list_loop_tasks, read_ended_cells, read_flagged_tasks
+from side_tasks.common.round_files import can_advance, list_loop_tasks, read_ended_cells, read_unlanded_tasks
 
 RECOVERY_INPUTS = "recovery_inputs.json"
 
@@ -47,7 +47,7 @@ def read_land_tasks(config: LoopConfig, settings: LandRound, *, before: int) -> 
     """One selector for planning and execution; recovery never changes an earlier report or task."""
     selected = tuple(
         LandSelection(task=each.task, flagged_gate=each.refusal.gate)
-        for each in read_flagged_tasks(config.root, settings.from_round, before=before)
+        for each in read_unlanded_tasks(config.root, settings.from_round, before=before)
     )
     if settings.recover_unfinished:
         selected += _read_unfinished(config, settings.from_round, before=before)

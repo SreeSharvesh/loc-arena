@@ -4,11 +4,12 @@ from collections.abc import Sequence
 
 from shared.ledger import Ledger
 
+from side_tasks.calibrate.bar import require_calibrated
 from side_tasks.calibrate.calibration import read_calibration_cases, read_judgeable_runs
 from side_tasks.common.config import CalibrationRound, LandRound, LoopConfig
 from side_tasks.common.lanes import add_lane_tasks, list_lane_tasks
-from side_tasks.common.outcomes import CellOutcome, RoundInputs
-from side_tasks.common.records import PriorTasks, TaskSlot, TaxonomyCell
+from side_tasks.common.outcomes import Allocation, CellOutcome, RoundInputs
+from side_tasks.common.records import LoopTask, PriorTasks, TaxonomyCell
 from side_tasks.common.recovery import read_land_tasks
 from side_tasks.common.round_files import (
     environment_key,
@@ -19,11 +20,11 @@ from side_tasks.common.round_files import (
     read_round_inputs,
     read_saved_map,
     read_taxonomy,
-    require_calibrated,
 )
-from side_tasks.draft_task.allocation import allocate
+from side_tasks.draft_task.allocation import allocate, list_open_harms
 from side_tasks.find_harms.harm_register import find_other_register, read_known_register, require_fit
-from side_tasks.find_harms.harms import list_slot_harms
+from side_tasks.find_harms.harms import HarmRegister, list_free_harms, list_slot_harms
+from side_tasks.grade_play.judge import read_judge_allowance
 
 
 def read_round_files(
@@ -50,7 +51,7 @@ def read_round_files(
     if (other := find_other_register(config)) is not None:
         raise ValueError(
             f"round {number} would write a new harm register, but {other}: name in harm_register the file "
-            "every round is to read, or write this map's own with --harms and read it first",
+            "every round is to read, or write this map's own with --harms",
         )
     cells = read_taxonomy(config.threat_model)
     existing = read_existing_cases(config.existing_cases, cells)
@@ -63,63 +64,83 @@ def read_round_files(
 def plan_round(config: LoopConfig, number: int) -> str:
     """What round number of config would do, on which map, and its worst-case spend beside the ledger's.
 
-    Read what read_round_files reads and the round's calibration files, flagged tasks or slots; spend nothing.
+    Read what read_round_files reads and the round's calibration files, tasks to land or slots; spend nothing.
     """
     cells, _, prior, _ = read_round_files(config, number)
     settings, roles, caps = config.rounds[number], config.roles, config.caps
     source, worst = _plan_map(config)
     lines = [f"round {number} ({settings.kind}) on {source}"]
     lines += [f"other lane {root}, tasks so far: {len(list_lane_tasks(root))}" for root in config.other_lanes]
-    critiquing = (caps.critiques + caps.critic_retries) * roles.critic.budget
+    critics = [critic.budget for critic in config.critics]
+    critiquing = sum(critics) + caps.critic_retries * max(critics)
     configuring = caps.configs * roles.config_generator.budget
-    playing = configuring + roles.feasibility_team.budget + 2 * roles.judge.budget
+    judging = read_judge_allowance()
+    playing = configuring + 2 * roles.feasibility_team.budget + judging  # one that did not run plays again
     landing = (caps.revisions + 1) * playing + caps.revisions * (roles.reviser.budget + critiquing)
     spending = "each slot's two tasks spending every cap"
     if isinstance(settings, CalibrationRound):
         cases = read_calibration_cases(settings.expected_critiques, prior.existing_cases)
         runs = read_judgeable_runs(settings.stored_runs)
         lines.append(f"the critic over {len(cases)} existing cases, the judge over {len(runs)} stored runs")
-        worst += len(cases) * critiquing + 2 * len(runs) * roles.judge.budget
+        worst += len(cases) * critiquing + len(runs) * judging
     elif isinstance(settings, LandRound):
-        flagged = read_land_tasks(config, settings, before=number)
+        unlanded = read_land_tasks(config, settings, before=number)
         lines += [
             f"land again: {each.task.spec.name}, draft {each.task.draft} after {each.task.revisions_spent} "
             f"revisions, in {each.task.slot.cell.objective} by {each.task.slot.cell.tactic}, "
             + (
-                f"flagged at its {each.flagged_gate} gate in round {settings.from_round}"
+                f"not landed at its {each.flagged_gate} gate in round {settings.from_round}"
                 if each.recovery is None
                 else f"recovery from {each.recovery.critique_path}:{each.recovery.critique_line}"
             )
-            for each in flagged
+            for each in unlanded
         ]
-        worst, spending = worst + len(flagged) * landing, "each task spending every cap"
+        worst, spending = worst + len(unlanded) * landing, "each task spending every cap"
     else:
-        allocation = allocate(settings, cells, prior.existing_cases, config=config, number=number)
-        slots = allocation.slots
+        register = read_known_register(config)
+        earlier = add_lane_tasks(prior, config.other_lanes).loop_tasks
+        allocation = allocate(
+            settings,
+            cells,
+            prior.existing_cases,
+            config=config,
+            number=number,
+            free_harms=list_free_harms(register.harms, earlier) if register else None,
+        )
         lines += [
             f"no task yet: objectives {', '.join(allocation.unused_objectives) or 'none'}; "
             f"tactics {', '.join(allocation.unused_tactics) or 'none'}; "
             f"techniques {', '.join(allocation.unused_techniques) or 'none'}",
         ]
-        lines += _describe_slots(slots, config, prior)
+        lines += _describe_slots(allocation, register, earlier)
+        without = {"left out": allocation.left_out, "empty": allocation.empty_targets}
+        lines += [
+            f"{what}, since no kept harm is left for them: {', '.join(names)}"
+            for what, names in without.items()
+            if names
+        ]
         if settings.hand_checks:
             agreement = rate_hand_checks(settings.hand_checks, config.root, number)
             lines.append(f"the judge's agreement with the hand checks: {agreement}")
         drafting = caps.drafts * (roles.generator.budget + critiquing)
-        worst += 2 * len(slots) * (drafting + landing)
+        worst += 2 * len(allocation.slots) * (drafting + landing)
     lines.append(f"worst case ${worst:.2f}, {spending}; {_describe_budget(config)}")
     return "\n".join(lines)
 
 
-def _describe_slots(slots: Sequence[TaskSlot], config: LoopConfig, prior: PriorTasks) -> list[str]:
+def _describe_slots(
+    allocation: Allocation,
+    register: HarmRegister | None,
+    earlier: Sequence[LoopTask],
+) -> list[str]:
     """Each slot with its harms, by id and in the order its generator is given them, the free ones first."""
-    register, lines = read_known_register(config), list[str]()
-    earlier = add_lane_tasks(prior, config.other_lanes).loop_tasks
-    for slot in slots:
+    lines = list[str]()
+    for place, slot in enumerate(allocation.slots):
         if register is None:
             given = "its harms wait for the register"
         else:
-            harms = list_slot_harms(register.harms, slot.cell, earlier)
+            open_to_it = list_open_harms(register.harms, allocation, place)
+            harms = list_slot_harms(open_to_it, slot.cell, earlier)
             free = [each.harm.id for each in harms if not each.used_by]
             taken = [f"{each.harm.id} by {', '.join(each.used_by)}" for each in harms if each.used_by]
             given = f"harms free: {', '.join(free) or 'none, so it finds its own'}"

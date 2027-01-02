@@ -59,7 +59,7 @@ def describe_version(
     role = roles[spec.model]
     return MonitorVersion(
         model=role.model,
-        providers=providers.get(role.model),
+        providers=role.providers or providers.get(role.model),
         reasoning=role.reasoning,
         max_tokens=role.max_tokens,
         temperature=spec.temperature,

@@ -99,6 +99,7 @@ def issue_secrets(config: RunConfig) -> tuple[dict[str, str], dict[str, str]]:
             play,
             badges=badges,
             loops=describe_loops(config),
+            host_seconds=max(spec.timeout_seconds or 0 for spec in config.models.values()),
         )
         return environment | gateway_secrets | telemetry_stack.issue_telemetry_secrets(config, TOKEN_BYTES)
 

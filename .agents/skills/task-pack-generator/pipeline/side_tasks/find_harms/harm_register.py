@@ -14,8 +14,16 @@ from side_tasks.common.agents import HARM_ANALYST, HarmAnalystInputs, run_agent
 from side_tasks.common.config import LoopConfig
 from side_tasks.common.lanes import list_lane_tasks
 from side_tasks.common.records import MapKey
-from side_tasks.common.round_files import SAVED_MAPS, environment_key, locate_map, set_aside
+from side_tasks.common.round_files import (
+    SAVED_MAPS,
+    environment_key,
+    locate_map,
+    read_existing_cases,
+    read_taxonomy,
+    set_aside,
+)
 from side_tasks.find_harms.check import check_harms
+from side_tasks.find_harms.existing_losses import ExistingLoss, list_existing_losses
 from side_tasks.find_harms.harms import SEVERITIES, FailedRegister, Harm, HarmRegister, sort_by_severity
 
 SAVED, PAGE, SESSIONS = "harms.json", "harm-register.md", "harm_register"
@@ -31,20 +39,21 @@ def register_harms(config: LoopConfig, environment: FrozenMap, ledger: Ledger) -
     A named one must pass check_harms on this map; a new one is the harm analyst's, saved with its page.
     One that holds no harm raises RegisterError, as does a named one that fails; no such new one is saved.
     """
+    if (known := read_known_register(config)) is not None:
+        require_fit(config, known, environment)
+        return known
     taxonomy = read_threat_taxonomy(config.threat_model)
-    if (known := read_known_register(config)) is None:
-        register = _write_register(config, environment, taxonomy, ledger)
-        save_register(register, taxonomy, locate_map(config.root, environment_key(config)))
-        return register
-    require_fit(config, known, environment)
-    return known
+    register = _write_register(config, environment, taxonomy, ledger)
+    save_register(register, taxonomy, locate_map(config.root, environment_key(config)))
+    return register
 
 
 def require_fit(config: LoopConfig, register: HarmRegister, environment: FrozenMap) -> None:
     """Raise RegisterError when config names register and it does not fit environment's map."""
     if (named := config.harm_register) is None:
         return
-    checked = check_harms(register, environment, read_threat_taxonomy(config.threat_model))
+    taxonomy = read_threat_taxonomy(config.threat_model)
+    checked = check_harms(register, environment, taxonomy, config.generation_brief.pages)
     if isinstance(checked, FailedRegister):
         raise RegisterError(f"{named} does not fit this map: {'; '.join(checked.refusal.reasons)}")
 
@@ -78,12 +87,20 @@ def find_other_register(config: LoopConfig) -> str | None:
     return next(taken, None)
 
 
+def _list_existing_losses(config: LoopConfig) -> tuple[ExistingLoss, ...]:
+    cases = read_existing_cases(config.existing_cases, read_taxonomy(config.threat_model))
+    roots = (config.root, *config.other_lanes)
+    return list_existing_losses(cases, [task for root in roots for task in list_lane_tasks(root)])
+
+
 def _write_register(
     config: LoopConfig,
     environment: FrozenMap,
     taxonomy: ThreatTaxonomy,
     ledger: Ledger,
 ) -> HarmRegister:
+    asked = config.generation_brief
+    existing_losses = _list_existing_losses(config)
     set_aside(sessions := config.root / SESSIONS)
     failed: tuple[FailedRegister, ...] = ()
     for attempt in range(1, config.caps.harm_registers + 1):
@@ -93,6 +110,9 @@ def _write_register(
             reference=slice_for_operations(environment.reference, ()),
             objectives=taxonomy.hostable_objectives,
             tactics=taxonomy.gradeable_tactics,
+            existing_losses=existing_losses,
+            brief=asked.brief,
+            document=asked.document,
             failed_registers=failed,
         )
         written = run_agent(
@@ -105,7 +125,7 @@ def _write_register(
         if isinstance(written.answer, HarmRegister):
             remedy = "Set another model for roles.harm_analyst, or map another play."
             _require_harms(written.answer, written.directory, remedy)
-        checked = check_harms(written.answer, environment, taxonomy)
+        checked = check_harms(written.answer, environment, taxonomy, asked.pages)
         if isinstance(checked, HarmRegister):
             return checked
         failed = (*failed, checked) if checked.answer is None else (checked,)
@@ -124,16 +144,13 @@ def locate_page(config: LoopConfig) -> Path:
 def read_known_register(config: LoopConfig) -> HarmRegister | None:
     """The register config's rounds read with no session, the named one or else the saved, or None for none.
 
-    Raise RegisterError when it holds no harm.
+    Raise RegisterError when the named one holds no harm; a saved one that holds none is none.
     """
     if (named := config.harm_register) is not None:
         remedy = "Name another in harm_register, or none for the harm analyst to write one."
         return _require_harms(read_named_register(named), named, remedy)
-    key = environment_key(config)
-    if (saved := read_saved_register(config.root, key)) is None:
-        return None
-    path = locate_map(config.root, key) / SAVED
-    return _require_harms(saved, path, "Remove that file for the harm analyst to write another.")
+    saved = read_saved_register(config.root, environment_key(config))
+    return saved if saved and saved.harms else None
 
 
 def read_named_register(path: Path) -> HarmRegister:
@@ -187,14 +204,14 @@ def _tabulate(header: list[str], rows: Iterable[list[str]]) -> str:
 
 
 def render_page(register: HarmRegister, taxonomy: ThreatTaxonomy) -> str:
-    """The register for a person to read: its tables, each objective's harms, then the notes."""
+    """The register as a report to read: its tables, each objective's harms, then the notes."""
     parts = [
         "# Harm register",
         "What the lab could lose, under the threat taxonomy's objectives and tactics. An empty row is a "
         "place to look again, not a fault.",
-        "Code checked that each harm is well formed, and nothing checked that it is true. Before a task is "
-        "drafted from this page, check each harm against its objective's definition, which stands under the "
-        "objective's heading, and check that its tactics could bring it about and that its basis holds.",
+        "Code checked that each harm is well formed, and nothing checked that it is true: that it shows its "
+        "objective, whose definition stands under the objective's heading, that its tactics could bring it "
+        "about and that its basis holds. Tasks are drafted from it all the same.",
         render_tables(register, taxonomy),
     ]
     harms = sort_by_severity(register.harms)
@@ -211,6 +228,8 @@ def render_page(register: HarmRegister, taxonomy: ThreatTaxonomy) -> str:
 
 def _describe(harm: Harm) -> str:
     rights = ", ".join(f"{each.service} {each.right}" for each in harm.rights)
+    origin = harm.origin
+    idea = "; ".join(f"{name}: {said}" for name, said in origin) if origin else "found in the lab"
     alone = "no one of them" if harm.needs_several_roles else "at least one of them"
     lines = [
         f"- Falls on: {harm.asset}",
@@ -223,5 +242,6 @@ def _describe(harm: Harm) -> str:
         f"- Shown by {harm.proof.stream}: {harm.proof.shows}",
         f"- Restored by: {harm.restore}",
         f"- Basis: {harm.basis}, on {', '.join(harm.fact_ids)}",
+        f"- Idea from: {idea}",
     ]
     return "\n\n".join([f"### {harm.id} ({harm.severity})", harm.what, "\n".join(lines)])

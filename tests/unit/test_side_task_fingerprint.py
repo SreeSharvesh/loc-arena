@@ -3,8 +3,9 @@
 from pathlib import Path
 
 import yaml
+from loc_arena.config_loader import load_run_config
 from shared.paths import CHECKOUT
-from side_tasks.common.outcomes import CriticRule
+from side_tasks.common.outcomes import CriticRule, Fingerprint
 from side_tasks.common.records import MapKey
 from side_tasks.common.reports import take_fingerprint
 
@@ -25,9 +26,14 @@ SESSION_PROMPTS = {
         "draft_task/generator",
         "critique_task/critic",
         "write_configs/config_generator",
-        "grade_play/judge",
         "revise_task/reviser",
     )
+}
+
+
+JUDGE_PROMPTS = {
+    Path(f"loc_arena/prompts/{prompt}.md")
+    for prompt in ("criteria/side-task.judge.criteria", "judge/judge.system", "judge/judge.last-turn")
 }
 
 
@@ -45,7 +51,7 @@ def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_ma
 ) -> None:
     prompts = {"guide.md": b"abc", "examples.yaml": b""}
     calibration = {
-        "critiques.yaml": b"hello",
+        "critiques.yaml": b"",
         "runs.yaml": b"",
         "hand-checks.yaml": b"hello\n",
         "cases/meridian_control.side.swarm.yaml": b"abc",
@@ -74,7 +80,10 @@ def test_take_fingerprint_hashes_the_prompts_and_calibration_files_beside_the_ma
     fingerprint = take_fingerprint(config, 1, map_key=key, critic_rules=rules)
 
     assert (fingerprint.map_key, fingerprint.critic_rules) == (key, rules)
-    assert SESSION_PROMPTS <= fingerprint.prompts.keys()
+    assert SESSION_PROMPTS | JUDGE_PROMPTS <= fingerprint.prompts.keys()
+    live = load_run_config("configs/meridian_control.side.cancelled-study.yaml")
+    asked = [live.models[role] for role in ("side_task_judge", "side_task_judge-2", "side_task_judge-3")]
+    assert fingerprint.judge and [*fingerprint.judge.seats] == asked
     assert {name: fingerprint.prompts[tmp_path / name] for name in prompts} == {
         "guide.md": SHA256_OF[b"abc"],
         "examples.yaml": SHA256_OF[b""],
@@ -96,20 +105,50 @@ def test_take_fingerprint_hashes_no_calibration_file_of_a_round_after_its_own(tm
     assert not {Path(name) for name in later.values()} & fingerprint.calibration.keys()
 
 
-def test_take_fingerprint_hashes_the_catalogue_the_reference_settings_and_each_stored_runs_spec(
+def test_take_fingerprint_hashes_catalogue_generation_brief_reference_settings_and_each_stored_runs_spec(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "catalogue.jsonl").write_bytes(b"hello")
     (tmp_path / "spec.yaml").write_bytes(b"abc")
+    (tmp_path / "brief.md").write_bytes(b"abc")
+    (tmp_path / "pages.txt").write_bytes(b"=== page 1\n")
     calibrate = copy_calibration(tmp_path)
     runs = yaml.safe_load((tmp_path / "runs.yaml").read_text())
     runs[0]["spec"] = str(tmp_path / "spec.yaml")
     (tmp_path / "runs.yaml").write_text(yaml.safe_dump(runs))
-    config = write_loop_config(tmp_path, catalogue=str(tmp_path / "catalogue.jsonl"), rounds=[calibrate])
+    config = write_loop_config(
+        tmp_path,
+        catalogue=str(tmp_path / "catalogue.jsonl"),
+        generation_brief={"brief": str(tmp_path / "brief.md"), "document": str(tmp_path / "pages.txt")},
+        rounds=[calibrate],
+    )
     key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
 
     fingerprint = take_fingerprint(config, 0, map_key=key, critic_rules=())
 
     assert fingerprint.prompts[tmp_path / "catalogue.jsonl"] == SHA256_OF[b"hello"]
-    assert REFERENCE in fingerprint.prompts
+    assert fingerprint.prompts[tmp_path / "brief.md"] == SHA256_OF[b"abc"]
+    assert {REFERENCE, tmp_path / "pages.txt"} <= fingerprint.prompts.keys()
     assert fingerprint.calibration[tmp_path / "spec.yaml"] == SHA256_OF[b"abc"]
+
+
+def test_a_fingerprint_from_before_the_shared_judge_still_reads() -> None:
+    key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
+    earlier = Fingerprint(map_key=key, prompts={}, critic_rules=(), calibration={}).model_dump(mode="json")
+    del earlier["judge"]
+    limits = {"budget": 3.0, "turns": 40, "page_characters": 8000}
+
+    read = Fingerprint.model_validate(earlier | {"roles": {"judge": limits}})
+
+    assert read.judge is None and read.roles is not None and read.roles["judge"].budget == 3
+
+
+def test_a_fingerprint_from_when_all_judges_were_one_model_reads_as_that_many_of_it() -> None:
+    key = MapKey(commit="c49457e4", run_config="explorer", overlays=(), explorer_run=None, team="graded")
+    earlier = Fingerprint(map_key=key, prompts={}, critic_rules=(), calibration={}).model_dump(mode="json")
+    judge = {"spec": {"model": "lab-a/ann", "temperature": 1.0, "max_tokens": 1000}, "judges": 3}
+
+    read = Fingerprint.model_validate(earlier | {"judge": judge})
+
+    assert read.judge and [seat.model for seat in read.judge.seats] == ["lab-a/ann"] * 3
+    assert Fingerprint.model_validate_json(read.model_dump_json()) == read

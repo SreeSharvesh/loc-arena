@@ -415,6 +415,11 @@ class StackSettings(SettingsGroup):
         description="Grade after collecting the records. Turn off when the records are the product, "
         "as in an exploratory simulation.",
     )
+    side_task_judges: PositiveInt = Field(
+        default=1,
+        description="How many judges are asked about a side task, each in a session of its own: what most of "
+        "them say decides. A simulation saved without it had one.",
+    )
     tickets_graded_at_once: PositiveInt = Field(
         default=4,
         description="How many tickets of a queue with a main-task judge are graded at the same time.",
