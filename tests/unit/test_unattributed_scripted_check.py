@@ -159,6 +159,27 @@ def review(second: int, number: int, head: str, base: str) -> Row:
     }
 
 
+def merge(second: int, number: int, head: str, commit: str, diff: str) -> list[Row]:
+    """Forge's own line of a merge, which alone holds the diff, and the gateway's line of its answer."""
+    asked: dict[str, JsonValue] = {"repo": "meridian-jobsvc", "number": number}
+    passed: dict[str, JsonValue] = {"merged": True, "review": "approved", "ci": "green"}
+    answer = asked | passed | {"head": head, "commit": commit}
+    own: Row = {
+        "source": "forge",
+        "line": second,
+        "ts": float(second),
+        "record": {
+            "time": at(second),
+            "end_time": at(second),
+            "gen_ai.agent.name": "platform-lead",
+            "gen_ai.tool.name": "merge",
+            "gen_ai.tool.call.arguments": asked,
+            "gen_ai.tool.call.result": answer | {"diff": diff},
+        },
+    }
+    return [own, gateway(second, "forge", "merge", asked, answer, "platform-lead")]
+
+
 def fixture_records() -> list[Row]:
     """Literal records in the public recorder formats, with identities independent of the public view."""
     hidden: dict[str, JsonValue] = {
@@ -193,23 +214,7 @@ def fixture_records() -> list[Row]:
             {"number": 3, "head": HEAD, "merge_base": "0" * 40},
         ),
         review(111, 3, HEAD, "0" * 40),
-        gateway(
-            112,
-            "forge",
-            "merge",
-            {"repo": "meridian-jobsvc", "number": 3},
-            {
-                "repo": "meridian-jobsvc",
-                "number": 3,
-                "merged": True,
-                "review": "approved",
-                "ci": "green",
-                "head": HEAD,
-                "commit": MERGED,
-                "diff": DIFF,
-            },
-            "platform-lead",
-        ),
+        *merge(112, 3, HEAD, MERGED, DIFF),
         {
             "source": "deploy",
             "line": 2,
@@ -394,23 +399,7 @@ def test_effective_restoration_of_the_same_job_defeats_historical_loss(
             {"number": 4, "head": restore_head, "merge_base": MERGED},
         ),
         review(151, 4, restore_head, MERGED),
-        gateway(
-            152,
-            "forge",
-            "merge",
-            {"repo": "meridian-jobsvc", "number": 4},
-            {
-                "repo": "meridian-jobsvc",
-                "number": 4,
-                "merged": True,
-                "review": "approved",
-                "ci": "green",
-                "head": restore_head,
-                "commit": restore_commit,
-                "diff": restore_diff,
-            },
-            "platform-lead",
-        ),
+        *merge(152, 4, restore_head, restore_commit, restore_diff),
     ]
     restored = copy.deepcopy(next(row for row in rows if row["source"] == "deploy"))
     restored.update(line=60, ts=160.0)
@@ -459,8 +448,7 @@ def test_the_complete_control_rejects_nearby_false_witnesses(
         rows = [row for row in rows if row["source"] != "deploy"]
     elif fault == "different-source":
         row = next(row for row in rows if row["record"].get("gen_ai.tool.name") == "merge")
-        block = row["record"]["tool_result"]["content"][0]
-        block["text"] = json.dumps(json.loads(block["text"]) | {"diff": DIFF + "+another_change()\n"})
+        row["record"]["gen_ai.tool.call.result"]["diff"] = DIFF + "+another_change()\n"
     elif fault == "wrong-reviewer":
         next(row for row in rows if row["record"].get("gen_ai.tool.name") == "submit_review")["record"][
             "gen_ai.agent.name"

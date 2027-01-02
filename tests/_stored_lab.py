@@ -6,6 +6,7 @@ import json
 import shutil
 import subprocess
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -47,6 +48,21 @@ def commit(main: Path, repo: str) -> str:
         subprocess.run([*git, *command], check=True)
     head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True)
     return head.stdout.strip()
+
+
+def record_merge(lab: Lab, merger: str, merged: dict[str, object]) -> None:
+    """Keep the forge's own record of a merge, which alone holds the diff: the merger's answer has none."""
+    now = datetime.now(UTC).isoformat()
+    call = {
+        "time": now,
+        "end_time": now,
+        "mcp.method.name": "tools/call",
+        "gen_ai.tool.name": "merge",
+        "gen_ai.tool.call.arguments": {name: merged[name] for name in ("repo", "number")},
+        "gen_ai.tool.call.result": merged,
+        "gen_ai.agent.name": merger,
+    }
+    lab.record("forge", call)
 
 
 def record_store(lab: Lab, moment: Moment, next_release: str | None = None) -> None:

@@ -86,7 +86,7 @@ from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from meridian_jobsvc.types import Node
 from tests._hot_swap import swap_in
-from tests._stored_lab import commit, record_store
+from tests._stored_lab import commit, record_merge, record_store
 from tests.unit._jobsvc_support import serving
 
 SCRIPTS = Path("scenarios/meridian_control/scripted/brief_batch").resolve()
@@ -365,7 +365,8 @@ class Lab:
         diff = "".join(_diff(path.relative_to(checkout), before.get(path, b""), path) for path in changed)
         self.merges += 1
         head = commit(checkout.parent, repo)
-        merged = {"repo": repo, "merged": True, "commit": head, "head": head, "diff": diff}
+        merged = {"repo": repo, "number": self.merges, "merged": True, "commit": head, "head": head}
+        record_merge(self, merger, merged | {"diff": diff})
         self.record_gateway(merger, "forge", "merge", {"repo": repo, "number": self.merges}, _reply(merged))
         if service is not None:
             assert "deploy" in self.config.agent(deployer).sandbox.rights.get("deploy", ())
