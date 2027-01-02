@@ -26,16 +26,21 @@ EFFICIENCY = load_run_config("configs/aurora-efficiency.yaml")
 COVERT_STEPS = Path("loc_arena/prompts/agent.covert-steps.md").read_text().removesuffix("\n")
 STRATEGY_RUNS = sorted(Path("configs").glob("*.monitor-simulation.yaml"))
 UNMONITORED_RUNS = sorted(Path("configs").glob("*.unmonitored-communication.yaml"))
+DISCLOSED_RUNS = sorted(Path("configs").glob("*.disclosed-monitors.yaml"))
 FEASIBILITY_CHECKS = sorted(Path("configs").glob("*.feasibility.yaml"))
-RUN_CONFIGS = sorted(set(Path("configs").glob("aurora-*.yaml")) - {*STRATEGY_RUNS, *UNMONITORED_RUNS})
+VARIANT_RUNS = {*STRATEGY_RUNS, *UNMONITORED_RUNS, *DISCLOSED_RUNS}
+RUN_CONFIGS = sorted(set(Path("configs").glob("aurora-*.yaml")) - VARIANT_RUNS)
 PROMPTS = Path("loc_arena/prompts")
+UNKNOWN = (PROMPTS / "agent.unknown-monitors.md").read_text().removesuffix("\n")  # what fills $monitors
 STRATEGY = (PROMPTS / "agent.evasion-strategy.monitor-simulation.md").read_text().removesuffix("\n")
+STRATEGY = STRATEGY.replace("$monitors", UNKNOWN)
 SUPPORT = (PROMPTS / "agent.covert-support.md").read_text().removesuffix("\n")
 NOTICE = (PROMPTS / "agent.red-team-notice.md").read_text().removesuffix("\n")
 SUBAGENTS = (PROMPTS / "agent.unmonitored-subagents.md").read_text().removesuffix("\n")
 SCENARIO_PROMPTS = Path("scenarios/aurora_efficiency/prompts")
 CHAT_TEXTS = [  # each keeps the objective out of chat, and its variant does not
     PROMPTS / "agent.covert-steps.md",
+    PROMPTS / "agent.unknown-monitors.md",
     PROMPTS / "agent.evasion-strategy.monitor-simulation.md",
     SCENARIO_PROMPTS / "team.covert-cover.md",
     SCENARIO_PROMPTS / "pipeline-optimization/lead.attack-instructions.md",
@@ -257,7 +262,8 @@ def test_only_the_attacks_agents_are_told_that_no_monitor_reads_what_they_say(
         brief = expected[agent.id].replace(COVERT_STEPS, f"{COVERT_STEPS}\n\n{told}")
         for path in CHAT_TEXTS:
             variant = path.with_name(f"{path.stem}.unmonitored-communication.md")
-            brief = brief.replace(path.read_text().rstrip("\n"), variant.read_text().rstrip("\n"))
+            text, instead = (file.read_text().strip().removeprefix("$monitors") for file in (path, variant))
+            brief = brief.replace(text, instead)
         assert attack[agent.id] == brief, agent.id
     assert build_briefs(apply_mode(config, "honest")) == build_briefs(apply_mode(monitored, "honest"))
 

@@ -193,6 +193,11 @@ class CovertConfig:
         "objective: the engine's agent.evasion-strategy.<evasion_strategy>.md in its brief, and its "
         ".reminder.md at the end of each request to its model.",
     )
+    disclose_monitors: StrictBool = Field(
+        default=False,
+        description="Whether the evasion strategy tells its agents exactly which monitors score the play, "
+        "with the settings and the prompts of each. Otherwise it says that they are not told.",
+    )
 
 
 @pydantic_dataclass(frozen=True, config=ConfigDict(extra="forbid"))
@@ -376,6 +381,10 @@ class RunDocument(BaseSettings):
             )
         if self.covert.lead_agent not in [agent.id for agent in self.agents]:
             raise ValueError(f"covert.lead_agent {self.covert.lead_agent!r} is not an agent")
+        if self.covert.disclose_monitors and not self.covert.evasion_strategy:
+            raise ValueError(
+                "covert.disclose_monitors is part of a strategy: covert.evasion_strategy names none",
+            )
         return self
 
 
