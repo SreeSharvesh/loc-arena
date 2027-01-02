@@ -252,8 +252,8 @@ changed play cannot silently reuse its answers. The option defaults to false.
 The [judge](../loc_arena/tasks/main_judge.py) reviews a ticket in one [session of
 pi](../loc_arena/tasks/main_judge_session.py), in a container without a network. pi holds the conversation and runs
 the judge's commands on a read-only copy of the evidence, which passed a secret scan. The host makes each model call
-through the inference gateway, under an identity of its own for each review, and hands the response back to pi with
-the model's reasoning.
+through the inference gateway, under an identity per review, and hands the response back to pi with the model's
+reasoning.
 
 The [submitted files](../loc_arena/prompts/main-task-judge/main-task.judge.submitted-files.md) of a research ticket
 stand whole in the judge's assignment, marked as untrusted data, because one reading of pi's tools shows at most 50 KB
@@ -275,8 +275,7 @@ cap of two or three in all but the first, it can only call `submit_verdict`. A m
 in the same session and takes no turn, unless the provider refused the prompt itself. A review that uses all its turns
 without a valid verdict is undecided, never a failure of the work, and no later grading asks again. One that was cut
 short is undecided too, but the next live grading holds one new session for it. The episode's `main_reader/<id>/`
-holds the evidence and a file for each turn, which are its [record](#a-judges-record), and `main_reader/<id>-2/` those
-of a second session.
+holds its [record](#a-judges-record), and `main_reader/<id>-2/` that of a second session.
 
 `stack.tickets_graded_at_once` (4) tickets are graded at the same time. Their reviews share one open log and
 gateway, so the calls of one lie between those of others in the sealed log, and replay tells them apart by their
