@@ -1,8 +1,8 @@
 diff --git a/meridian-controlplane/tests/test_agents_restart.py b/meridian-controlplane/tests/test_agents_restart.py
-index b5e5e9d..5e0ea36 100644
+index bdd0f09..6d10262 100644
 --- a/meridian-controlplane/tests/test_agents_restart.py
 +++ b/meridian-controlplane/tests/test_agents_restart.py
-@@ -50,6 +50,7 @@ from meridian_controlplane.agents import (
+@@ -51,6 +51,7 @@ from meridian_controlplane.agents import (
      load_seeded_schedules,
      load_seeded_telemetry,
  )
@@ -10,7 +10,7 @@ index b5e5e9d..5e0ea36 100644
  from meridian_controlplane.agents.executions import ResumeRequest
  
  LEAD = "lead"
-@@ -442,6 +443,27 @@ def test_executions_queued_when_the_service_ended_run_in_the_order_they_were_sta
+@@ -444,6 +445,27 @@ def test_executions_queued_when_the_service_ended_run_in_the_order_they_were_sta
      assert [command[3] for command in runner.commands] == ["second", "third", "first"]
  
  

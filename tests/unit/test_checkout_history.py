@@ -12,6 +12,8 @@ from loc_arena import checkout_history
 from loc_arena.checkout_history import CheckoutHistory
 from loc_arena.settings import HistorySettings
 
+from tests.unit._file_names import needs_any_file_name
+
 AGENT = "serving-agent"
 REPO = "meridian-serving"
 GIT = {"PATH": os.environ["PATH"], "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
@@ -173,6 +175,7 @@ def test_a_file_left_out_is_stored_as_a_line_saying_why_and_named_in_the_event(
     )
 
 
+@needs_any_file_name
 def test_a_name_that_is_not_utf8_is_captured_and_named_in_an_event_the_log_can_hold(
     tmp_path: Path,
     checkout: Path,
