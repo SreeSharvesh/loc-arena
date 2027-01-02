@@ -107,7 +107,8 @@ def _load_played_config(args: argparse.Namespace, run_directory: Path) -> RunCon
             )
         path = _config_path(args.config)
         print(
-            f"from the simulation: its side-task judges; from today's files: {path} and the files it names",
+            f"from the simulation: its side-task judges, where it saved them; from today's files: {path} and "
+            "the files it names",
         )
         return seat_judges_of(run_directory, config)
     if args.main:

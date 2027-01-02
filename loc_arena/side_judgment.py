@@ -125,9 +125,9 @@ def record_side_judgment(path: Path, config: RunConfig, calls: RecordedCalls, pr
                     return ask_again(path, config, log, seat, vote) if again else vote
 
                 votes = list(pool.map(finish, seats, votes))
-        except KeyboardInterrupt:
+        except BaseException:
             log.stopped.set()
-            _LOGGER.warning("Stopping. The side-task judges' model calls under way end first.")
+            _LOGGER.warning("The side-task judges stop, once their model calls under way have ended.")
             raise
     stopped += [vote.lost for vote in votes if vote.lost and len(votes) > 1]
     if stopped and is_open(votes):

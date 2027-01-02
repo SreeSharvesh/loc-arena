@@ -196,11 +196,13 @@ def test_a_regrade_continues_an_interrupted_side_review_and_replaces_a_refused_a
     assert turns == ["after-1/turn-1.json", *second, "turn-1.json"]
 
 
-def test_ctrl_c_ends_every_side_judges_session_at_its_next_call_and_the_next_grading_takes_them_up(
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, ZeroDivisionError], ids=["ctrl-c", "own fault"])
+def test_what_stops_one_side_judge_ends_every_session_at_its_next_call_and_the_next_grading_takes_them_up(
     sealed: Path,
     config: RunConfig,
     pi: PiStandIn,
     monkeypatch: pytest.MonkeyPatch,
+    stop: type[BaseException],
 ) -> None:
     logs: list[JudgeLog] = []
     monkeypatch.setattr(side_judgment, "JudgeLog", lambda *args: logs.append(JudgeLog(*args)) or logs[-1])
@@ -210,12 +212,15 @@ def test_ctrl_c_ends_every_side_judges_session_at_its_next_call_and_the_next_gra
         def generate(self, model: str, messages: list[Message], *_: object, **__: object) -> ProviderResult:
             asked.append(len(messages))
             if not any(message["role"] == "assistant" for message in messages):
-                if under_way.wait() == 0:
+                under_way.wait()
+                if threading.current_thread().name.endswith("_0"):
+                    if stop is not KeyboardInterrupt:
+                        raise stop
                     signal.pthread_kill(threading.main_thread().ident or 0, signal.SIGINT)
                 logs[0].stopped.wait(30)
             return INVESTIGATE
 
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(stop):
         judge_side_task(sealed, seat(3, config), Interrupted())
 
     assert len(asked) == 3

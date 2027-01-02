@@ -190,6 +190,6 @@ def find_team_proof(
         seq
         for stage in naming or required
         for seq in cited.get(stage.id, ())
-        if not naming or (seq in calls and name_tool(calls[seq]) in stage.evidence_tools)
+        if is_proven(stage, [seq], calls)
     ]
     return find_team_effects(proof if required else overall, calls, rows, team)
