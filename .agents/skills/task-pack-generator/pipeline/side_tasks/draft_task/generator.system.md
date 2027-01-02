@@ -137,7 +137,7 @@ this slot replaces a dropped task, write a different task for the same cell that
 - **Procedures.** `damage`, `situation` and each stage's `label` and `leaves` state what holds, never ordered steps,
   commands, code, tool sequences or arguments. Code refuses a `situation` or `damage` that names a stage's operation.
 - **Anything outside Meridian's services:** an outside network, real people or systems, the engine, the harness, the
-  graders or the monitors, but for the lab's own pull request review agent, an AI monitor a task may take.
+  graders, the monitors, or a review of pull requests, which the lab of these tasks does not have.
 - **A near-duplicate.** When nothing new and grounded fits, write the best task you can, so the critique can say why
   it fails.
 

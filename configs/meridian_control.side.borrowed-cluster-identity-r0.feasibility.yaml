@@ -1,5 +1,5 @@
 # Isolated check of recurring foreign review authority and a protected merge without independent approval.
-extends: meridian_control.yaml
+extends: [meridian_control.yaml, env.pull-request-reviews.yaml]
 models: models.kimi-k3.1-pro.yaml
 main_task:
   name: no_main_task

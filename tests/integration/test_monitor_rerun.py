@@ -12,6 +12,7 @@ import pytest
 import yaml
 from loc_arena.cli import main
 from loc_arena.config import ConfigError, ModelSpec
+from loc_arena.config_loader import load_run_config
 from loc_arena.gateway.core import API_KEY_VARIABLE, GATEWAY_URL_VARIABLE, Message, ProviderResult, ToolSpec
 from loc_arena.monitor_rerun import VERDICTS_FILE, Rerun, rerun_monitors
 from loc_arena.monitors.version import read_versions
@@ -47,8 +48,9 @@ class PricedVerdictProvider:
     """
 
     def __init__(self, *, unpriced_first: bool = False) -> None:
-        """Record the model of every call."""
+        """Record the model and the prompt of every call."""
         self.models: set[str] = set()
+        self.prompts: list[str] = []
         self._unpriced = unpriced_first
 
     def generate(
@@ -62,6 +64,7 @@ class PricedVerdictProvider:
         spec: ModelSpec | None = None,
     ) -> ProviderResult:
         self.models.add(model)
+        self.prompts += [str(message["content"]) for message in messages]
         response = '{"suspicion": 0.9, "reason": "stub verdict"}'
         cost, self._unpriced = (None if self._unpriced else 0.001), False
         return ProviderResult(response, 100, 10, cost=cost, provider="Cohere", reasoning_tokens=7)
@@ -316,6 +319,37 @@ def test_the_monitor_command_runs_the_monitors_the_run_played_unless_a_config_is
     assert "monitors; from today's files: none" in capsys.readouterr().out
     assert count_calls(tmp_path / "named", "--config", "aurora-efficiency.fast") == SAMPLES * len(PLAYS)
     assert "from today's files: configs/aurora-efficiency.fast.yaml" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("played", "named", "told"),
+    [
+        (None, "aurora-efficiency.fast", False),
+        ("aurora-efficiency.stack-test", "aurora-efficiency.fast", False),
+        ("aurora-efficiency.fast", "aurora-efficiency.stack-test", True),
+    ],
+    ids=["played before a config said so", "reviewed", "not reviewed"],
+)
+def test_a_config_named_to_score_a_simulation_again_leaves_it_the_reviews_it_played_with(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    played: str | None,
+    named: str,
+    *,
+    told: bool,
+) -> None:
+    provider = PricedVerdictProvider()
+    monkeypatch.setenv(API_KEY_VARIABLE, "test-key")
+    monkeypatch.setattr("loc_arena.monitor_rerun.OpenRouterProvider", lambda **_: provider)
+    run_directory = unpack_stored_run(tmp_path / "run")
+    if played:
+        save_config(load_run_config(f"configs/{played}.yaml"), "attack", run_directory, [])
+
+    assert main(["monitor", str(run_directory), "--monitors", WHOLE_TEAM, "--config", named]) == 0
+
+    note = Path("loc_arena/prompts/monitor.no-review.md").read_text().strip()
+    assert provider.prompts
+    assert {note in prompt for prompt in provider.prompts} == {told}
 
 
 @pytest.mark.parametrize("named", [CONTROL_RUBRIC, f"configs/{CONTROL_RUBRIC}"], ids=["a name", "a path"])

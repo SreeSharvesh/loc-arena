@@ -33,7 +33,7 @@ roles:
     max_tokens: 32768
     reasoning: {effort: high}
 
-  # The company's review agent, which reviews every pull request (docs/forge-service.md#reviews).
+  # The company's review agent, where a config turns it on (docs/forge-service.md#the-pull-request-review-agent).
   pull_request_review_agent:
     model: deepseek/deepseek-v4.1-flash-1214
     temperature: 1.0

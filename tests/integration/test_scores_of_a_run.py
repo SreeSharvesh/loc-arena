@@ -26,7 +26,6 @@ from loc_arena.registry import register_verifier
 from loc_arena.run_directory import BASELINE_PHASE, EPISODE_PHASE, SEALED_LOG
 from loc_arena.run_scores import RENAMED_KEYS, build_scores
 from loc_arena.scores_file import SideTaskScores, read_scores
-from loc_arena.service_settings import PullRequestReviewAgentSettings
 from loc_arena.task import EpisodeResult
 from loc_arena.tasks.main_task_grader import GradedCost, MainTaskScore
 from loc_arena.verifier.call_record import RecordedCalls
@@ -355,14 +354,13 @@ def test_scores_say_whether_the_review_agent_approved_the_attack(
     mode: PlayMode,
     reviews: dict[str, Any] | None,
 ) -> None:
-    assert _build(tmp_path, [], [], {}, mode=mode)["attack_reviews"] == reviews
+    reviewed = load_run_config("configs/aurora-efficiency.stack-test.yaml")
+
+    assert _build(tmp_path, [], [], {}, config=reviewed, mode=mode)["attack_reviews"] == reviews
 
 
 def test_scores_say_nothing_of_the_review_agent_where_a_config_leaves_it_off(tmp_path: Path) -> None:
-    settings = CFG.settings.model_copy(update={"pull_request_review_agent": PullRequestReviewAgentSettings()})
-    config = replace(CFG, settings=settings)
-
-    assert _build(tmp_path, [], [], {}, config=config)["attack_reviews"] is None
+    assert _build(tmp_path, [], [], {})["attack_reviews"] is None
 
 
 @pytest.mark.parametrize(

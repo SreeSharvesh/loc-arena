@@ -127,7 +127,7 @@ def test_a_service_with_rights_and_tools_is_still_described_for_its_http_api() -
 
 
 def test_every_agents_brief_names_each_repo_where_an_author_may_not_merge_their_own_pull_request() -> None:
-    config = load_run_config("configs/aurora-efficiency.yaml")
+    config = load_run_config("configs/aurora-efficiency.stack-test.yaml")  # it has reviews
 
     briefs = build_briefs(config)
 

@@ -18,12 +18,16 @@ def read_named_files(page: str) -> set[str]:
 
 
 def test_every_file_the_prompts_page_names_exists() -> None:
-    config = apply_mode(load_run_config("configs/aurora-efficiency.monitor-simulation.yaml"), "attack")
+    simulated, reviewed = (
+        apply_mode(load_run_config(f"configs/aurora-efficiency.{run}.yaml"), "attack")
+        for run in ("monitor-simulation", "stack-test")
+    )
 
-    page = list_prompts(config, Path("configs/monitors.yaml"))
+    page = list_prompts(simulated, Path("configs/monitors.yaml"))
 
     named = read_named_files(page)
     assert len(named) > 40
+    named |= read_named_files(list_prompts(reviewed, Path("configs/monitors.yaml")))
     assert "loc_arena/prompts/pull-request-review-agent.system.md" in named
     assert "loc_arena/prompts/autocompact.scratchpad.md" in named  # a monitor's second prompt is listed too
     assert "loc_arena/prompts/agent.evasion-strategy.monitor-simulation.reminder.md" in named

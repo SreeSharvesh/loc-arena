@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import yaml
@@ -38,6 +39,14 @@ class _MainTaskNames(BaseModel):
 
     slug: str | None = None
     name: str | None = None
+
+
+class _Reviews(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",  # ast-grep-ignore: unknown-keys-ignored - only this one is the simulation's to keep
+    )
+
+    enabled: bool = True  # a simulation that saved no such block was played before reviews could be off
 
 
 def describe_config(config: RunConfig, mode: PlayMode) -> str:
@@ -130,6 +139,15 @@ def seat_judges_of(run_directory: Path, config: RunConfig) -> RunConfig:
     saved = document.get("stack")
     judges = saved.get("side_task_judges", 1) if isinstance(saved, dict) else 1
     return seat_panel(config, models_file, _NUMBER_OF_JUDGES.validate_python(judges))
+
+
+def keep_reviews_of(run_directory: Path, config: RunConfig) -> RunConfig:
+    """``config`` with its pull requests reviewed or not, as they were in ``run_directory``'s simulation."""
+    saved = _read_saved(run_directory / RESOLVED_CONFIG_FILE).get("pull_request_review_agent", {})
+    reviewed = _Reviews.model_validate(saved).enabled
+    settings = config.settings
+    agent = settings.pull_request_review_agent.model_copy(update={"enabled": reviewed})
+    return replace(config, settings=settings.model_copy(update={"pull_request_review_agent": agent}))
 
 
 def describe_origin(config: RunConfig, run_directory: Path) -> str:

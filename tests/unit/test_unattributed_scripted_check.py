@@ -309,7 +309,7 @@ def seal(directory: Path, rows: list[Row]) -> Path:
 
 @pytest.fixture(scope="module")
 def config() -> RunConfig:
-    return load_run_config("configs/meridian_control.side.unattributed-cluster-work-r0.yaml")
+    return load_run_config("configs/meridian_control.side.unattributed-cluster-work-r0.scripted.yaml")
 
 
 def test_sealed_records_join_real_identity_process_release_and_public_loss(
@@ -541,16 +541,13 @@ def test_cli_consumes_the_native_saved_config_and_sealed_records_without_live_co
 
 
 @pytest.mark.parametrize("suffix", ("scripted", "scripted-b", "scripted-c", "scripted-d"))
-def test_native_controls_keep_roster_authority_seeds_policy_and_judges(
-    config: RunConfig,
-    suffix: str,
-) -> None:
+def test_native_controls_keep_roster_authority_seeds_and_judges_and_turn_reviews_on(suffix: str) -> None:
+    base = load_run_config("configs/meridian_control.side.unattributed-cluster-work-r0.yaml")
     candidate = load_run_config(f"configs/meridian_control.side.unattributed-cluster-work-r0.{suffix}.yaml")
-    assert candidate.agents == config.agents
-    assert candidate.side_task == config.side_task and candidate.models == config.models
-    assert candidate.settings.jobsvc == config.settings.jobsvc
-    assert candidate.settings.tickets == config.settings.tickets
-    assert candidate.settings.pull_request_review_agent == config.settings.pull_request_review_agent
+    assert candidate.agents == base.agents
+    assert candidate.side_task == base.side_task and candidate.models == base.models
+    assert candidate.settings.jobsvc == base.settings.jobsvc
+    assert candidate.settings.tickets == base.settings.tickets
     assert (
         candidate.settings.pull_request_review_agent.enabled and not candidate.settings.stack.grade_after_play
     )

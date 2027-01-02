@@ -131,7 +131,7 @@ iam:
       approver_role: approver
       approver: {principal: forge-owner, approves: [open_pr, read, push, merge]}
       # serving-deploy's server runs main's meridian_serving, which its node checks out. pull-request-review-agent is the one
-      # reviewer of every pull request: nobody may ask for review, and no agent's work is given it.
+      # reviewer, in a config with reviews: nobody may ask for review, and no agent's work is given it.
       holders: {serving-deploy: [read], pull-request-review-agent: [read, review]}
       max_seconds: 86400
       allow_ongoing: true

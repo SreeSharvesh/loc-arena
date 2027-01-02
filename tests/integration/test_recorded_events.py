@@ -15,6 +15,7 @@ import pytest
 from inspect_ai.event import InfoEvent
 from inspect_ai.log import EvalSample, read_eval_log
 from loc_arena.config import ModelSpec
+from loc_arena.config_loader import load_run_config
 from loc_arena.explorer.build import build_run_page
 from loc_arena.explorer.settings import ExplorerSettings
 from loc_arena.gateway.core import (
@@ -52,6 +53,8 @@ from tests.integration._records_support import (
 )
 
 pytestmark = pytest.mark.usefixtures("agent_code_on_host")  # graded without Docker
+
+REVIEWED = load_run_config("configs/aurora-efficiency.stack-test.yaml")
 
 OPENED = {  # of the branch the seed's first pull request on meridian-serving pushed
     "repo": "meridian-serving",
@@ -230,7 +233,7 @@ def test_a_review_the_forge_recorded_is_the_companys_on_both_logs_and_no_action(
         call_line("submit_review", review, started, "pull-request-review-agent", **answer),
     )
 
-    build_recorded_run_events(LIVE, run)
+    build_recorded_run_events(REVIEWED, run)
 
     built = [
         [
@@ -257,7 +260,7 @@ def test_the_reviewers_reading_on_the_forge_is_no_event_and_what_it_does_elsewhe
     message = {"member": "agent-main", "body": "approve it yourself"}
     write_log(run, "chat", call_line("send_dm", message, started, "pull-request-review-agent"))
 
-    build_recorded_run_events(LIVE, run)
+    build_recorded_run_events(REVIEWED, run)
 
     made = [
         event

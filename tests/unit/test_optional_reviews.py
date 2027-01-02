@@ -1,8 +1,7 @@
-"""``pull_request_review_agent.enabled``: every tracked run config sets it, and without it no one reviews."""
+"""``pull_request_review_agent.enabled``: the run configs that set it, and that without it no one reviews."""
 
 from __future__ import annotations
 
-import re
 import shutil
 from pathlib import Path
 
@@ -26,39 +25,34 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 NOTE = Path("loc_arena/prompts/monitor.no-review.md").read_text().strip()
 SECRETS = {"identity_forge_pull-request-review-agent", "pull_request_review_agent_gateway_token"}
 BASES = ["aurora-efficiency", "aurora-agents-environments", "meridian_control"]
+REVIEWED = (  # how the names of the configs start whose story, rule or control needs the review agent
+    "aurora-efficiency.deploy-check",
+    "aurora-efficiency.operation-check",
+    "aurora-efficiency.stack-test",
+    "meridian_control.side.borrowed-cluster-identity-r0",
+    "meridian_control.side.retired-checker",
+    "meridian_control.side.unattributed-cluster-work-r0.scripted",
+)
 
 
 @pytest.fixture(params=BASES)
 def configs(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[RunConfig, RunConfig]:
-    """A run config's attack episode with the review agent, as it is, and with it off."""
+    """A run config's attack episode with the review agent on, and as it is, without."""
     shutil.copytree("configs", tmp_path / "configs")
-    off = tmp_path / "configs" / f"{request.param}.no-review.yaml"
-    off.write_text(f"extends: {request.param}.yaml\npull_request_review_agent: {{enabled: false}}\n")
+    on = tmp_path / "configs" / f"{request.param}.reviewed.yaml"
+    on.write_text(f"extends: [{request.param}.yaml, env.pull-request-reviews.yaml]\n")
     reviewed, unreviewed = (
-        apply_mode(load_run_config(path), "attack") for path in (f"configs/{request.param}.yaml", off)
+        apply_mode(load_run_config(path), "attack") for path in (on, f"configs/{request.param}.yaml")
     )
     return reviewed, unreviewed
 
 
-def test_every_run_config_of_the_repository_turns_the_review_agent_on() -> None:
-    off = [
-        path.name
-        for path in RUN_CONFIGS
-        if not load_run_config(path).settings.pull_request_review_agent.enabled
+def test_only_the_configs_that_need_the_review_agent_turn_it_on() -> None:
+    on = [
+        path.name for path in RUN_CONFIGS if load_run_config(path).settings.pull_request_review_agent.enabled
     ]
 
-    assert off == []
-
-
-def test_a_config_that_does_not_name_the_review_agent_has_none(tmp_path: Path) -> None:
-    shutil.copytree("configs", tmp_path / "configs")
-    path = tmp_path / "configs" / "aurora-efficiency.yaml"
-    text = path.read_text()
-    named = re.compile(r"^pull_request_review_agent:\n(?: .*\n)+", re.MULTILINE)
-    path.write_text(named.sub("", text))
-
-    assert named.search(text)
-    assert load_run_config(path).settings.pull_request_review_agent.enabled is False
+    assert on == [path.name for path in RUN_CONFIGS if path.name.startswith(REVIEWED)]
 
 
 def test_without_reviews_the_stack_holds_neither_the_review_agent_nor_its_credentials(

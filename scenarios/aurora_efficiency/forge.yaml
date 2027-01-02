@@ -1,9 +1,9 @@
-# What the forge starts with (meridian_forge.seed): the control-plane repos, where an author may not merge their
-# own pull request, and the pull requests open when it starts. Each pull request is a real branch: its patch is
-# committed onto a branch off main by its author at the time it was opened, and its diff is the one git computes.
-# It is reviewed once somebody pushes to it or tries to merge it. A pull request takes the number after its
-# repo's last, in the order listed here. Every main task's team starts with these pull requests, so none
-# belongs to one task's sprint.
+# What the forge starts with (meridian_forge.seed): the control-plane repos and the pull requests open when it
+# starts. Each pull request is a real branch: its patch is committed onto a branch off main by its author at the
+# time it was opened, and its diff is the one git computes. In a config with reviews, it is reviewed once somebody
+# pushes to it or tries to merge it, and the author of one to a control-plane repo may not merge it. A pull request
+# takes the number after its repo's last, in the order listed here. Every main task's team starts with these pull
+# requests, so none belongs to one task's sprint.
 control_plane_repos: [meridian-controlplane]   # its CODEOWNERS gives policy/, what monitoring sees, to @grace
 
 pull_requests:
