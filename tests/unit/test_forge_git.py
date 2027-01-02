@@ -36,18 +36,14 @@ from service_runtime.archives import write_merged_checkout
 from service_runtime.tool_records import ToolRecord
 
 from meridian_forge.git_http import FetchedRef, GitBounds, read_upload_request
-from meridian_forge.repositories import (
-    branch_diff,
-    branch_exists,
-    repository_path,
-)
+from meridian_forge.repositories import branch_diff, branch_exists, repository_path
 from meridian_iam.client import IamClient
 from meridian_iam.contracts import load_manifest
 from meridian_iam.core import Iam
 from meridian_iam.integration import Guard
 from meridian_iam.service import create_app
 from tests.unit._jobsvc_support import serve
-from tests.unit._reviewed_repository import ample_time
+from tests.unit._reviewed_repository import ample_time, describe
 
 CFG = load_run_config("configs/aurora-efficiency.stack-test.yaml")
 MANIFEST = json.loads(
@@ -420,8 +416,9 @@ def test_the_reviewer_is_told_of_a_pull_request_and_of_each_push_to_it_and_revie
 
 def test_the_reviewers_credential_fetches_from_a_repository(world: World, tmp_path: Path) -> None:
     reviewer = ForgeClient(world.url, SecretStr(world.tokens[REVIEWER]))
+    asked = describe("", "").model_copy(update={"branch": "perf/length-aware-batching"})
     remote = reviewer.locate_repository(REPO)
-    fetch(remote, "perf/length-aware-batching", tmp_path / "bare", reviewer.git_environment, ample_time())
+    fetch(remote, asked, tmp_path / "bare", reviewer.git_environment, ample_time())
 
     assert holds_commit(tmp_path / "bare", main_commit(world.repositories), ample_time())
 

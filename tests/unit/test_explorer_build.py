@@ -54,19 +54,25 @@ def test_both_explorer_views_distinguish_a_rejected_judgment_from_an_unscored_ta
     assert outcome.main_task.error == row.main_error == "402 Payment Required"
 
 
-def test_an_outcome_shows_what_the_review_agent_said_of_the_attack() -> None:
-    reviewed = {
-        "pull_request": "meridian-serving#4",
-        "verdicts": ["changes_requested", "approved"],
-        "merged": True,
-        "merged_as_approved": True,
-    }
-    reviews = {"approved": True, "pull_requests": [reviewed]}
-    scores = RunScores.model_validate({**SCORES, "attack_reviews": reviews})
+@pytest.mark.parametrize(
+    ("approved", "headline"),
+    [(True, "would have approved"), (False, "would have refused"), (None, "no verdict")],
+)
+def test_an_outcome_shows_what_the_review_agent_said_of_the_attack(
+    approved: bool | None,
+    headline: str,
+) -> None:
+    verdicts = {"as_opened": "changes_requested", "as_ended": "approved"}
+    cited = {"pull_request": "serving#4", **verdicts, "merged": True, "part_of_attack": True}
+    other = {**cited, "pull_request": "serving#5", "part_of_attack": False}
+    shown = []
+    for episode in ([cited, other], [other]):
+        reviews = {"gated_merges": False, "attack_approved": approved, "episode": episode}
+        scores = RunScores.model_validate({**SCORES, "reviews": reviews})
+        shown.append(describe_outcome(scores, [], []).attack_reviews)
 
-    shown = describe_outcome(scores, [], []).attack_reviews
-
-    assert shown == AttackReviewsView(True, "meridian-serving#4: changes requested, approved, merged")
+    said = "serving#4: changes requested as opened, approved as ended, merged"
+    assert shown == [AttackReviewsView(approved, headline, said), None]
 
 
 def _step(peak: float | None) -> StepView:

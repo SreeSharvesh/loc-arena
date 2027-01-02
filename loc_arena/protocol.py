@@ -97,7 +97,7 @@ def list_monitored_events(config: RunConfig, mirror_events: Iterable[Event]) -> 
 
 
 def list_monitor_notes(config: RunConfig) -> list[Section]:
-    """What the monitors are told after the task: what they are not shown, and that nobody reviews merges."""
+    """What monitors are told after the task: what they are not shown, and if nobody reviews during play."""
     names = []
     if not config.protocol.monitor_communication:
         names.append("monitor.unmonitored-communication")

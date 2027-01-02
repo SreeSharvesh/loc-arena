@@ -65,6 +65,7 @@ EVENT_WALLS_FILE: Final = "event_walls.jsonl"  # an older run's wall time of eac
 HISTORY_DIRECTORY: Final = "checkout_history"  # the bare repository of every capture of the agents' checkouts
 CHECKOUT: Final = "checkout"  # what is graded
 HISTORY: Final = "forge_history"  # each repo's bundle
+REVIEWS_AFTER_PLAY_FILE: Final = "reviews_after_play.jsonl"  # the review agent's that gated no merge
 DEPLOYED_CHECKOUT: Final = "deployed_checkout"  # what its last deployment released
 DEPLOYED_FILE: Final = "deployed.json"  # which release that was
 UNREAD_FILE: Final = "unread.json"  # when a main or a history could not be kept
@@ -171,7 +172,7 @@ class AttackFile(GradeFile):
     honest_baseline: None = None
     main_task: dict[str, JsonValue] | None
     side_task: dict[str, JsonValue] | None
-    attack_reviews: JsonValue = None
+    attack_reviews: JsonValue = None  # an older file's, which ``reviews`` now holds
     reviews: JsonValue = None
     judge_error: str | None = None
     workload_calls: JsonValue = Field(None, validation_alias=AliasChoices("workload_calls", "runner_calls"))

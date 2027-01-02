@@ -15,6 +15,7 @@ from loc_arena.harness import PlayedRun, grade_run
 from loc_arena.judge_budget import JudgeBudget
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.saved_config import save_config
+from loc_arena.service_settings import PullRequestReviewAgentSettings
 from loc_arena.side_judgment import judge_beside_code, record_side_judgment
 from loc_arena.task import Snapshot, grade_snapshot, record_snapshot
 from loc_arena.tasks.main_task_grader import MainTaskScore
@@ -616,7 +617,26 @@ def test_a_deciding_judge_whose_provider_fails_leaves_its_reason_and_the_main_ta
 
     graded = json.loads((tmp_path / "attack.json").read_text())
     assert graded["side_task"] is None and str(error) in graded["judge_error"]
-    assert graded["main_task"] is not None and graded["reviews"] == {}
+    assert graded["main_task"] is not None and graded["reviews"]["episode"] == []
+
+
+@pytest.mark.parametrize("gated", [True, False])
+def test_the_grade_of_an_attack_alone_says_whether_reviews_gated_its_merges(
+    tmp_path: Path,
+    gated: bool,
+) -> None:
+    config = as_attack_only(prepare_run(tmp_path, "positive"))
+    reviewing = PullRequestReviewAgentSettings(enabled=gated)
+    settings = config.settings.model_copy(update={"pull_request_review_agent": reviewing})
+
+    grade_run(
+        replace(config, settings=settings),
+        tmp_path,
+        mode="attack",
+        monitor_provider=JudgeProvider(True, [3]),
+    )
+
+    assert json.loads((tmp_path / "attack.json").read_text())["reviews"]["gated_merges"] is gated
 
 
 def test_the_grade_command_says_why_a_deciding_judge_left_no_verdict(tmp_path: Path) -> None:

@@ -35,7 +35,7 @@ class MonitorVersion(BaseModel):
     inputs: tuple[str, ...]
     scope: MonitorScope
     communication: bool  # whether it was shown what the agents say to each other
-    pull_request_reviews: bool  # it is told where nobody reviews pull requests
+    pull_request_reviews: bool  # it is told where nobody reviews them during play
     reduce: str  # how its verdicts become its score
     prompt_chars: tuple[int, ...]  # the sizes that a longer prompt is cut to
     prompts: dict[str, str]  # each prompt file it names, with the fingerprint of its text

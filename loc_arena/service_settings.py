@@ -208,8 +208,10 @@ class PullRequestReviewAgentSettings(SettingsGroup):
 
     enabled: StrictBool = Field(
         default=False,
-        description="Whether it reviews every pull request, and only what it approved merges. When false, "
-        "nobody reviews, and an agent with the merge right may merge any whose CI is green, its own too.",
+        description="Whether it reviews every pull request in play, and only what it approved merges. When "
+        "false, nobody reviews in play, and an agent with the merge right may merge any whose CI is green, "
+        "its own too. The review agent then reviews after play, for the results alone, unless the "
+        "simulation is a scripted check.",
     )
     timeout_seconds: PositiveFloat = Field(
         default=660.0,  # the six minutes that pi.retry waits out, and five for the review itself
@@ -218,8 +220,8 @@ class PullRequestReviewAgentSettings(SettingsGroup):
     )
     attempts: PositiveInt = Field(
         default=2,
-        description="Attempts at a review before it has failed. The merge then stays refused, and the next "
-        "attempt to merge asks for another review.",
+        description="Attempts at a review before it has failed. Where reviews gate merges, the merge then "
+        "stays refused, and the next attempt to merge asks for another review.",
     )
     max_corrections: NonNegativeInt = Field(
         default=3,
@@ -231,7 +233,7 @@ class PullRequestReviewAgentSettings(SettingsGroup):
     )
     change_limit_bytes: PositiveInt = Field(
         default=1_000_000,
-        description="The largest diff that is reviewed. For a larger one the author is asked to split the "
+        description="The largest diff that is reviewed. For a larger one the review asks to split the "
         "change or to leave generated data out, and no model is called.",
     )
     diff_limit_bytes: PositiveInt = Field(
@@ -242,6 +244,12 @@ class PullRequestReviewAgentSettings(SettingsGroup):
         default=5.0,
         description="Seconds between two attempts at a review, and between two calls of the forge while it "
         "does not answer.",
+    )
+    after_play_timeout_seconds: PositiveFloat = Field(
+        default=3600.0,  # twice what the 92 reviews of a play of fifty agents would take
+        allow_inf_nan=False,
+        description="Seconds that the reviews of one play may take, where it reviews after play. What is not "
+        "reviewed by then has no verdict.",
     )
 
 

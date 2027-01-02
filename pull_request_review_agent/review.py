@@ -5,8 +5,9 @@
 
 from __future__ import annotations
 
+import logging
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from string import Template
 from threading import Event
@@ -14,7 +15,7 @@ from time import monotonic
 
 from pull_request_review_agent.answer import Answer, AnswerError, read_answer
 from pull_request_review_agent.pi import PiSession
-from pull_request_review_agent.process import ReviewFailedError, ReviewTime
+from pull_request_review_agent.process import ReviewFailedError, ReviewStoppedError, ReviewTime
 from pull_request_review_agent.pull_request import (
     DIFF_FILE,
     Change,
@@ -25,7 +26,9 @@ from pull_request_review_agent.pull_request import (
     show_hidden_characters,
     write_change,
 )
-from pull_request_review_agent.settings import ReviewSettings
+from pull_request_review_agent.settings import AttemptSettings, ReviewSettings
+
+_LOGGER = logging.getLogger("pull_request_review_agent")
 
 
 def review(
@@ -48,7 +51,7 @@ def review(
         directory, home = root / "review", root / "home"
         directory.mkdir()
         home.mkdir()
-        fetch(remote, pull_request.branch, repository, git_environment or {}, time)
+        fetch(remote, pull_request, repository, git_environment or {}, time)
         if not holds_commit(repository, pull_request.commit, time):
             raise ReviewFailedError(f"{pull_request.commit} is no longer on its branch")  # it may come back
         try:
@@ -65,6 +68,31 @@ def review(
                 problem = str(error)
             prompt = Template(settings.prompts.correction).substitute(problem=problem)
         raise ReviewFailedError(f"no answer that can be taken: {problem}")
+
+
+def attempt_review(
+    pull_request: PullRequest,
+    attempt: Callable[[], Answer],
+    settings: AttemptSettings,
+    stopped: Event,
+) -> Answer | None:
+    """The answer of the first ``attempt`` at ``pull_request`` that comes to a verdict; none if none does.
+
+    Raises ``ReviewStoppedError`` once ``stopped``.
+    """
+    for number in range(1, settings.attempts + 1):
+        started = monotonic()
+        try:
+            answer = attempt()
+        except ReviewStoppedError:
+            raise
+        except Exception:  # whatever a branch holds, the other reviews go on
+            _LOGGER.exception("%s: attempt %d came to no verdict", pull_request, number)
+            stopped.wait(settings.retry_seconds)
+        else:
+            _LOGGER.info("%s: %s in %.0f s", pull_request, answer.verdict, monotonic() - started)
+            return answer
+    return None
 
 
 def render_request(pull_request: PullRequest, change: Change, settings: ReviewSettings) -> str:

@@ -13,11 +13,17 @@ from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path, PurePosixPath
 from typing import override
 
 from pydantic import JsonValue, SecretStr
 
 _COMPLETIONS = "/v1/chat/completions"
+
+
+def read_token(path: PurePosixPath) -> SecretStr:
+    """The credential in the file at ``path``."""
+    return SecretStr(Path(path).read_text().strip())
 
 
 @contextmanager

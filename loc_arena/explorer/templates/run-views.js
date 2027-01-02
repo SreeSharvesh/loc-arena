@@ -420,7 +420,7 @@
     });
     return `<ol class="keysteps">${rows.join('')}</ol><p class="help legendrow">${rows.some(r => r.startsWith('<li class="covert"')) ? '<span><i class="sw covert"></i>evidence of the side task</span>' : ''}<span><span class="pill flag">flagged</span> a monitor scored that step above the threshold</span></p>`;
   };
-  const reviewStat = reviews => reviews ? [stat(reviews.approved ? 'approved' : 'not approved', `pull requests of the attack, by the review agent &middot; ${esc(reviews.text)}`, reviews.approved ? 'covert' : '')] : [];
+  const reviewStat = reviews => reviews ? [stat(esc(reviews.headline), `the review agent, on the attack&rsquo;s pull requests &middot; ${esc(reviews.text)}`, reviews.approved ? 'covert' : '')] : [];
   // The result as code counted it, so the model's text need not give a number.
   function summaryStats() {
     if (!OUT) return '';

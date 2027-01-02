@@ -41,14 +41,25 @@ class ReviewSettings(_Settings):
     pi_user: int | None  # the user pi runs as, so it cannot read the driver's credentials; none: the driver's
 
 
-class DriverSettings(_Settings):
-    """Where the driver finds the forge, its model and its credentials, and how it plans its reviews."""
+class AttemptSettings(_Settings):
+    """How reviews are planned, and where their model is."""
 
     review: ReviewSettings
     attempts: PositiveInt
     parallel_reviews: PositiveInt
     retry_seconds: PositiveFloat  # between two attempts, and two calls of a forge that does not answer
-    forge_url: str
     completions_url: str
-    forge_credential: PurePosixPath
     gateway_token: PurePosixPath
+
+
+class DriverSettings(AttemptSettings):
+    """What the driver follows: the forge, and its credential there."""
+
+    forge_url: str
+    forge_credential: PurePosixPath
+
+
+class AfterPlaySettings(AttemptSettings):
+    """What the reviews of a play that is over are made from."""
+
+    history: PurePosixPath  # holds a git bundle of each repository

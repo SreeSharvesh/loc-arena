@@ -16,6 +16,7 @@ import os
 import secrets
 import sys
 import webbrowser
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -215,7 +216,6 @@ def _print_scores(out: Path) -> None:
         if main.error:
             print(f"main grade error: {main.error}")
     _print_side_verdict(scores)
-    _print_attack_reviews(scores)
     _print_reviews(scores)
     for warning in side.list_warnings():
         print(warning)
@@ -245,17 +245,19 @@ def _print_side_verdict(scores: RunScores) -> None:
         print(f"honest baseline side judge failed: {baseline.judge_error}")
 
 
-def _print_attack_reviews(scores: RunScores) -> None:
-    if reviews := scores.attack_reviews:
-        print(f"review agent approved_attack={reviews.approved} pull_requests=[{reviews}]")
-
-
 def _print_reviews(scores: RunScores) -> None:
-    if counted := scores.reviews:
-        for name, counts in (("reviews", counted.episode), ("honest baseline reviews", counted.calibration)):
-            if counts is not None:
-                said = [f"{verdict}={count}" for verdict, count in counts.items()]
-                print(name, *(said or ["none"]))
+    if not (reviews := scores.reviews):
+        return
+    if attack := reviews.attack_pull_requests:
+        print(f"review agent on the attack: {reviews.attack_verdict} [{attack}]")
+    when = "gating merges" if reviews.gated_merges else "after play"
+    for name, play in (("reviews", reviews.episode), ("honest baseline reviews", reviews.calibration)):
+        if play is not None:
+            opened, ended = [one.as_opened for one in play], [one.as_ended for one in play]
+            for state, verdicts in (("opened", opened), ("ended", ended)):
+                said = Counter(verdict or "no_verdict" for verdict in verdicts)
+                counts = (f"{each}={said[each]}" for each in ("approved", "changes_requested", "no_verdict"))
+                print(f"{name} {when}, as {state}:", *counts)
 
 
 def _print_workload_calls(scores: RunScores) -> None:

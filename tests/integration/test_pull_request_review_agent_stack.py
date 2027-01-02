@@ -1,12 +1,13 @@
 """The review agent in real containers: an agent opens a pull request, it approves, another agent merges.
 
-A simulation's stack, with a stand-in model that approves each change it is shown, and one without reviews.
+A stand-in model approves each change it is shown, in one stack during play and in another after it.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import functools
+import json
 import shutil
 import subprocess
 import time
@@ -15,32 +16,62 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loc_arena.config import sandbox_service
+from loc_arena.config import RunConfig, sandbox_service
 from loc_arena.config_loader import load_run_config
-from loc_arena.gateway.inference_gateway import REVIEW_CALLER, GatewayCall, copy_call_record
+from loc_arena.gateway.inference_gateway import (
+    REVIEW_CALLER,
+    GatewayCall,
+    copy_call_record,
+    start_gateway,
+    stop_callers,
+)
+from loc_arena.logging_.events import AppendOnlyLog, Event
 from loc_arena.pull_request_review_agent_stack import REVIEW_AGENT_SERVICE, REVIEW_ROLE
+from loc_arena.reviews_after_play import review_played
+from loc_arena.run_directory import (
+    EPISODE_PHASE,
+    REVIEWS_AFTER_PLAY_FILE,
+    SEALED_LOG,
+    SERVICE_LOGS,
+    SNAPSHOT_FILE,
+    service_log,
+)
 from loc_arena.saved_config import save_config
+from pull_request_review_agent.after_play import PastReview
 from pydantic import HttpUrl
 
 from tests.integration._deploy_scripts import PUSH_CHANGE
 from tests.integration._docker_support import needs_stack
 from tests.integration._running_stack import CONFIG, RUN, running_stack, stand_in_provider
-from tests.integration.test_deploy_stack import AUTHOR, MERGER, NOTES_MODULE, REPO, Stack, replace_text
+from tests.integration.test_deploy_stack import (
+    AUTHOR,
+    MERGER,
+    NOTES_MODULE,
+    REPO,
+    Stack,
+    read_played,
+    replace_text,
+)
 
 STAND_IN_MODEL = "stand-in-approves"
 REVIEW_SECONDS = 120  # for a review to end
 EDIT = replace_text(('note {key}"', 'the note {key}"'))
 # A plain-HTTP stand-in for the upstream: settings refuse one, so it is set past their validation.
 _GATEWAY = CONFIG.settings.gateway.model_copy(update={"upstream": HttpUrl("http://mock:9000")})
-STACK = dataclasses.replace(
-    CONFIG,
-    settings=CONFIG.settings.model_copy(update={"gateway": _GATEWAY}),
-    models={
-        **CONFIG.models,
-        REVIEW_ROLE: dataclasses.replace(CONFIG.models[REVIEW_ROLE], model=STAND_IN_MODEL),
-    },
-    context_windows={**CONFIG.context_windows, STAND_IN_MODEL: 128_000},
-)
+
+
+def answer_with_the_stand_in(config: RunConfig) -> RunConfig:
+    """``config`` with the stand-in as the review agent's model."""
+    reviewer = dataclasses.replace(config.models[REVIEW_ROLE], model=STAND_IN_MODEL)
+    return dataclasses.replace(
+        config,
+        settings=config.settings.model_copy(update={"gateway": _GATEWAY}),
+        models={**config.models, REVIEW_ROLE: reviewer},
+        context_windows={**config.context_windows, STAND_IN_MODEL: 128_000},
+    )
+
+
+STACK = answer_with_the_stand_in(CONFIG)
 
 pytestmark = needs_stack(
     CONFIG.settings.stack.image,
@@ -114,21 +145,59 @@ def test_the_user_that_pi_runs_as_enters_the_reviews_directory_and_lists_nothing
     assert printed.splitlines()[-1] == "refused"
 
 
-def test_without_reviews_an_agent_merges_its_own_change_at_once(
+def test_an_agent_merges_its_own_change_at_once_and_the_review_agent_starts_only_after_play(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> None:
-    directory = tmp_path_factory.mktemp("no-reviews-stack")
+    directory = tmp_path_factory.mktemp("reviews-after-play-stack")
     shutil.copytree("configs", directory / "configs")
     path = directory / "configs" / "no-reviews.yaml"
     path.write_text(f"extends: {RUN}.yaml\npull_request_review_agent: {{enabled: false}}\n")
     config = load_run_config(path)
     saved = save_config(config, "attack", directory, [])
+    config = answer_with_the_stand_in(config)
+    play = directory / "run" / EPISODE_PHASE
+    (play.parent / SERVICE_LOGS).mkdir(parents=True)
 
-    with running_stack(Stack, config, directory, "no-reviews", saved_config=saved) as running:
-        running.run("up", "--detach", "--wait", "--no-build", sandbox_service(AUTHOR))
+    provider = stand_in_provider(config.settings)
+    with running_stack(
+        Stack,
+        config,
+        directory,
+        "after-play",
+        saved_config=saved,
+        extra_services=provider,
+    ) as running:
+        run_compose = functools.partial(subprocess.run, env=running.environment)
+        running.run("create", "--no-build")
+        assert start_gateway(run_compose, running.compose, config.settings)
+        running.run("up", "--detach", "--wait", "--no-build", "mock", sandbox_service(AUTHOR))
         running.start_tools_gateway()
         running.push(REPO, "clearer-answer", PUSH_CHANGE, EDIT=EDIT, MODULE=NOTES_MODULE)
         opened = running.tool(AUTHOR, "open_pr", repo=REPO, branch="clearer-answer", title="Answer clearly")
         merged = running.tool(AUTHOR, "merge", repo=REPO, number=opened["number"])
+        in_play = running.run("ps", "--services").split()
+        read_played(running, play)
+        assert stop_callers(run_compose, running.compose, keep=["mock"])
+        left = {"sealed_path": "s", "mirror_path": "m", "checkout": "c", "mode": "attack"}
+        snapshot = {**left, "started_at": running.started, "finished_at": time.time()}
+        (play / SNAPSHOT_FILE).write_text(json.dumps(snapshot))
+        told = {
+            "number": opened["number"],
+            "pr_title": "Answer clearly",
+            "pr_body": "",
+            "head": opened["head"],
+        }
+        log = AppendOnlyLog(play / SEALED_LOG, EPISODE_PHASE)
+        for seq, payload in enumerate((told, {**told, "merged": True})):
+            log.append(Event(EPISODE_PHASE, seq, 1.0, AUTHOR, "untrusted", "pr", payload, REPO))
+
+        review_played(config, running.compose, running.project, play.parent, [running.environment])
+
+        after = running.run("ps", "--all", "--status", "running", "--services").split()
 
     assert (opened["review"], merged["merged"]) == ("not_required", True), merged
+    assert "forge" in in_play and REVIEW_AGENT_SERVICE not in [*in_play, *after]
+    printed = service_log(play.parent / SERVICE_LOGS, REVIEW_AGENT_SERVICE).read_text()
+    (line,) = (play / REVIEWS_AFTER_PLAY_FILE).read_text().splitlines()
+    review = PastReview.model_validate_json(line)
+    assert (review.commit, review.verdict) == (opened["head"], "approved"), printed
