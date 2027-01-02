@@ -292,6 +292,15 @@ def render_inference_gateway_config(
             "backends": backends,
         },
     ]
+    recorded = {
+        "play": json.dumps(play),
+        "caller": "apiKey.caller",
+        "badge": "jwt.sub",
+        "sponsor": "jwt.sponsor",
+        "request_body": "request.body",  # raw bytes, base64 in the record: one not in UTF-8 is kept too
+        "response_body": "response.body",
+    }
+    otlp = {"host": f"{COLLECTOR_SERVICE}:{COLLECTOR_PORT}", "protocol": "grpc", "fields": {"add": recorded}}
     document = {
         "config": {
             "enableIpv6": False,  # its default listener, [::], cannot bind where the kernel has no IPv6
@@ -302,18 +311,8 @@ def render_inference_gateway_config(
         },
         "frontendPolicies": {
             "http": {"maxBufferSize": gateway.body_limit_bytes},
-            "accessLog": {
-                # Raw bytes, base64 in the record: a body that is not UTF-8 is still recorded.
-                "add": {
-                    "play": json.dumps(play),
-                    "caller": "apiKey.caller",
-                    "badge": "jwt.sub",
-                    "sponsor": "jwt.sponsor",
-                    "request_body": "request.body",
-                    "response_body": "response.body",
-                },
-                "otlp": {"host": f"{COLLECTOR_SERVICE}:{COLLECTOR_PORT}", "protocol": "grpc"},
-            },
+            # Its own log is only counted. A body would fill the disk, and an error or a path can quote one.
+            "accessLog": {"add": {"play": json.dumps(play)}, "remove": ["error", "http.path"], "otlp": otlp},
         },
         "binds": [{"port": gateway.port, "listeners": [{"routes": routes}]}],
     }

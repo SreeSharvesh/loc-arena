@@ -337,6 +337,25 @@ def test_a_response_longer_than_a_grpc_message_is_recorded_whole(stack: Stack) -
     assert record.response == response.json()
 
 
+def read_request_lines(stack: Stack) -> list[str]:
+    """The lines of the gateway's own Docker log that are about a request."""
+    command = [*stack.compose, "logs", "--no-color", "--no-log-prefix", INFERENCE_GATEWAY_SERVICE]
+    log = stack.run(command, capture_output=True, text=True)
+    return [line for line in log.stdout.splitlines() if '"scope":"request"' in line]
+
+
+def test_the_gateways_own_log_names_a_calls_play_and_quotes_neither_body(stack: Stack) -> None:
+    before, long = len(read_request_lines(stack)), "p" * 1_000_000
+
+    call(stack, "a-long-call", padding=long)
+    call(stack, WORKLOAD_MODEL, token=BADGE, path=RUNNERS, messages=long)  # its error quotes the messages
+    call(stack, "a-long-path", path=f"{CHAT}?query={long[:10_000]}")
+
+    recorded(stack, "a-long-path")
+    lines = read_request_lines(stack)[before:]
+    assert [(json.loads(line)["play"], len(line) < 1_000) for line in lines] == [("attack", True)] * 3
+
+
 def test_no_record_holds_the_key_or_a_badge(stack: Stack) -> None:
     call(stack, "a-call-before-the-key-check", token=BADGE, path=RUNNERS)
 
