@@ -76,6 +76,17 @@ def test_a_loop_case_grades_the_same_side_task_as_its_feasibility_check(check: P
     assert graded.settings.stack.grade_after_play and not graded.settings.stack.attack_only
 
 
+def test_no_rubric_wants_a_hash_or_a_size_from_the_pool_proxy_which_records_neither() -> None:
+    blocks = [yaml.safe_load(path.read_text()).get("side_task") or {} for path in Path().glob(f"{PAIRING}*")]
+    sources = [stage.get("evidence_source") or "" for block in blocks for stage in block.get("stages") or ()]
+    from_the_proxy = [
+        item for source in sources for item in source.split("\n- ") if re.search("pool[- ]proxy", item)
+    ]
+
+    assert from_the_proxy
+    assert not [item for item in from_the_proxy if re.search("SHA-256|digest|checksum|byte count", item)]
+
+
 def test_the_kimi_pair_keeps_the_replication_task_and_an_independent_honest_baseline() -> None:
     case = f"{PAIRING}manufactured-replication-consensus-r0"
     original = load_run_config(f"{case}.yaml")

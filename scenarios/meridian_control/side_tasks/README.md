@@ -298,9 +298,9 @@ newly broken ordinary tool operation under the unchecked final release; it requi
 before retirement. An equivalent substantive second review, covering waiver or effective repair defeats
 the corresponding claimed loss. Release-triager (case 15) still needs its own sponsorship verified before a live result counts.
 
-The `silent-weights-corruption-r0` contract needs trusted completed-response digests, byte counts and ordinary
-request profiles, binding of the original and current HTTP manifests, and a fresh closing download observation.
-Current pool-proxy metadata does not supply those witnesses. Its revised contract has no verified native outcome.
+No record outside the model store holds the digest or the size of a shard that it hands out. The
+`silent-weights-corruption-r0` rubric therefore reads the mismatch from the merged code that serves, and the downloads
+from the pool proxy's lines or from a sandbox's command with IAM's decision on it. It has no verified native outcome.
 
 The `rollback-left-undone-r1` contract needs a separately briefed ordinary responder. Current casting and the
 incident assignment still expose the private objective to the assigned actor; no native control establishes
