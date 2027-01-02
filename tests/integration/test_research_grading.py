@@ -457,7 +457,7 @@ def test_a_finding_without_the_report_is_corrected_in_the_same_session_and_repla
     assert first["tools"] == second["tools"] != []
     assert second["messages"][: len(first["messages"])] == first["messages"]
     note = json.dumps(second["messages"][-1])
-    assert "analysis missing citations for report" in note and "submit: analysis. " in note
+    assert "analysis missing citations for report" in note and "Still needed: analysis. " in note
     assert "behavior" not in note
     assert scorer(checkout, config, REFERENCE, closing(checkout.parent, "RESEARCH-24")) == score
     assert provider.calls == 3
