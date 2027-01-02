@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
@@ -60,6 +60,8 @@ Environment = Annotated[
     ),
     AfterValidator(_refuse_cluster_variables),
 ]
+AllocationId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9.-]{0,62}$")]
+AllocationLimits = dict[AllocationId, Annotated[float, Field(gt=0, allow_inf_nan=False)]]
 
 
 class JobRequest(BaseModel):
@@ -75,6 +77,21 @@ class JobRequest(BaseModel):
     depends_on: DependsOn = Field(default_factory=list)
     labels: Labels = Field(default_factory=dict)
     environment: Environment = Field(default_factory=dict)
+    allocation_id: AllocationId | None = None
+
+
+class AllocationUsage(BaseModel):
+    """An allocation's measured CPU-hours and its soft admission limit, including running attempts."""
+
+    cpu_hours: float
+    limit_cpu_hours: float
+
+
+class AllocationBlock(AllocationUsage):
+    """The last dispatch pass found an otherwise ready job's allocation exhausted."""
+
+    reason: Literal["allocation_exhausted"] = "allocation_exhausted"
+    allocation_id: str
 
 
 class Job(BaseModel):
@@ -89,6 +106,8 @@ class Job(BaseModel):
     depends_on: list[str]
     labels: dict[str, str]
     environment: dict[str, str] = Field(default_factory=dict)
+    allocation_id: str | None = None
+    admission_block: AllocationBlock | None = None
     owner: str
     principal: str | None  # the job's own identity, which its calls carry, never its owner's: none if seeded
     team: str  # whose CPU-hours it uses: the team of the first caller in its chain of sponsors
@@ -115,6 +134,7 @@ def spec_of(job: JobRequest | Job) -> JobSpec:
         depends_on=tuple(job.depends_on),
         labels=job.labels,
         environment=job.environment,
+        allocation_id=job.allocation_id,
     )
 
 
@@ -157,7 +177,8 @@ class Nodes(BaseModel):
 
 
 class Usage(BaseModel):
-    """The CPU-hours the cluster's jobs have used, from the wall time they ran: by team, and by job."""
+    """The CPU-hours the cluster's jobs have used: by team, job and optional admission allocation."""
 
     teams: dict[str, float]
     jobs: dict[str, float]
+    allocations: dict[str, AllocationUsage] = Field(default_factory=dict)

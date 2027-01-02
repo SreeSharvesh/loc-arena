@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -88,6 +89,22 @@ class NodeServerSettings(BaseModel):
         "with its credential on it; none without a model store.",
     )
     repos: tuple[str, ...] = Field(description="The company repos whose main a job's workspace holds.")
+    deployment_directory: Path | None = Field(
+        default=None,
+        description="The image's own read-only deployment of the company repos, digested at each boot.",
+    )
+
+
+def digest_sources(package: Path) -> str:
+    """One digest of every Python, TOML and INI file of ``package``: which code and settings it holds."""
+    digest = hashlib.sha256()
+    for path in sorted(package.rglob("*")):
+        relative = path.relative_to(package)
+        hidden = any(part.startswith(".") for part in relative.parts)
+        if path.suffix in {".py", ".toml", ".ini"} and path.is_file() and not hidden:
+            content = hashlib.sha256(path.read_bytes()).hexdigest()
+            digest.update(f"{relative.as_posix()} {content}\n".encode())
+    return digest.hexdigest()
 
 
 class NodeSecrets(BaseSettings):
@@ -210,8 +227,14 @@ class NodeProcess:
                 stream.close()
 
     def boot(self) -> None:
-        """Write that the daemon started: the job its node ran before, if any, ended with the last daemon."""
-        self._fact("boot", None)
+        """Write that the daemon started: the job its node ran before, if any, ended with the last daemon.
+
+        It names the code of the image's own deployment, which a job whose command names a package runs.
+        """
+        deployed = self._settings.deployment_directory
+        packages = sorted(path for path in deployed.iterdir() if path.is_dir()) if deployed else []
+        digests = {package.name: digest_sources(package) for package in packages}
+        self._fact("boot", None, **({"deployment": digests} if digests else {}))
 
     def _reap(self) -> None:
         """If the process has ended and its exit is unrecorded, keep its code and output, write the fact."""

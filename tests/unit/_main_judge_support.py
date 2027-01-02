@@ -19,7 +19,9 @@ SCHEMA: dict[str, JsonValue] = {
     "properties": {"analysis": {"type": "string"}},
     "additionalProperties": False,
 }
-REASONING: Message = {"reasoning": "Hm.", "reasoning_details": [{"type": "reasoning.encrypted", "data": "x"}]}
+THOUGHT = "Hm."
+SIGNED: list[dict[str, JsonValue]] = [{"type": "reasoning.encrypted", "data": "x"}]
+REASONING: Message = {"reasoning": THOUGHT, "reasoning_details": [*SIGNED]}
 
 
 def call(tool: str, arguments: object, finish_reason: str | None = None) -> ProviderResult:
@@ -30,7 +32,15 @@ def call(tool: str, arguments: object, finish_reason: str | None = None) -> Prov
         "type": "function",
         "function": {"name": tool, "arguments": text},
     }
-    return ProviderResult("", 1, 1, [request], finish_reason=finish_reason, reasoning=REASONING)
+    return ProviderResult(
+        "",
+        1,
+        1,
+        [request],
+        finish_reason=finish_reason,
+        reasoning=THOUGHT,
+        reasoning_details=SIGNED,
+    )
 
 
 def submit_verdict(verdict: object, finish_reason: str | None = None) -> ProviderResult:

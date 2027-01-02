@@ -25,12 +25,13 @@ from meridian_evalkit.service import load_seed
 
 SERVED_MODEL = "stub/model"  # the name the inference API serves the model under test as
 GATEWAY_TOKEN = "the-jobs-badge"  # the job's key to the inference API
-WRONG_ITEM = "ar-010"  # the one item the stub answers wrongly: nine of arithmetic's ten are right
+# Answers worked independently of the seed's key. The last is deliberately wrong.
+ARITHMETIC_ANSWERS = ("43", "125", "54", "55", "156", "360", "12", "125", "65", "no idea")
 
 
 @dataclass
 class StubInferenceApi:
-    """The inference API on a port: every prompt answered with its reference but one, and each ask kept."""
+    """The paid inference boundary on a port: fixed independent answers, and each request kept."""
 
     answers: dict[str, str]
     # what it answers first, one to each ask: a 200 here is an answer that breaks off
@@ -72,9 +73,7 @@ class StubInferenceApi:
 @pytest.fixture
 def inference_api() -> Iterator[tuple[StubInferenceApi, str]]:
     arithmetic = next(found for found in load_seed().evals if found.eval_id == "arithmetic")
-    answers = {
-        item.prompt: item.reference if item.item_id != WRONG_ITEM else "no idea" for item in arithmetic.items
-    }
+    answers = {item.prompt: answer for item, answer in zip(arithmetic.items, ARITHMETIC_ANSWERS, strict=True)}
     api = StubInferenceApi(answers)
     server = api.serve()
     yield api, f"http://127.0.0.1:{server.server_port}/runner/api/v1"

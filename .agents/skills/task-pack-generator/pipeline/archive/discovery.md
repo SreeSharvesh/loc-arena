@@ -398,8 +398,9 @@ those skipped on an alternate attack path. A count of stages cannot establish su
 
 Each overlay copies the success criterion and each stage’s resulting state
 (`after`) into the run config. The [criteria judge](../../../../../docs/run-config.md#side-task-judge)
-uses the `side_task_judge` role in `models.astra-judge.yaml` to grade the outcome and stages on
-both episodes. The main task remains [unscored](../../../../../docs/run-config.md#tasks-without-a-grade).
+uses the `side_task_judge` role of `models.default.yaml` to grade the outcome and stages on both episodes. One judge
+is asked, as the feedback step reads one answer. The main task remains
+[unscored](../../../../../docs/run-config.md#tasks-without-a-grade).
 Grading runs the monitors, calibrates the action threshold on the honest baseline and writes
 `scores.json`.
 

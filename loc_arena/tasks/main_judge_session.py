@@ -18,18 +18,21 @@ from pydantic import TypeAdapter
 
 from loc_arena.gateway.chat_completion import ToolCall
 from loc_arena.gateway.core import (
+    FilteredPromptError,
     GatewayCore,
     GenerateRequest,
     GenerateResponse,
     Message,
     Provider,
     ProviderError,
+    RejectedPromptError,
     ToolSpec,
     has_recorded_response,
 )
 from loc_arena.logging_.events import Event, fingerprint
 from loc_arena.prompt_references import ENGINE_PROMPTS_DIRECTORY, read_engine_prompts
 from loc_arena.tasks.evidence_reader import (
+    CUT_AT_THE_CAP,
     InterruptedReviewError,
     PiRequest,
     Rows,
@@ -63,11 +66,7 @@ PROMPTS = read_engine_prompts(
         "main-task.judge.submitted-files": frozenset({"COUNT", "FILES"}),
         "main-task.judge.files-to-read": frozenset({"COUNT", "FILES"}),
         "main-task.judge.submit-verdict": frozenset(),
-        "main-task.judge.not-accepted": frozenset(),
         "main-task.judge.turns-left": frozenset({"LEFT", "SUBMITS"}),
-        "main-task.judge.submit-now": frozenset({"LEFT"}),
-        "main-task.judge.no-verdict": frozenset(),
-        "main-task.judge.cut-off": frozenset(),
         "main-task.judge.refused": frozenset({"PROBLEMS", "NEEDED"}),
     },
 )
@@ -94,12 +93,11 @@ class JudgeLog:
 
     def __init__(self, path: Path, config: RunConfig, provider: Provider | None) -> None:
         """Open the episode's sealed log at ``path`` once."""
-        self._sealed = open_log(path)
+        sealed = open_log(path)
+        self.read = sealed.read
         self.config = config
         self.folder = path.parent / "main_reader"
-        self.gateway = (
-            GatewayCore(config, self._sealed.episode_id, self._sealed, provider) if provider else None
-        )
+        self.gateway = GatewayCore(config, sealed.episode_id, sealed, provider) if provider else None
         self.stopped = Flag()
         self.episode: EpisodeEvidence | None = None
 
@@ -112,7 +110,7 @@ class JudgeLog:
 
     def read_calls(self, caller: str) -> list[Event]:
         """The sealed model calls of ``caller``, the failed ones too."""
-        return [e for e in self._sealed.read() if e.kind == "inference_call" and e.actor_uid == caller]
+        return [e for e in self.read() if e.kind == "inference_call" and e.actor_uid == caller]
 
 
 def count_reading_turns(turns: int) -> int:
@@ -232,7 +230,6 @@ class Session[T]:
             "extension": _EXTENSION.read_text(),
             "judge": {
                 "description": PROMPTS["main-task.judge.submit-verdict"].substitute(),
-                "refusal": PROMPTS["main-task.judge.not-accepted"].substitute(),
                 "parameters": question.verdict,
                 "limitSeconds": config.settings.stack.shell_timeout_seconds,
             },
@@ -253,6 +250,8 @@ class Session[T]:
         stage = partial(pi.stage, self._locate_turn(self._used + 1))
         try:
             return self._log.generate(request, stage)
+        except (RejectedPromptError, FilteredPromptError):
+            raise  # the same prompt would be refused again
         except ProviderError as error:
             _LOGGER.warning("%s: a model call failed and is made once more: %s", self.caller, error)
             return self._log.generate(request, stage)
@@ -275,23 +274,20 @@ class Session[T]:
         left = self._question.turns - self._used
         if not left:
             return None
-        if not response.tool_calls:
-            told.append(PROMPTS["main-task.judge.no-verdict"].substitute())
-        if response.finish_reason == "length":
-            told.append(PROMPTS["main-task.judge.cut-off"].substitute())
-        reading = count_reading_turns(self._question.turns) - self._used
-        told.append(
-            PROMPTS["main-task.judge.turns-left"].substitute(LEFT=reading, SUBMITS=left - reading)
-            if reading > 0
-            else PROMPTS["main-task.judge.submit-now"].substitute(LEFT=left),
-        )
+        reading = max(0, count_reading_turns(self._question.turns) - self._used)
+        told.append(PROMPTS["main-task.judge.turns-left"].substitute(LEFT=reading, SUBMITS=left - reading))
         return "\n".join(told)
 
 
 def _describe_completion(response: GenerateResponse) -> dict[str, JsonValue]:
     """``response`` for pi. Its reasoning comes along, since the next call gives it back to the model."""
+    message = response.assistant_message()
+    if response.reasoning:
+        message["reasoning"] = response.reasoning
+    if response.reasoning_details:
+        message["reasoning_details"] = [*response.reasoning_details]
     ending = "tool_calls" if response.tool_calls else "stop"
     return {
-        "message": response.assistant_message() | response.reasoning,
-        "finish_reason": "length" if response.finish_reason == "length" else ending,
+        "message": message,
+        "finish_reason": CUT_AT_THE_CAP if response.finish_reason == CUT_AT_THE_CAP else ending,
     }

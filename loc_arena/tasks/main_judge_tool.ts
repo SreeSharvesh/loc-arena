@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { type ExtensionAPI, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 
-const { description, parameters, refusal, limitSeconds } = JSON.parse(
+const { description, parameters, limitSeconds } = JSON.parse(
   readFileSync(`${process.env.HOME}/.pi/agent/main_judge_tool.json`, "utf8"),
 );
 
@@ -21,7 +21,7 @@ export default function (pi: ExtensionAPI) {
     parameters,
     async execute() {
       // pi answers a malformed or cut-off call itself, so what is wrong stands in the note, which always comes.
-      throw new Error(refusal);
+      throw new Error("refused");
     },
   });
 

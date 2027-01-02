@@ -14,7 +14,7 @@ Before it starts the service, the supervisor ends every process the last one lef
 whatever else runs in the container, so no process of an earlier release holds the service's port or runs
 beside a later one. It imports nothing of a release, starts the service again when its process ends by
 itself, and ends it when its container stops. It refuses a request on its head, before any of its body is
-read. Its own lines on stdout never start with ``{``, so none is read as a record of the service's.
+read. On stdout, only its record of what the service stores (``stored_data``) starts with ``{``.
 """
 
 from __future__ import annotations
@@ -49,6 +49,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from service_runtime.archives import write_merged_checkout
 from service_runtime.iam_wiring import MANIFEST_VARIABLE
 from service_runtime.settings import SupervisorLaunch
+from service_runtime.stored_data import Moment, record_stored_data
 
 RELEASE_PATH = "/release"  # POST: take a release; GET: the release the service runs
 CURRENT = "current"  # in the releases directory: the link to the release the service runs
@@ -130,6 +131,13 @@ class SupervisedService:
         self._stopped.set()
         with self._lock:
             self._end()
+            self._record_stored(Moment.STOP, _name(self._find_current()))
+
+    def _record_stored(self, moment: Moment, release: str | None, next_release: str | None = None) -> None:
+        """Write what the service stores, which has ended on ``release``, if its settings ask for it."""
+        if (launch := self._settings.stored_data) is not None:
+            record = record_stored_data(launch, moment, release, next_release)
+            print(record.model_dump_json(exclude_none=True), flush=True)
 
     def read_state(self) -> ReleaseState:
         """The release the service runs, once no hand-over is under way, and whether it answers."""
@@ -152,6 +160,7 @@ class SupervisedService:
             write_merged_checkout(incoming, release.archives)
             unpacked = incoming.replace(releases / release.name)
             self._end()
+            self._record_stored(Moment.HAND_OVER, _name(previous), release.name)
             self._spawn(unpacked)
             failure = None if self._answers(self._settings.health_seconds) else ""
             if failure is None:
@@ -168,6 +177,7 @@ class SupervisedService:
             self._end()  # before its errors are read
             detail = failure or self._describe_failure()
             shutil.rmtree(unpacked, ignore_errors=True)
+            self._record_stored(Moment.HAND_OVER, release.name, _name(previous))
             self._spawn(previous)
             serving = self._answers(self._settings.health_seconds)
             return ReleaseState(release=_name(previous), serving=serving, detail=detail)

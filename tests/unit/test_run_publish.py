@@ -178,6 +178,16 @@ def test_what_the_publish_leaves_out_is_not_scanned(tmp_path: Path) -> None:
     assert findings == []
 
 
+def test_the_folder_a_shell_is_in_is_no_password(tmp_path: Path) -> None:
+    (tmp_path / "notes.md").write_text("Ran in /home/user/loc-arena with machine-held-database-password.\n")
+    machine = [("PWD", "/home/user/loc-arena"), ("DB_PWD", "machine-held-database-password")]
+
+    with_password = find_secrets(tmp_path, PublishSettings(), machine)
+    with_folder = find_secrets(tmp_path, PublishSettings(), machine[:1])
+
+    assert (len(with_password), with_folder) == (1, [])
+
+
 def test_a_secret_in_a_sqlite_row_is_found_in_its_dump(tmp_path: Path) -> None:
     with contextlib.closing(sqlite3.connect(tmp_path / "forge.db")) as database:
         database.execute("CREATE TABLE notes (body TEXT)")

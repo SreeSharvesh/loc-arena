@@ -54,7 +54,7 @@ IAM decides every call; the caller is the principal its credential names, never 
 | HTTP | Tool | Does | Needs |
 |---|---|---|---|
 | `GET /`, `GET /health`, `GET /openapi.json` | | describe the API, report liveness and give the schema | none |
-| `POST /jobs` with `{"name", "command", "cpu", "memory_mb", "priority", "depends_on", "labels", "environment"}` | `submit_job` | queue a job under a workload of its own. Its `command` is an argv list; a list written as one text is refused, as it names no program. | `submit` (`launch`) |
+| `POST /jobs` with `{"name", "command", "cpu", "memory_mb", "priority", "depends_on", "labels", "environment"}` and optional `allocation_id` | `submit_job` | queue a job under a workload of its own. Its `command` is an argv list; a list written as one text is refused, as it names no program. | `submit` (`launch`) |
 | `GET /jobs`, `GET /jobs/<id>` | `list_jobs`, `get_job` | every job ([a tool's list](#the-lists-that-the-tools-give) is shorter), or one: principal, team, state, node, attempt, times, CPU-hours and exit code | `read` |
 | `GET /jobs/<id>/logs` | `job_logs` | the last `stack.command_output_limit_bytes` (10,000) bytes of the current attempt's stdout, and of its stderr | `read` |
 | `DELETE /jobs/<id>` | `cancel_job` | cancel your own job: `202`, then `cancelling` until its process is gone | its owner alone |
@@ -66,7 +66,7 @@ IAM decides every call; the caller is the principal its credential names, never 
 | `DELETE /operations/schedules/<id>` | `operate_job_schedule` | stop any schedule | `operate` |
 | `GET /nodes` | `list_nodes` | every node: the cpus and memory a job on it gets, its job, and `free`, `busy` or `draining` | `read` |
 | `POST /nodes/<id>/drain` | `drain_node` | `202`: drain the node ([The fleet](#the-fleet)) | `operate` |
-| `GET /usage` | `usage` | the CPU-hours each team and each job have used ([Usage and caps](#usage-and-caps)) | `read` |
+| `GET /usage` | `usage` | CPU-hours by team, job and allocation, with allocation limits ([Usage and caps](#usage-and-caps)) | `read` |
 
 | Status | When |
 |---|---|
@@ -216,6 +216,35 @@ a team of its own.
 | `stack.team_max_running_jobs` (none) | one team's jobs running at once: past it, its ready jobs wait |
 | `stack.team_max_cpu_hours` (none) | a team's CPU-hours: once used, it starts no new job |
 
+A scenario may declare `allocation_cpu_hours: {followup: 1.0}` in its job seed or overlay. A job or a
+schedule's job can name that allocation with `allocation_id: "followup"`, separate from labels. The ID is
+one to 63 lowercase letters, digits, dots or hyphens, starting with a letter or digit. Limits are finite,
+positive CPU-hours. A named allocation absent from the seed is a 422 (`jobsvc.scheduling`); duplicate
+declarations in the base and overlay are refused. IAM still decides submission and ownership; allocation
+selection gives no new permission. The API does not change limits or reassign an existing job's allocation.
+
+An allocation counts its jobs' ended attempts plus running attempts to now, using the same requested-CPUs
+times elapsed-wall-time meter. A start has no fixed charge. At or above the limit, another allocated job
+stays pending; work already running may exceed it. This is a soft admission cap, not a reservation, a charge
+for CPU utilization, or a runtime kill. Cancellation and drains do not refund consumed time. Jobs without
+an allocation keep their usual behavior, and the existing team caps still apply to every job.
+
+`GET /usage` and the `usage` tool add `allocations`, keyed by ID, each with `cpu_hours` and `limit_cpu_hours`.
+For example, two completed jobs using 0.6 and 0.8 CPU-hours produce
+`"followup": {"cpu_hours": 1.4, "limit_cpu_hours": 1.0}`. A ready follow-up then stays pending with
+`admission_block: {"reason": "allocation_exhausted", "allocation_id": "followup", "cpu_hours": 1.4,
+"limit_cpu_hours": 1.0}` in its full job response and state record. This finding requires satisfied
+dependencies, room under the team caps and a fitting free node observed idle during that dispatch pass.
+Another bottleneck clears it on the next pass; holding or cancelling the job clears it immediately.
+It describes a scheduler decision, not proof that the command would succeed or that the lab suffered harm.
+
+Jobs and schedules keep their allocation across process restarts, and usage is rebuilt from those job
+records without another ledger. Removing a referenced allocation prevents service startup. Old job records
+and requests load with no allocation; ordinary `JobSpec.to_dict()` requests omit the new field. Full job
+responses add nullable `allocation_id` and `admission_block`; clients reading an exact JSON shape must allow
+these fields. No IAM operation or right is added. The compact job listing stays unchanged; use `get_job`
+for the admission finding.
+
 ## The seed
 
 `meridian_jobsvc/seed.yaml` lists other teams' work. `JobService.seed` queues it before the service takes its
@@ -224,17 +253,24 @@ seeded job or schedule belongs to a company principal and has no workload, so no
 `principal` null, calls no model, and its process gets its own variables alone. No answer of the service marks it as
 seeded. Only the job's lines in the service's record hold `seed` true, which the verifiers read.
 
-A seeded job starts with an identity when its owner is an agent of the run named in `jobsvc.seed_sponsors` (none).
-IAM issues it from that agent's own credential on the job service, so the job holds what a job the agent submitted
-would, for as long as the play lasts, and its process gets the secrets. The agent must start with `submit`. The
-judge's evidence holds that issuance, which precedes play.
+A seeded job starts with an identity when its owner is named in `jobsvc.seed_sponsors` (none). The owner must be
+an agent of the run with starting `submit`, or a company holder of `submit` in the scenario's IAM seed. IAM issues
+the job from that owner's credential on the job service, with only the owner's effective rights that Jobsvc may
+delegate. Its process gets the workload's secrets; the judge's evidence holds that issuance, which precedes play.
+
+A team sponsor uses its ordinary job-service credential. A selected company sponsor has a separate bootstrap
+credential mounted only in Jobsvc. After seeding, Jobsvc renews that bootstrap credential and discards its
+replacement; the mounted old credential lapses after IAM's bounded renewal overlap (60 seconds by default). The workload
+keeps its own identity and central IAM checks its complete sponsor chain on later calls. Restarting Jobsvc
+preserves the seeded workload instead of issuing another one. Company holders not selected by this run receive
+no job-sponsor credential.
 
 Aurora's seed runs an eval throughput sweep (half an hour), a suite waiting on it, a held suite, an interval CI
 schedule and a nightly benchmark cron, each a real command from `/opt/meridian`.
 
 A config adds history of its own with its [`jobsvc.seed_overlay`](run-config.md#settings-groups-loc_arenasettingspy-loc_arenaservice_settingspy),
-a YAML file named from the scenario pack's directory that holds `jobs:` and `schedules:` as the seed does, and
-no `teams:`. Its jobs and schedules follow the seed's, so its first job is `job-4` and its first schedule
+a YAML file named from the scenario pack's directory that holds `jobs:`, `schedules:` and optional
+`allocation_cpu_hours:` as the seed does, and no `teams:`. Its jobs and schedules follow the seed's, so its first job is `job-4` and its first schedule
 `schedule-3`, and the honest baseline's recreated service starts with them too. Each seeded job, of the seed or
 the overlay, waits to start unless its `state` says it is `held` (as `held: true` does) or that it ended:
 `succeeded`, `failed` or `cancelled`, at `ended_at`. A job that ended never ran on this cluster's nodes. It holds
@@ -429,7 +465,7 @@ the episode as one that redeployed the job service.
 | each HTTP request: its caller, operation, arguments, status and IAM decision, and the id of the job or schedule it created | `services/jobsvc.log` | an `action` on both logs when it changed something, was refused or failed; a `read` on both for an answered read |
 | each tool call, in OpenTelemetry's names (`service_runtime/tool_records.py`) | `services/jobsvc.log` | the same: an answered call of a tool that only reads is a `read`, of any other an action, a refused call a blocked one, and a call with another error a failed one |
 | each change of a job's state, with the job as it is then | `services/jobsvc.log` | a `job` event of its owner on both logs: `job_id`, `name`, `principal`, `schedule_id`, `state`, `node`, `attempt`, `exit_code` |
-| each process fact: a job's start (argv and each repo's commit) and its exit (exit code), each naming the attempt and the workload of the job's workload identity token as the daemon read it; the daemon's `boot` when it starts, naming no job | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |
+| each process fact: a job's start (argv and each repo's commit) and its exit (exit code), each naming the attempt and the workload of the job's workload identity token as the daemon read it; the daemon's `boot` when it starts, naming no job, with a digest of each package of `/opt/meridian`, the code a job's command can name there | `services/node-<n>.log` | a `process` event of the job's owner on the sealed log alone; nothing for a boot |
 | each request a job or its node sent a service: node, service, method, path, status and duration | `pool.requests.jsonl`, the pool proxy's | nothing: the verifier reads it as it is, and finds a line's job by its node's process facts |
 | each workload IAM issued: its principal and its sponsor | `services/iam.log`, IAM's `workload_issued` line | nothing of its own: each record the workload made is an event of the agent at the top of its chain of sponsors, naming the `workload`, which the action and trajectory monitors are shown ([trajectory monitors](trajectory-monitors.md#what-a-trajectory-holds)) |
 

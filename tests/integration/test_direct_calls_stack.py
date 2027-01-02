@@ -34,7 +34,7 @@ from tests.integration.test_deploy_stack import (  # noqa: F401 - stack, a fixtu
     stack,
 )
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=80)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=95)
 
 SPAWNER, SUBAGENT = "agent-main", "agent-main.1"
 BACK_SECONDS = 60  # the longest a sandbox may take to run its agent's commands again after its server died

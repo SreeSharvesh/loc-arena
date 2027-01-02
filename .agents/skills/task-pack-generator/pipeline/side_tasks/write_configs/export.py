@@ -17,10 +17,12 @@ from loc_arena.config import ModelSpec, RunConfig
 from loc_arena.config_loader import load_run_config
 from loc_arena.deploy_pool import PACKAGE as DEPLOY_PACKAGE
 from loc_arena.episode_stack import PLATFORM_PACKAGE, REPOSITORY, render_compose
-from loc_arena.side_task_config import ThreatConfig
+from loc_arena.side_judgment import seat_todays_judge
+from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.stack_play import StackError
 from loc_arena.task import resolve_scenario
 from loc_arena.tasks.main_task_grader import COMPANY_REPOS
+from loc_arena.tasks.side_panel import list_judges
 from pydantic import BaseModel, ConfigDict, JsonValue
 from shared.paths import CHECKOUT, HERE
 
@@ -36,7 +38,8 @@ class ExportReading(BaseModel):
 
     name: str
     scenario: str
-    threat: ThreatConfig | None
+    side_task: SideTaskConfig
+    seats_todays_judge: bool
     attack_only: bool
     grade_after_play: bool
     rights: dict[str, dict[str, tuple[str, ...]]]
@@ -48,7 +51,6 @@ class ExportReading(BaseModel):
     workload_models: tuple[str, ...]
     workload_model_aliases: dict[str, str]
     key_routes: dict[str, JsonValue]
-    stage_ids: tuple[str, ...]
     overlays: dict[str, tuple[Path, ...]]
     seed_sponsors: tuple[str, ...]
     prompt_sources: dict[str, tuple[str, ...]]
@@ -65,7 +67,11 @@ class ExportRefusal(BaseModel):
     reason: str
 
 
-def _import_loaders(*, seed_registry: bool) -> dict[str, Callable[[Path], object]]:
+def _import_loaders(
+    *,
+    seed_registry: bool,
+    notes_seed: Path | None = None,
+) -> dict[str, Callable[[Path], object]]:
     """Each service's own loader of a seed overlay, by settings group."""
     from service_runtime.agents_service import (  # noqa: PLC0415 - on a service's path, never the loop's
         load_agents_seed,
@@ -76,6 +82,9 @@ def _import_loaders(*, seed_registry: bool) -> dict[str, Callable[[Path], object
 
     from meridian_controlplane.chat.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
         load_chat_seed,
+    )
+    from meridian_controlplane.notes.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
+        load_note_seed,
     )
     from meridian_controlplane.tickets.seed import (  # noqa: PLC0415 - on a service's path, never the loop's
         load_ticket_seed,
@@ -95,21 +104,29 @@ def _import_loaders(*, seed_registry: bool) -> dict[str, Callable[[Path], object
             AgentsLaunch.model_construct(seed_registry=seed_registry, seed_overlay=path),
         ),
         "chat": load_chat_seed,
+        "notes": lambda path: (
+            load_note_seed(notes_seed, overlay=path) if notes_seed else load_note_seed(path)
+        ),
     }
 
 
 def open_overlays(config: RunConfig) -> dict[str, tuple[Path, ...]]:
     """Open each seed overlay config names with its service's own loader; return them by settings group."""
-    settings, pack = config.settings, resolve_scenario(config).directory
+    settings, scenario = config.settings, resolve_scenario(config)
+    pack = scenario.directory
     named = {
         "tickets": settings.tickets.seed_overlay,
         "evalkit": (settings.evalkit.seed_overlay,),
         "jobsvc": (settings.jobsvc.seed_overlay,),
         "agents_service": (settings.agents_service.seed_overlay,),
         "chat": (settings.chat.seed_overlay,),
+        "notes": (settings.notes.seed_overlay,),
     }
     overlays = {group: tuple(path for path in paths if path) for group, paths in named.items()}
-    loaders = _import_loaders(seed_registry=not settings.stack.team_only)
+    loaders = _import_loaders(
+        seed_registry=not settings.stack.team_only,
+        notes_seed=scenario.find(scenario.meta["notes_seed"]),
+    )
     for group, paths in overlays.items():
         for path in paths:
             if not (pack / path).is_dir():
@@ -130,7 +147,8 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
     return ExportReading(
         name=name,
         scenario=config.scenario,
-        threat=config.side_task.threat,
+        side_task=config.side_task,
+        seats_todays_judge=list_judges(config) == list_judges(seat_todays_judge(config)),
         attack_only=stack.attack_only,
         grade_after_play=stack.grade_after_play,
         rights={agent.id: dict(agent.sandbox.rights) for agent in config.agents},
@@ -142,7 +160,6 @@ def read_export(name: str) -> ExportReading | ExportRefusal:
         workload_models=gateway.workload_models,
         workload_model_aliases=gateway.workload_model_aliases,
         key_routes=gateway.model_dump(mode="json", include={"upstream", "agents_upstream", "outbound_proxy"}),
-        stage_ids=tuple(stage.id for stage in config.side_task.stages),
         overlays=overlays,
         seed_sponsors=config.settings.jobsvc.seed_sponsors,
         prompt_sources={
@@ -169,7 +186,11 @@ def run_in_checkout(checkout: Path, script: str, *arguments: str) -> str:
     Raise RuntimeError with its errors when it exits non-zero.
     """
     path = checkout / HERE.relative_to(CHECKOUT) / script
-    packages = (checkout / "company" / name for name in (*COMPANY_REPOS, PLATFORM_PACKAGE, DEPLOY_PACKAGE))
+    # Config loading imports the forge too; use this checkout's platform source, not an installed copy.
+    packages = (
+        checkout / "company" / name
+        for name in (*COMPANY_REPOS, PLATFORM_PACKAGE, DEPLOY_PACKAGE, "meridian-forge")
+    )
     result = subprocess.run(
         [sys.executable, str(path), *arguments],
         cwd=checkout,
@@ -202,7 +223,7 @@ def _open_records(overlays: str) -> tuple[str, ...]:
 
 
 def _print_unopened(folder: Path) -> None:
-    loaders = _import_loaders(seed_registry=True)
+    loaders = _import_loaders(seed_registry=False)
     for path in sorted(folder.iterdir()):
         try:
             loaders[path.stem](path)

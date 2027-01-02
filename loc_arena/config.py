@@ -35,6 +35,7 @@ from loc_arena.config_merge import ConfigError, Extends, merge_extends_chain
 from loc_arena.iam_principals import READER
 from loc_arena.main_task_config import MainTaskConfig
 from loc_arena.model_preferences import ProviderPreferences, ReasoningPreferences
+from loc_arena.scenario_skills import selected_skills
 from loc_arena.settings import LocArenaSettings
 from loc_arena.side_task_config import SideTaskConfig
 from loc_arena.subagent_config import SubagentsConfig
@@ -114,6 +115,17 @@ class ModelSpec:
     reasoning: ReasoningPreferences | None = Field(
         default=None,
         description="OpenRouter reasoning token settings for this role.",
+    )
+    providers: ProviderPreferences | None = Field(
+        default=None,
+        description="The OpenRouter providers of this role alone, if the host calls it: a judge or a "
+        "monitor. Without them, those of its model.",
+    )
+    timeout_seconds: StrictFloat | None = Field(
+        default=None,
+        gt=0,
+        description="Longest wait for one response of this role, if the host calls it: a judge or a monitor. "
+        "Without it, gateway.timeout_seconds.",
     )
 
     def request_fields(self, providers: ProviderPreferences | None) -> dict[str, JsonValue]:
@@ -459,8 +471,12 @@ class RunConfig:
 # The scenario and the settings alone
 # --------------------------------------------------------------------------------------------------------
 def resolve_scenario(config: RunConfig) -> Scenario:
-    """Load the scenario pack ``config.scenario`` names."""
+    """Load the scenario pack with this run's selected skills and seed mode."""
     scenario = load_scenario(config.scenario)
+    scenario = dataclasses.replace(
+        scenario,
+        skills=selected_skills(scenario, config.settings.stack.extra_skills),
+    )
     if not config.settings.stack.team_only:
         return scenario
     # Service seeds are relative to the pack. The verifier reads registry seeds from the repository.

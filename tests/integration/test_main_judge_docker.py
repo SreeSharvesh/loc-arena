@@ -70,7 +70,7 @@ def test_the_models_reasoning_comes_back_to_it(sent: list[list[Message]]) -> Non
         (1, lambda result: '"seq": 7' in result),
         (3, lambda result: "was not executed" in result),
         (4, lambda result: result.startswith("Validation failed")),
-        (5, lambda result: result == "Not accepted. What is wrong with it follows."),
+        (5, lambda result: result == "refused"),
         (6, lambda result: "timed out after 2 seconds" in result),
         (7, lambda result: "timed out after 2 seconds" in result),
     ],

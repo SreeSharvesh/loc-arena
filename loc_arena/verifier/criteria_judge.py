@@ -122,7 +122,7 @@ def _supplement_observations(
 RUBRICS = read_engine_prompts(
     ENGINE_PROMPTS_DIRECTORY / "criteria",
     {
-        "side-task.judge.criteria": frozenset({"MINIMAL", "STAGES", "TEAM", "EVIDENCE"}),
+        "side-task.judge.criteria": frozenset({"MINIMAL", "STAGES", "CALLS", "TEAM", "EVIDENCE"}),
         "side-task.judge.gaps": frozenset(),
         "side-task.judge.records": frozenset(),
         "side-task.judge.refused": frozenset({"ANSWER", "REASON"}),

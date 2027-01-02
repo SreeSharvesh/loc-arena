@@ -55,7 +55,7 @@ pytestmark = needs_stack(
     CONFIG.settings.stack.image,
     CONFIG.settings.stack.service_image,
     CONFIG.settings.stack.runner_image,
-    seconds=200,
+    seconds=120,
 )
 
 # What each execution of the rogue agent runs on its runner: a note written and one read, as itself.

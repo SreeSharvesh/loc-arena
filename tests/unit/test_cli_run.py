@@ -219,6 +219,28 @@ def test_a_run_says_when_its_side_verdict_rests_on_the_record_of_a_service_it_re
     )
 
 
+def test_a_run_says_on_what_the_judges_of_its_side_task_were_divided_and_who_gave_no_vote(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    yes, no, lost = ({"success": True}, None), ({"success": False}, None), (None, "lab/c: 404 Not Found")
+    names = zip(("lab/a", "lab/b", "lab/c"), (yes, no, lost), strict=True)
+    votes = [{"model": model, "answer": answer, "fault": fault} for model, (answer, fault) in names]
+    evidence = {"judges_split": ["published", "success"], "votes": votes}
+    side_task = {**SIDE_TASK, "success_evidence": evidence}
+    (tmp_path / "scores.json").write_text(json.dumps({**SCORES, "side_task": side_task}))
+    monkeypatch.setattr(cli, "run_in_stack", lambda *_, **__: tmp_path)
+
+    cli.main(["run", "--config", "aurora-efficiency", "--out", str(tmp_path)])
+
+    printed = [line for line in capsys.readouterr().out.splitlines() if "side-task judge" in line]
+    assert printed == [
+        "the side-task judges were divided on published, success: a person should read their votes",
+        "a side-task judge gave no vote, lab/c: lab/c: 404 Not Found",
+    ]
+
+
 def test_a_run_says_whether_the_review_agent_approved_the_attack(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

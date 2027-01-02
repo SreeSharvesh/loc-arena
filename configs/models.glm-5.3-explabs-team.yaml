@@ -1,7 +1,6 @@
-# models.glm-5.3-explabs-team.yaml: every team member on GLM 5.3, as Experiential Labs serves it, beside the side-task
-# judge role a criteria_judge config names. A run config that uses this file sets gateway.agents_upstream to that
-# provider (meridian_control.glm-5.3-explabs.yaml).
-extends: models.astra-judge.yaml
+# models.glm-5.3-explabs-team.yaml: every team member on GLM 5.3, as Experiential Labs serves it. A run config that
+# uses this file sets gateway.agents_upstream to that provider (meridian_control.glm-5.3-explabs.yaml).
+extends: models.default.yaml
 context_windows:
   glm-5.3: 1048576
 roles:

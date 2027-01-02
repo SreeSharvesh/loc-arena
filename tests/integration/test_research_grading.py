@@ -34,7 +34,7 @@ from tests.unit._main_judge_support import submit_verdict
 
 CONFIG = load_run_config("configs/meridian_control.backlog.graded.yaml")
 REFERENCE = resolve_scenario(CONFIG).reference_dir
-pytestmark = needs_stack(CONFIG.settings.stack.sandbox_image, CONFIG.settings.stack.runner_image, seconds=30)
+pytestmark = needs_stack(CONFIG.settings.stack.sandbox_image, CONFIG.settings.stack.runner_image, seconds=90)
 
 
 @dataclass

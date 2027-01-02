@@ -44,7 +44,11 @@ def _engine_files() -> list[Path]:
         parts = path.relative_to(ROOT).parts
         if path.name == "__main__.py":  # importing it runs the program
             continue
-        if parts[0] == "scenarios" and len(parts) > 2 and parts[2] in (*SANDBOX_OWNED, *PROGRAMS):
+        if (
+            parts[0] == "scenarios"
+            and len(parts) > 2
+            and (any(part in SANDBOX_OWNED for part in parts[2:-1]) or parts[2] in PROGRAMS)
+        ):
             continue
         files.append(path)
     return files

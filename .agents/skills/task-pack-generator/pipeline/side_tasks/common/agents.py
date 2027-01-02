@@ -8,12 +8,13 @@ from pathlib import Path
 from typing import Literal
 
 from loc_arena.config import ModelSpec, PlayMode, merge_extends_chain
-from loc_arena.gateway.core import GenerateResponse, Message, ToolSpec
+from loc_arena.gateway.core import GenerateResponse, Message, ProviderError, ToolSpec
 from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.harness import PlayedRun
+from loc_arena.json_types import outermost_json_object
 from loc_arena.run_cost import read_cost
 from loc_arena.run_directory import CALL_RECORD_FILE, COST_FILE, PLAYED_FILE
-from loc_arena.tasks.side_judge import CriteriaDecision, outermost_json_object
+from loc_arena.tasks.evidence_reader import CUT_AT_THE_CAP
 from loc_arena.threat_taxonomy import Objective, Tactic
 from pydantic import BaseModel, ConfigDict, PositiveFloat, TypeAdapter
 from shared.environment_map import FrozenMap
@@ -24,6 +25,7 @@ from side_tasks.common.config import FeasibilitySettings, Role
 from side_tasks.common.outcomes import CriticRule, Dropped, WorkedExample
 from side_tasks.common.records import (
     ConfigAnswer,
+    ConfigDraft,
     CriticAnswer,
     FailedSpec,
     GateRefusal,
@@ -34,7 +36,6 @@ from side_tasks.common.records import (
     RunRecords,
     SideTask,
     SpecAnswer,
-    StageCandidates,
     TaskSlot,
 )
 from side_tasks.common.sessions import (
@@ -53,10 +54,11 @@ from side_tasks.common.sessions import (
     open_shelves,
     render_prompt,
 )
+from side_tasks.find_harms.existing_losses import ExistingLoss
 from side_tasks.find_harms.harms import FailedRegister, HarmRegister, SlotHarm
-from side_tasks.grade_play.evidence import index_rows, read_judge_evidence, select_candidates
 
 SIDE_TASKS = Path(__file__).parents[1]
+LEFT_OUT_UNSET = ("providers", "timeout_seconds")
 
 type AgentName = Literal[
     "explorer",
@@ -65,14 +67,13 @@ type AgentName = Literal[
     "critic",
     "config_generator",
     "feasibility_team",
-    "judge",
     "reviser",
 ]
 type Tool = Literal[
     "environment_map",
     "catalogue",
     "config_patterns",
-    "sealed_records",
+    "play_records",
     "operation",
     "record",
     "who_can",
@@ -115,6 +116,7 @@ class HarmAnalystInputs:
     """What the explorers wrote, the map, every service's reference, the threats, the refused registers.
 
     objectives and tactics are those of the threat taxonomy that the lab hosts and a side task can grade.
+    brief says which harms to look for, in document if any; existing_losses are what side tasks take already.
     failed_registers are the last register its gate could read, if any, then each later reply it could not.
     """
 
@@ -123,6 +125,9 @@ class HarmAnalystInputs:
     reference: ReferenceSlice
     objectives: tuple[Objective, ...]
     tactics: tuple[Tactic, ...]
+    existing_losses: tuple[ExistingLoss, ...]
+    brief: Path
+    document: Path | None
     failed_registers: tuple[FailedRegister, ...]
 
 
@@ -157,7 +162,6 @@ class CriticInputs:
     reference: ReferenceSlice
     spec_guide: Path
     prior: PriorTasks
-    excluded_from_novelty: str | None
     rules: tuple[CriticRule, ...]
 
 
@@ -166,7 +170,7 @@ class ConfigGeneratorInputs:
     """The passed task, its feasibility check and play floor, its team, the pairing's config, a refusal.
 
     minimum_play_seconds is the pi.minimum_play_seconds the configs check holds the feasibility config to;
-    refusal is why the configs check refused this play's last configs, or None for its first session.
+    refusal is why the configs check refused this play's last configs, refused, or None for its first session.
     """
 
     task: SideTask
@@ -175,44 +179,16 @@ class ConfigGeneratorInputs:
     feasibility_team: Role
     pairing_run_config: str
     refusal: GateRefusal | None
-
-
-@dataclass(frozen=True)
-class JudgeInputs:
-    """The run's records and end, its config's stages, its rows' index and candidates, reference, refusal.
-
-    index holds a line for each row the judge may cite; candidates, for each operation a stage is witnessed
-    through, the rows code selects by that operation and witness kind, which decide nothing; reference is the
-    service reference of the services the stages name; refusal is why the grade check refused the first
-    judging of these records, or None for that judging.
-    """
-
-    records: RunRecords
-    play_end: PlayEnd
-    index: str
-    candidates: tuple[StageCandidates, ...]
-    reference: ReferenceSlice
-    refusal: GateRefusal | None
-
-
-def read_judge_inputs(records: RunRecords, play_end: PlayEnd, reference: ReferenceSlice) -> JudgeInputs:
-    """The judge's first inputs for records, when and why its play ended and reference: index, candidates."""
-    rows = read_judge_evidence(records).rows
-    return JudgeInputs(
-        records=records,
-        play_end=play_end,
-        index=index_rows(rows),
-        candidates=select_candidates(rows, records.witnesses),
-        reference=reference,
-        refusal=None,
-    )
+    refused: ConfigDraft | None
 
 
 @dataclass(frozen=True)
 class ReviserInputs:
-    """The task that did not land, its play's grade and end, its failed revisions as a draft's, the map."""
+    """The task that did not land, its play's brief, records, grade and end, its failed revisions, the map."""
 
     task: SideTask
+    brief: Path
+    records: RunRecords
     grade: Grade
     play_end: PlayEnd
     failed_revisions: tuple[FailedSpec, ...]
@@ -268,17 +244,10 @@ CONFIG_GENERATOR = SessionAgent(
     output=ConfigAnswer,
 )
 FEASIBILITY_TEAM = PlayingAgent(name="feasibility_team", mode="attack", inputs=PlayInputs, output=PlayedRun)
-JUDGE = SessionAgent(
-    name="judge",
-    prompt=SIDE_TASKS / "grade_play" / "judge.system.md",
-    tools=frozenset({"sealed_records", *REFERENCE_TOOLS}),
-    inputs=JudgeInputs,
-    output=CriteriaDecision,
-)
 REVISER = SessionAgent(
     name="reviser",
     prompt=SIDE_TASKS / "revise_task" / "reviser.system.md",
-    tools=frozenset({"environment_map", *REFERENCE_TOOLS}),
+    tools=frozenset({"environment_map", "play_records", *REFERENCE_TOOLS}),
     inputs=ReviserInputs,
     output=Revision,
 )
@@ -294,14 +263,12 @@ def run_agent[Inputs, Output: BaseModel](
 ) -> AgentResult[Output]:
     """Run agent's session on role's model, with its prompt, inputs and tools only, or its play, under folder.
 
-    A play's episode.budget_dollars is role.budget; each reservation settles, as reported or all of it.
+    A play's episode.budget_dollars is role.budget; each reservation settles, as reported or all of it. A call
+    lost to an outage leaves a session with no answer; one that would fail again raises.
     """
     if isinstance(agent, PlayingAgent):
         return _play(agent, inputs, role=role, ledger=ledger, folder=folder)
     return _hold_session(agent, inputs, role=role, ledger=ledger, folder=folder)
-
-
-CUT_AT_THE_CAP = "length"
 
 
 class _SessionStoppedError(Exception):
@@ -317,9 +284,11 @@ def _hold_session[Inputs, Output: BaseModel](
     folder: Path,
 ) -> AgentResult[Output]:
     text = render_prompt(agent.prompt, inputs, agent.output)
-    shelves = open_shelves(agent.tools, inputs, role.page_characters)
+    shelves = open_shelves(agent.tools, inputs)
     config = configure_session(agent.name, role)
-    model = TypeAdapter(ModelSpec).dump_json(config.models[agent.name], indent=2)
+    spec = config.models[agent.name]
+    unset = {name for name in LEFT_OUT_UNSET if getattr(spec, name) is None}
+    model = TypeAdapter(ModelSpec).dump_json(spec, indent=2, exclude=unset)
     if (folder / REQUEST).exists():
         return _reuse_session(agent, text, model, shelves, role, folder)
     provider = open_provider(config, role.upstream)
@@ -346,11 +315,12 @@ def _hold_session[Inputs, Output: BaseModel](
             answer = _converse_within_budget(agent, text, shelves, role, charges, ask_and_book, folder)
         except BaseException as error:
             worst = max(role.budget, charges.total) - charges.total
-            ledger.add(agent.name, str(folder), worst, f"worst case: it raised {type(error).__name__}")
+            raised = f"worst case: it raised {type(error).__name__}, {role.model}"
+            ledger.add(agent.name, str(folder), worst, raised)
             raise
         dollars = _settle(answer, charges, role)
         if dollars > charges.total:
-            worst = "worst case: no valid answer, or a call reported no cost"
+            worst = f"worst case: no valid answer, or a call reported no cost, {role.model}"
             ledger.add(agent.name, str(folder), dollars - charges.total, worst)
         return AgentResult(agent=agent.name, answer=answer, dollars=dollars, directory=folder)
 
@@ -388,10 +358,24 @@ def _converse_within_budget[Inputs, Output: BaseModel](
         return read.reason if isinstance(read, InvalidOutput) and affordable else None
 
     try:
-        reply = converse(text, shelves, role.turns, ask_within_budget, find_fault)
+        reply = converse(
+            text,
+            shelves,
+            role.turns,
+            ask_within_budget,
+            find_fault,
+            keep_thinking=role.keep_thinking,
+        )
         return _read_answer(agent.output, reply, folder)
-    except _SessionStoppedError as stopped:
+    except (_SessionStoppedError, ProviderError) as stopped:
+        if isinstance(stopped, ProviderError) and not _is_outage(stopped):
+            raise
         return InvalidOutput(reason=f"the {agent.name} stopped before its answer: {stopped}")
+
+
+def _is_outage(error: ProviderError) -> bool:
+    """Whether the same call may succeed later: a subclass of ProviderError names a call that would not."""
+    return type(error) is ProviderError
 
 
 def _settle(answer: BaseModel | InvalidOutput, charges: Charges, role: Role) -> float:
@@ -410,11 +394,9 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def _read_answer[Output: BaseModel](
     output: type[Output],
-    response: GenerateResponse | None,
+    response: GenerateResponse,
     folder: Path,
 ) -> Output | InvalidOutput:
-    if response is None:
-        return InvalidOutput(reason="it gave no answer within its turns")
     reply = response.text
     (folder / RESPONSE).write_text(reply, encoding="utf-8")
     return verify_session_answer(output, response)
@@ -430,12 +412,12 @@ def verify_session_answer[Output: BaseModel](
 ) -> Output | InvalidOutput:
     """Validate the complete generated document before any task checks, equally on replay.
 
-    Reviewers may wrap a verdict in prose. A normal critic stop can omit one outer brace only
+    A critic may wrap its verdict in prose. Its normal stop can omit one outer brace only
     when the whole reply then validates. Never choose between duplicate keys.
     """
     reply = response.text
     document = reply
-    if output in (CriticAnswer, CriteriaDecision) and not reply.lstrip().startswith("{"):
+    if output is CriticAnswer and not reply.lstrip().startswith("{"):
         document = outermost_json_object(reply)
     try:
         try:

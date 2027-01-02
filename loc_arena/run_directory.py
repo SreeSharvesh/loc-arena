@@ -5,6 +5,7 @@ Its records sit beside a folder for each play; whatever writes or reads a run ta
 
 from __future__ import annotations
 
+import hashlib
 import json
 import zipfile
 from dataclasses import dataclass
@@ -68,6 +69,12 @@ DEPLOYED_CHECKOUT: Final = "deployed_checkout"  # what its last deployment relea
 DEPLOYED_FILE: Final = "deployed.json"  # which release that was
 UNREAD_FILE: Final = "unread.json"  # when a main or a history could not be kept
 GRADES_FILE: Final = "grades.json"  # what ``loc-arena grade`` made of the play
+
+
+def gateway_digest(run_directory: Path) -> str:
+    """Bind the shared gateway record without keeping a second copy of its prompts and replies."""
+    with (run_directory / CALL_RECORD_FILE).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 class SnapshotFile(BaseModel):

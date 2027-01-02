@@ -28,6 +28,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from jwt.algorithms import ECAlgorithm
 from loc_arena.gateway.inference_gateway import (
     EPISODE_TOKEN_VARIABLE,
+    HOST_CALLER,
+    HOST_TOKEN_VARIABLE,
     INFERENCE_GATEWAY_SERVICE,
     PROJECT_PREFIX,
     RUNNER_ROUTE_PREFIX,
@@ -42,7 +44,7 @@ from loc_arena.gateway.inference_gateway import (
     render_gateway_services,
     start_gateway,
 )
-from loc_arena.gateway.loop_routes import Loops, derive_loop_token
+from loc_arena.gateway.loop_routes import HOST_ROUTE_PREFIX, Loops, derive_loop_token
 from loc_arena.gateway.record_files import read_call_lines
 from loc_arena.play_spend import PlaySpend
 from loc_arena.settings import GatewaySettings, LocArenaSettings
@@ -97,7 +99,7 @@ CONFIGURED = LocArenaSettings(
 SETTINGS = CONFIGURED.model_copy(
     update={"gateway": CONFIGURED.gateway.model_copy(update={"upstream": HttpUrl("http://mock:9000")})},
 )
-pytestmark = needs_stack(SETTINGS.stack.image, seconds=70)
+pytestmark = needs_stack(SETTINGS.stack.image, seconds=95)
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,7 @@ class Stack:
 
     url: str
     episode_token: str
+    host_token: str
     run: RunCompose
     compose: list[str]
     directory: Path
@@ -162,6 +165,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
         yield Stack(
             f"http://{published.stdout.strip()}",
             held[EPISODE_TOKEN_VARIABLE],
+            held[HOST_TOKEN_VARIABLE],
             run,
             compose,
             directory,
@@ -417,6 +421,22 @@ def test_an_agents_loop_calls_its_own_address_and_the_record_names_it(stack: Sta
 
     record = recorded(stack, "m-of-eval-agent")
     assert (record.status, record.caller) == (HTTPStatus.OK, "eval-agent")
+
+
+def test_the_hosts_calls_reach_the_provider_on_its_own_path_and_no_other_token_opens_their_address(
+    stack: Stack,
+) -> None:
+    path = f"/{HOST_ROUTE_PREFIX}{CHAT}"
+
+    answered = call(stack, "m-of-a-judge", token=stack.host_token, path=path)
+    others = (SANDBOX_TOKEN, stack.episode_token, None)
+    refused = [call(stack, "m", token=token, path=path).status_code for token in others]
+
+    assert answered.status_code == HTTPStatus.OK
+    assert json.loads(answered.json()["choices"][0]["message"]["content"])["path"] == CHAT
+    assert refused == [HTTPStatus.UNAUTHORIZED] * 3
+    record = recorded(stack, "m-of-a-judge")
+    assert (record.caller, record.path) == (HOST_CALLER, path)
 
 
 def test_the_episodes_own_token_opens_no_loops_address(stack: Stack) -> None:

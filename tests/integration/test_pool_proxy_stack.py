@@ -46,7 +46,7 @@ def connect(address):
 print(json.dumps([resolve("notes"), resolve("upstream-notes"), connect(sys.argv[1])]))
 """
 
-pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=90)
+pytestmark = needs_stack(CONFIG.settings.stack.image, CONFIG.settings.stack.service_image, seconds=25)
 
 
 @dataclass(frozen=True)

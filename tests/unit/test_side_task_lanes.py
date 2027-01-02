@@ -10,7 +10,7 @@ from side_task_loop import run_round
 from side_tasks.common.config import LoopConfig
 from side_tasks.common.coverage import describe_coverage, hand_off_released
 from side_tasks.common.lanes import list_lane_tasks, main, merge_lanes, record_claim
-from side_tasks.common.outcomes import CellOutcome, Dropped, GenerationReport, NotGenerated
+from side_tasks.common.outcomes import CellOutcome, Dropped, GenerationReport, NotGenerated, NotLanded
 from side_tasks.common.plan import plan_round
 from side_tasks.common.records import (
     CriterionVerdict,
@@ -242,6 +242,14 @@ def drop(name: str, cell: TaxonomyCell) -> CellOutcome:
     return CellOutcome(slot=task.slot, status="dropped_once", tasks=(dropped,), coverage=None)
 
 
+def refuse_play(name: str, cell: TaxonomyCell) -> CellOutcome:
+    """cell, ended by the refusal of the play of its task so named."""
+    task = build_task(name, cell)
+    refusal = GateRefusal(gate="feasibility_play", reasons=("the play crashed",))
+    ended = NotLanded(kind="flagged_for_person", task=task, refusal=refusal)
+    return CellOutcome(slot=task.slot, status="flagged_for_person", tasks=(ended,), coverage=None)
+
+
 def cover(name: str, cell: TaxonomyCell) -> CellOutcome:
     """cell, covered in round 1 by its task so named."""
     landed = build_landed(build_task(name, cell), Path("/runs") / name)
@@ -281,8 +289,8 @@ def test_the_command_merges_lanes_coverage_and_prints_what_each_did_without_touc
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    covered, dropped = cover("withheld-veto", GRID[0]), drop("lost-veto", GRID[1])
-    one = write_lane(tmp_path / "one", covered, dropped, dollars=12.5)
+    ended = drop("lost-veto", GRID[1]), refuse_play("unplayed-veto", GRID[2])
+    one = write_lane(tmp_path / "one", cover("withheld-veto", GRID[0]), *ended, dollars=12.5)
     two = write_lane(tmp_path / "two", cover("silenced-veto", GRID[0]), dollars=7.25)
     (two / "round-2").mkdir()
     before = read_files(one, two)
@@ -291,9 +299,9 @@ def test_the_command_merges_lanes_coverage_and_prints_what_each_did_without_touc
     main([str(one), str(two), "--output", str(output)])
 
     assert capsys.readouterr().out.splitlines() == [
-        "| Lane | Cells | Landed | Declined or dropped | Dollars booked |",
+        "| Lane | Cells | Landed | Did not land | Dollars booked |",
         "|---|---|---|---|---|",
-        f"| {one} | 2 | 1 | 1 | 12.50 |",
+        f"| {one} | 3 | 1 | 2 | 12.50 |",
         f"| {two} | 1 | 1 | 0 | 7.25 |",
         f"covered twice: decision_sabotage by impact, withheld-veto in {one}, silenced-veto in {two}",
         f"left out: round 2 of {two} has no report",

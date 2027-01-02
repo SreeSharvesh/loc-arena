@@ -329,7 +329,7 @@ def _run_attempt(
     if history and costs != [round(float(str(e.payload["cost"])), 6) for e in history]:
         raise ValueError("interrupted review charges disagree with the gateway")
     configs = CHECKOUT / "configs"
-    models = merge_extends_chain(configs / "models.astra-judge.yaml", configs)
+    models = merge_extends_chain(configs / "models.default.yaml", configs)
     window = TypeAdapter(dict[str, int]).validate_python(models["context_windows"])[agent.model]
     session = ResearchSession(pack.run, review.folder, phase, pack=pack, role=role)
 

@@ -42,6 +42,7 @@ from loc_arena.verifier.criteria_judge import criteria_judge
 from loc_arena.verifier.feedback_loop import GenerateRecord
 from pydantic import JsonValue
 
+from tests.unit._side_judges import seat
 from tests.unit._traces import recorded
 
 CONFIG = "discovery-independent-m1-s2.yaml"
@@ -68,7 +69,7 @@ class Provider:
 
 @pytest.fixture
 def config() -> RunConfig:
-    return load_run_config(Path("configs") / CONFIG)
+    return seat(1, load_run_config(Path("configs") / CONFIG))
 
 
 @pytest.fixture
@@ -137,6 +138,7 @@ def test_a_failed_judge_attempt_is_recorded_and_a_live_retry_can_supply_the_answ
     assert failed.actor_role == completed.actor_role == "trusted"
     assert failed.result == {"provider_failed": True}
     assert failed.payload["output_fp"] is None and failed.payload["cost"] is None
+    assert failed.payload["failure_reason"] == "no completion" and "failure_reason" not in completed.payload
     assert failed.payload["prompt_fp"] == completed.payload["prompt_fp"]
     assert completed.seq == 7 and verdict is not None and verdict.reached("R4-loss")
 

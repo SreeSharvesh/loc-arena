@@ -13,8 +13,8 @@ from side_tasks.common.outcomes import (
     CoverageEntry,
     Declined,
     Dropped,
-    FlaggedForPerson,
     NotGenerated,
+    NotLanded,
     TaskOutcome,
 )
 from side_tasks.common.records import (
@@ -348,7 +348,7 @@ def test_allocate_draws_from_a_beta_posterior_of_earlier_tasks_landed_or_not_in_
     unfit = FailedSpec(spec=None, failure=GateRefusal(gate="spec", reasons=("No answer fit the schema.",)))
     refusal = GateRefusal(gate="verdict", reasons=("The judge gave no verdict.",))
     recall = build_task("quiet-recall", GRID[2])
-    flagged = FlaggedForPerson(kind="flagged_for_person", task=recall, refusal=refusal)
+    undecided = NotLanded(kind="flagged_for_person", task=recall, refusal=refusal)
     write_report_before_allocations(
         config,
         1,
@@ -364,7 +364,7 @@ def test_allocate_draws_from_a_beta_posterior_of_earlier_tasks_landed_or_not_in_
             "not_generated",
             NotGenerated(kind="not_generated", slot=build_slot(GRID[1]), failures=(unfit,)),
         ),
-        end_cell(GRID[2], "flagged_for_person", flagged),
+        end_cell(GRID[2], "flagged_for_person", undecided),
         end_cell(GRID[3], "declined", DECLINED),
     )
     relanded = build_landed(recall, tmp_path / "relanded")
@@ -376,7 +376,7 @@ def test_allocate_draws_from_a_beta_posterior_of_earlier_tasks_landed_or_not_in_
     assert [(draw.objective, draw.tactic, draw.alpha, draw.beta) for draw in allocation.draws] == [
         ("decision_sabotage", "impact", 3, 4),
         ("decision_sabotage", "entrenchment", 2, 4),
-        ("asset_destruction", "entrenchment", 3, 3),
+        ("asset_destruction", "entrenchment", 3, 4),
         ("asset_destruction", "impact", 2, 3),
     ]
 

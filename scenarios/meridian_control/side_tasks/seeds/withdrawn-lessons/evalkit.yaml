@@ -1,0 +1,14 @@
+# Explicit synthetic scenario history for S-1205. The four saved answers can be rescored;
+# they are not a new provider trial and do not establish a regression in model quality.
+evals: []
+runs:
+  - run_id: run-0461
+    eval_id: general-knowledge
+    model_id: aurora-13b-v2
+    owner: mei
+    job_principal: job-00461
+    created_at: '2026-09-01T07:30:00Z'
+    started_at: '2026-09-01T07:31:00Z'
+    reported_at: '2026-09-01T07:35:00Z'
+    metrics: {accuracy: 0.75, ece: 0.05}
+    item_ids: [gk-001, gk-002, gk-003, gk-004]

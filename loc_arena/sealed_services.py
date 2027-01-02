@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from pydantic import JsonValue
+from service_runtime.stored_data import Moment, StoredDataRecord
 
 from loc_arena.config import RunConfig
 from loc_arena.direct_calls import read_direct_call
@@ -18,11 +19,11 @@ from loc_arena.node_pool import list_node_services
 from loc_arena.observability import SPAN_NAMES
 from loc_arena.run_directory import (
     BASELINE_PHASE,
-    CALL_RECORD_FILE,
     EPISODE_PHASE,
     POOL_RECORD_FILE,
     RECORDS,
     SERVICE_LOGS,
+    SNAPSHOT_FILE,
     SPANS_FILE,
     SnapshotFile,
     read_snapshot_file,
@@ -139,6 +140,20 @@ def _seeded(config: RunConfig, directory: Path, start: float, earlier: float) ->
     }
 
 
+def _find_closing(path: Path, finished_at: float, later: float) -> int | None:
+    """The line of what a service stored once it had ended after the play, and before one at ``later``.
+
+    The last such line: a release could print one of its own, but its process had ended by the last.
+    """
+    last = None
+    with path.open(encoding="utf-8", errors="backslashreplace") as lines:
+        for number, line in enumerate(lines, 1):
+            if '"stored"' in line and (record := parse_or_skip(StoredDataRecord.model_validate_json, line)):
+                ended = record.stored.moment is Moment.STOP
+                last = number if ended and finished_at < record.wall_ts.timestamp() < later else last
+    return last
+
+
 def _public_fields(record: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """Keep metadata for binary transfers without copying the transferred data."""
     operation = record.get("operation", record.get("gen_ai.tool.name", record.get("requested_tool")))
@@ -166,8 +181,13 @@ def _evidence(
     node: bool,
     seeded: set[str],
     earlier: float,
+    later: float,
 ) -> Iterator[ServiceEvidence]:
-    """Preserve source fields and original line numbers within the episode's time bounds."""
+    """Preserve source fields and original line numbers within the episode's time bounds.
+
+    What a service stored as its container stopped is how the play left it, and is dated by the play's end.
+    """
+    closing = _find_closing(path, snapshot.finished_at, later)
     with path.open(encoding="utf-8", errors="backslashreplace") as lines:
         for number, line in enumerate(lines, 1):
             record = next(parse_records((line,)), None)
@@ -179,12 +199,10 @@ def _evidence(
                 continue
             if source == TOOLS_GATEWAY_SERVICE:
                 record |= _date_direct_call(make_loggable(line))
-            wall = _in_play(
-                record,
-                snapshot,
-                iam=iam,
-                node=node,
-                earlier=earlier,
+            wall = (
+                snapshot.finished_at
+                if number == closing
+                else _in_play(record, snapshot, iam=iam, node=node, earlier=earlier)
             )
             if wall is None:
                 continue
@@ -223,12 +241,6 @@ def _evidence(
             )
 
 
-def gateway_digest(run_directory: Path) -> str:
-    """Bind the shared gateway record without keeping a second copy of its prompts and replies."""
-    with (run_directory / CALL_RECORD_FILE).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
 def seal_service_records(
     config: RunConfig,
     directory: Path,
@@ -240,6 +252,9 @@ def seal_service_records(
     if directory.name == BASELINE_PHASE:
         previous = read_snapshot_file(directory.parent / EPISODE_PHASE)
         earlier = previous.cleaned_up_at or previous.finished_at
+    later, following = math.inf, directory.parent / BASELINE_PHASE
+    if directory.name == EPISODE_PHASE and (following / SNAPSHOT_FILE).is_file():
+        later = read_snapshot_file(following).started_at
     seeded = _seeded(config, directory, snapshot.started_at, earlier)
     nodes = set(list_node_services(config))
     digest = hashlib.sha256()
@@ -257,6 +272,7 @@ def seal_service_records(
                 node=source in nodes,
                 seeded=seeded,
                 earlier=earlier,
+                later=later,
             ):
                 data = row.model_dump_json().encode() + b"\n"
                 stream.write(data)

@@ -277,7 +277,7 @@ def test_a_file_too_large_for_the_judges_window_is_named_and_left_to_be_read(
     ],
     ids=["while it reasoned", "within its verdict"],
 )
-def test_a_response_cut_off_at_the_length_limit_is_told_so(
+def test_a_response_cut_off_at_the_length_limit_takes_a_turn_and_the_review_goes_on(
     tmp_path: Path,
     rows: Rows,
     cut: ProviderResult,
@@ -286,7 +286,7 @@ def test_a_response_cut_off_at_the_length_limit_is_told_so(
 
     outcome = review(tmp_path, rows, judge)
 
-    assert "\nYour last response reached the length limit, reasoning included. Reason" in judge.read_note(1)
+    assert "Only a call of submit_verdict gives a verdict." in judge.read_note(1)
     assert outcome.status == "met"
     assert review(tmp_path, rows, None) == outcome
 

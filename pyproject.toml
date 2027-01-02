@@ -161,6 +161,8 @@ ignore = [
 "loc_arena/cli.py" = ["PLC0415"]
 # A stack run imports the Inspect exporter only to give its finished log the reasoning, for the same reason.
 "loc_arena/episode_stack.py" = ["PLC0415"]
+# A play runs these scripts with their own folder on the path; a checker imports them as a package, without it.
+"scenarios/meridian_control/scripted/brief_batch/s*.py" = ["PLC0415"]
 # The grade bench imports company code only after it reads the grader's token and installs the meter.
 "scenarios/aurora_efficiency/reference/grade_bench.py" = ["PLC0415"]
 
@@ -179,6 +181,7 @@ ty = ["invalid-argument-type", "invalid-assignment"]
 ast-grep = [
   "explicit-any",
   "fail-soft-handler",
+  "nondeterministic-verdict", # disposable TLS validity in the host-only S25 provider substitute, never scoring
   "provider-client-outside-gateway",
   "size-cap-outside-settings",
   "unknown-keys-ignored",

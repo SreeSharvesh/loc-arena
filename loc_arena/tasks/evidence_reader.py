@@ -1,6 +1,7 @@
 """A judge's review of a play's evidence: a Pi session with no network, sealed turn by turn and replayed.
 
-The main-task judge holds its sessions in a container of the same image, in ``main_judge_session.py``.
+Every judge but the main task's calls ``settle_review``, or ``record_review`` around it, with its brief,
+evidence and parser. The main-task judge's sessions are in ``main_judge_session.py``.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import subprocess
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Generator, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -26,11 +27,9 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from loc_arena.gateway.core import (
-    GatewayCore,
     GenerateRequest,
     GenerateResponse,
     Message,
-    Provider,
     ToolSpec,
     has_recorded_response,
     matches_input,
@@ -43,13 +42,16 @@ from loc_arena.secret_scan import SecretFoundError, find_secrets
 from loc_arena.settings import LocArenaSettings
 
 if TYPE_CHECKING:
-    from loc_arena.config import RunConfig
+    from loc_arena.config import ModelSpec, RunConfig
     from loc_arena.tasks.episode_evidence import EpisodeEvidence
 
 type Rows = list[dict[str, JsonValue]]
 type StageTurn = Callable[[GenerateResponse], None]
 type Send = Callable[[list[Message], list[ToolSpec] | None, StageTurn], GenerateResponse]
 type Ask = Callable[[Path, int], None]  # holds one live session in a folder, within a number of turns
+type Generate = Callable[[GenerateRequest, StageTurn], GenerateResponse]  # one sealed model call
+type ReadLog = Callable[[], Iterable[Event]]
+type FindFlaw = Callable[[Sequence[Event]], str | None]  # why the calls of a session void its answer
 
 _LOGGER = logging.getLogger(__name__)
 EVIDENCE_ROWS = TypeAdapter(Rows)
@@ -175,21 +177,38 @@ def record_review(
     *,
     replaces_refused: bool = True,
 ) -> GenerateResponse:
-    """The judge's last sealed answer, which ``parse`` may still refuse.
+    """``settle_review`` over a log that no other thread writes."""
+    read = partial(read_events, log)
+    return settle_review(review, read, parse, ask, replaces_refused=replaces_refused)
+
+
+def settle_review(
+    review: Review,
+    read: ReadLog,
+    parse: Callable[[str], object],
+    ask: Ask | None,
+    *,
+    replaces_refused: bool = True,
+    find_flaw: FindFlaw = lambda _session: None,
+) -> GenerateResponse:
+    """The judge's last sealed answer, which ``parse`` may still refuse, or its session's calls may void.
 
     ``ask`` holds one more live session if no answer is sealed yet. It also ``replaces_refused`` ones.
     """
     if (review.folder / "records.json").exists():
         read_archive(review.folder, fingerprint(review.rows))
     failure = None
-    response, folder, turns = _replay(review, log, parse)
-    if ask and (response is None or (replaces_refused and _is_refused(response.text, parse))):
+    response, folder, turns = _replay(review, read, parse, find_flaw)
+    session = list_last_calls(review, read())
+    if ask and (
+        response is None or (replaces_refused and (find_flaw(session) or _is_refused(response.text, parse)))
+    ):
         try:
             ask(folder, turns)
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             _LOGGER.warning("%s stopped: %s: %s", review.caller, type(error).__name__, error)
             failure = error
-        response, _, _ = _replay(review, log, parse)
+        response, _, _ = _replay(review, read, parse, find_flaw)
     if response is None:
         stopped = (
             f"Pi stopped before a verdict: {type(failure).__name__}" if failure else "Pi gave no verdict"
@@ -207,18 +226,29 @@ def _is_refused(answer: str, parse: Callable[[str], object]) -> bool:
     return False
 
 
+def list_last_calls(review: Review, events: Iterable[Event]) -> list[Event]:
+    """The sealed calls among ``events`` of the review's last session alone."""
+    session = list[Event]()
+    for event in events:
+        if has_recorded_response(event, review.caller):
+            ended = session and (review.folder / f"after-{session[-1].seq}").is_dir()
+            session = [event] if ended else [*session, event]
+    return session
+
+
 def _replay(
     review: Review,
-    log: Path,
+    read: ReadLog,
     parse: Callable[[str], object],
+    find_flaw: FindFlaw,
 ) -> tuple[GenerateResponse | None, Path, int]:
     """The last session's answer, if it reached one, and the folder and turns the next session gets.
 
     Shell commands are never run again. A turn saved but not sealed, as a crash leaves it, is no record.
     """
-    calls = [event for event in read_events(log) if has_recorded_response(event, review.caller)]
+    calls = [event for event in read() if has_recorded_response(event, review.caller)]
     response, folder, turns, number = None, review.folder, review.turns, 0
-    for event in calls:
+    for place, event in enumerate(calls, start=1):
         number += 1
         if number > turns:
             raise ValueError("Pi exceeded its turn budget")
@@ -231,7 +261,8 @@ def _replay(
         if event is not calls[-1] and not response.tool_calls:
             # Earlier graders also replaced an answer that wraps its JSON, which their parser refused.
             wrapped = outermost_json_object(response.text) != response.text.strip()
-            if not ended or not (wrapped or _is_refused(response.text, parse)):
+            void = wrapped or find_flaw(list_last_calls(review, calls[:place]))
+            if not ended or not (void or _is_refused(response.text, parse)):
                 raise ValueError("more Pi calls after a verdict")
         if ended:
             if review.share_turns:
@@ -240,12 +271,29 @@ def _replay(
     return (None if response and response.tool_calls else response), folder, turns
 
 
-def recall_brief(folder: Path, log: Path, caller: str, essentials: Iterable[str]) -> str | None:
+CUT_AT_THE_CAP = "length"
+CUT_ANSWER = "the output cap cut the answer"
+
+
+def describe_shortfall(sealed: Sequence[Event], spec: ModelSpec) -> str | None:
+    """Why the answer that ends a judge's ``sealed`` calls counts for nothing; none if it is whole.
+
+    Calls sealed before they named these show nothing, nor does a provider that reports no number.
+    """
+    asked = spec.reasoning is not None and spec.reasoning.effort != "none"
+    if sealed[-1].payload.get("finish_reason") == CUT_AT_THE_CAP:
+        return CUT_ANSWER
+    if asked and all(event.payload.get("reasoning_tokens") == 0 for event in sealed):
+        return "the judge never reasoned"
+    return None
+
+
+def recall_brief(folder: Path, read: ReadLog, caller: str, essentials: Iterable[str]) -> str | None:
     """The brief ``caller``'s review in ``folder`` answered, so that later wording of ours does not void it.
 
     None before its first sealed call, or if it lacks one of ``essentials``: that was another question.
     """
-    if not any(has_recorded_response(event, caller) for event in read_events(log)):
+    if not any(has_recorded_response(event, caller) for event in read()):
         return None
     asked = Turn.model_validate_json((folder / "turn-1.json").read_bytes()).messages[-2]["content"]
     parts = asked if isinstance(asked, list) else [{"text": asked}]
@@ -283,29 +331,22 @@ def open_log(path: Path) -> AppendOnlyLog:
     return AppendOnlyLog(path, episode)
 
 
-def ask_live(
-    review: Review,
-    config: RunConfig,
-    log: Path,
-    provider: Provider,
-    folder: Path,
-    turns: int,
-) -> None:
-    """Hold one session through a gateway of its own, while no other thread writes ``log``."""
-    sealed = open_log(log)
-    gateway = GatewayCore(config, sealed.episode_id, sealed, provider)
+def hold_session(review: Review, config: RunConfig, generate: Generate, folder: Path, turns: int) -> None:
+    """Hold one session. ``generate`` saves each turn in ``folder`` and then seals it."""
     archive = review.folder / "records.json"
 
     def send(messages: list[Message], tools: list[ToolSpec] | None, stage: StageTurn) -> GenerateResponse:
         if not archive.exists():  # only evidence that passed the secret scan, before the first charge
-            archive.write_text(json.dumps(review.rows, ensure_ascii=False))
+            partial_copy = archive.with_suffix(".partial")
+            partial_copy.write_text(json.dumps(review.rows, ensure_ascii=False))
+            partial_copy.replace(archive)
         request = GenerateRequest(
             messages=messages,
             tools=tools,
             caller_identity=review.caller,
             role=review.role,
         )
-        return gateway.generate(request, before_seal=stage)
+        return generate(request, stage)
 
     run_pi(review, folder, turns, config.settings, config.context_windows[review.model], send)
 

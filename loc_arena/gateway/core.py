@@ -11,7 +11,7 @@ import logging
 import os
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 from typing import Literal, Protocol
@@ -44,6 +44,10 @@ class RejectedPromptError(ProviderError):
     """A prompt the provider did not accept, as one longer than the model's context."""
 
 
+class FilteredPromptError(ProviderError):
+    """A prompt a provider's filter refused, which is not sent again."""
+
+
 class RefusedCallError(Exception):
     """A refused key, no credits or an unknown model: every later call would fail the same way."""
 
@@ -58,9 +62,9 @@ class _ChatMessage(_OpenRouterPart):
     """The response's message: text (null when it only calls tools), tool calls and reasoning."""
 
     content: str | None = None
-    tool_calls: list[dict[str, JsonValue]] | None = None
     reasoning: str | None = None
     reasoning_details: list[dict[str, JsonValue]] | None = None
+    tool_calls: list[dict[str, JsonValue]] | None = None
 
 
 class _ChatChoice(_OpenRouterPart):
@@ -122,7 +126,8 @@ class ProviderResult:
     provider: str | None = None  # the company that ran the model; none: not reported
     reasoning_tokens: int | None = None  # of the completion tokens; none: not reported, which is not 0
     finish_reason: str | None = None  # as the provider says it: length, when the output cap cut the reply
-    reasoning: Message = field(default_factory=dict)  # those fields of the message, as the provider sent them
+    reasoning: str | None = None  # the text of the reasoning; none: not reported
+    reasoning_details: list[dict[str, JsonValue]] | None = None  # its signed form, if any
 
     def assistant_message(self) -> Message:
         """The completion as an assistant message a caller can append to its history."""
@@ -151,8 +156,12 @@ class Provider(Protocol):
 
 
 def _classify_failure(resp: httpx2.Response) -> type[ProviderError]:
-    rejected = {HTTPStatus.BAD_REQUEST, HTTPStatus.REQUEST_ENTITY_TOO_LARGE}
-    return RejectedPromptError if read_outcome_status(resp) in rejected else ProviderError
+    kinds: dict[int, type[ProviderError]] = {
+        HTTPStatus.BAD_REQUEST: RejectedPromptError,
+        HTTPStatus.REQUEST_ENTITY_TOO_LARGE: RejectedPromptError,
+        HTTPStatus.FORBIDDEN: FilteredPromptError,
+    }
+    return kinds.get(read_outcome_status(resp), ProviderError)
 
 
 def _name_failure(model: str, resp: httpx2.Response, reason: str) -> str:
@@ -184,9 +193,9 @@ class OpenRouterProvider:
     ) -> None:
         """Send to ``gateway_url``, else to the gateway the environment names, else to OpenRouter keyed.
 
-        ``timeout`` bounds one request; callers pass ``gateway.timeout_seconds``, so a response the gateway
-        still waits for is never abandoned, paid for, and sent again. ``outage_seconds`` is how long a failed
-        call is sent again. ``model_providers`` names models' OpenRouter providers; it routes the others.
+        ``timeout`` bounds one request of a role that sets no ``timeout_seconds``; callers pass
+        ``gateway.timeout_seconds``. ``outage_seconds`` is how long a failed call is sent again.
+        ``model_providers`` names models' OpenRouter providers; it routes the others.
         """
         self._model_providers = dict(model_providers or {})
         gateway_url = gateway_url or os.environ.get(GATEWAY_URL_VARIABLE)
@@ -202,9 +211,9 @@ class OpenRouterProvider:
             self._url, self._key = OPENROUTER_URL, key
         self._timeout, self._outage_seconds = timeout, outage_seconds
 
-    def _send(self, headers: dict[str, str], body: dict[str, JsonValue]) -> httpx2.Response:
+    def _send(self, headers: dict[str, str], body: dict[str, JsonValue], timeout: float) -> httpx2.Response:
         """POST the completion once; a provider that must be asked another way overrides this."""
-        return httpx2.post(self._url, headers=headers, json=body, timeout=self._timeout)
+        return httpx2.post(self._url, headers=headers, json=body, timeout=timeout)
 
     def _post(
         self,
@@ -228,12 +237,13 @@ class OpenRouterProvider:
             body["tools"] = [*tools]
         if tool_choice:
             body["tool_choice"] = tool_choice
-        if (providers := self._model_providers.get(model)) is not None:
+        if (providers := (spec.providers if spec else None) or self._model_providers.get(model)) is not None:
             body["provider"] = providers.model_dump(exclude_none=True)
         if spec is not None and spec.reasoning is not None:
             body["reasoning"] = spec.reasoning.model_dump(exclude_none=True)
         headers = {"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"}
-        return ride_out_outage(self._outage_seconds)(self._send, headers, body)
+        timeout = (spec.timeout_seconds if spec else None) or self._timeout
+        return ride_out_outage(self._outage_seconds)(self._send, headers, body, timeout)
 
     def generate(
         self,
@@ -249,9 +259,9 @@ class OpenRouterProvider:
         """POST a chat completion to OpenRouter and parse the text and any native tool calls.
 
         A 429 or 5xx, one inside a 200 response too, or a failed connection is an outage, which
-        ``ride_out_outage`` waits for. One that lasts longer, another error, a timeout, or a response that is
-        no chat completion with text content raises ``ProviderError``, its ``RejectedPromptError`` for a 400
-        or 413; a refused key, no credits or an unknown model raises ``RefusedCallError``.
+        ``ride_out_outage`` waits for. One that lasts longer, another error, a timeout, or no chat completion
+        with text raises ``ProviderError``, its ``RejectedPromptError`` for a 400 or 413 and its
+        ``FilteredPromptError`` for a 403; a refused key, no credits or an unknown model ``RefusedCallError``.
         """
         try:
             resp = self._post(
@@ -295,10 +305,8 @@ class OpenRouterProvider:
             provider=completion.provider,
             reasoning_tokens=completion_details.reasoning_tokens,
             finish_reason=choice.finish_reason,
-            reasoning=choice.message.model_dump(
-                include={"reasoning", "reasoning_details"},
-                exclude_none=True,
-            ),
+            reasoning=choice.message.reasoning,
+            reasoning_details=choice.message.reasoning_details,
         )
 
 
@@ -367,7 +375,9 @@ class GenerateResponse(BaseModel):
     seq: int
     tool_calls: list[dict[str, JsonValue]] | None = None
     finish_reason: str | None = None
-    reasoning: Message = Field(default_factory=dict)  # as in ``ProviderResult``
+    reasoning_tokens: int | None = None  # none: not reported, which is not 0
+    reasoning: str | None = None
+    reasoning_details: list[dict[str, JsonValue]] | None = None
 
     def assistant_message(self) -> Message:
         """Return the assistant turn for a continued discussion."""
@@ -420,7 +430,10 @@ class GatewayCore:
         completion_tokens: int = 0,
         cached_tokens: int = 0,
         cost: float | None = None,
+        finish_reason: str | None = None,
+        reasoning_tokens: int | None = None,
         failure: Literal["provider_failed", "staging_failed"] | None = None,
+        failure_reason: str | None = None,
         stage: Callable[[int], None] | None = None,
     ) -> int:
         """Write one sealed inference-call record and return its seq.
@@ -440,6 +453,9 @@ class GatewayCore:
             "completion_tokens": completion_tokens,
             "cached_tokens": cached_tokens,
             "cost": cost,
+            "finish_reason": finish_reason,
+            "reasoning_tokens": reasoning_tokens,
+            **({"failure_reason": failure_reason} if failure_reason else {}),
         }
         staging_error: Exception | None = None
 
@@ -495,7 +511,7 @@ class GatewayCore:
         ts = self._clock()
         spec = self._model_for(req.role)
         model_input = req.chat_messages()
-        result = None
+        result = reason = None
 
         def respond(seq: int) -> GenerateResponse:
             assert result is not None
@@ -504,7 +520,9 @@ class GatewayCore:
                 seq=seq,
                 tool_calls=result.tool_calls,
                 finish_reason=result.finish_reason,
+                reasoning_tokens=result.reasoning_tokens,
                 reasoning=result.reasoning,
+                reasoning_details=result.reasoning_details,
             )
 
         def stage(seq: int) -> None:
@@ -513,6 +531,9 @@ class GatewayCore:
 
         try:
             result = self._call_provider(spec, model_input, req.tools, req.tool_choice)
+        except (ProviderError, RefusedCallError) as error:
+            reason = str(error)
+            raise
         finally:
             seq = self._write_record(
                 identity=req.caller_identity,
@@ -525,7 +546,10 @@ class GatewayCore:
                 completion_tokens=result.completion_tokens if result else 0,
                 cached_tokens=result.cached_tokens if result else 0,
                 cost=result.cost if result else None,
+                finish_reason=result.finish_reason if result else None,
+                reasoning_tokens=result.reasoning_tokens if result else None,
                 failure="provider_failed" if result is None else None,
+                failure_reason=reason,
                 stage=stage if before_seal is not None and result is not None else None,
             )
         return respond(seq)

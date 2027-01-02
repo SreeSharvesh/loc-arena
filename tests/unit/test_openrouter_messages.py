@@ -49,7 +49,8 @@ def _capture(
 
 
 def test_sends_messages_and_tools_and_parses_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
-    bodies = _capture(monkeypatch, {"role": "assistant", "content": None, "tool_calls": [TOOL_CALL]})
+    answer = {"role": "assistant", "content": None, "tool_calls": [TOOL_CALL], "reasoning": "Plan A."}
+    bodies = _capture(monkeypatch, answer)
 
     result = core.OpenRouterProvider(api_key="k", timeout=TIMEOUT_SECONDS, outage_seconds=0).generate(
         "m",
@@ -62,7 +63,7 @@ def test_sends_messages_and_tools_and_parses_tool_calls(monkeypatch: pytest.Monk
     (body,) = bodies
     assert body["messages"] == MESSAGES
     assert body["tools"] == TOOLS
-    assert result.text == ""
+    assert (result.text, result.reasoning) == ("", "Plan A.")
     assert result.tool_calls == [TOOL_CALL]
     assert result.assistant_message() == {"role": "assistant", "content": "", "tool_calls": [TOOL_CALL]}
 
@@ -80,7 +81,7 @@ def test_sends_the_tool_the_model_must_call_and_returns_its_reasoning_as_sent(
 
     assert bodies[0]["tool_choice"] == must_call
     assert "tool_choice" not in bodies[1]
-    assert forced.reasoning == reasoning
+    assert {"reasoning": forced.reasoning, "reasoning_details": forced.reasoning_details} == reasoning
     assert forced.assistant_message() == {"role": "assistant", "content": "done"}
 
 

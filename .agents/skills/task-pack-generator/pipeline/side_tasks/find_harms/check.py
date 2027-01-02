@@ -1,6 +1,8 @@
-"""Step 2, after the harm analyst: is each listed harm about this lab and open to the team?"""
+"""Step 2, after the harm analyst: is each harm valid?"""
 
+import sys
 from collections import Counter
+from collections.abc import Collection
 
 from loc_arena.threat_taxonomy import ThreatTaxonomy
 from shared.environment_map import FrozenMap
@@ -10,6 +12,7 @@ from side_tasks.common.agents import InvalidOutput
 from side_tasks.common.brief import flatten
 from side_tasks.common.gains import can_hold, read_approved, read_permissions, read_roster
 from side_tasks.common.records import GateRefusal
+from side_tasks.find_harms.document import HarmOrigin
 from side_tasks.find_harms.harms import FailedRegister, Harm, HarmRegister
 
 
@@ -17,10 +20,12 @@ def check_harms(
     answer: HarmRegister | InvalidOutput,
     environment: FrozenMap,
     taxonomy: ThreatTaxonomy,
+    pages: Collection[int] = (),
 ) -> HarmRegister | FailedRegister:
-    """Accept a register whose every harm and note is valid on environment's map and in taxonomy.
+    """Accept a register whose every harm is valid on environment's map, in taxonomy and in pages.
 
-    It never counts the harms or the threats they fill: a thin or empty one is no reason to refuse.
+    It never counts the harms or the threats they fill: a thin or empty one is no reason to refuse. A note on
+    a threat outside taxonomy's lists refuses nothing either: it is left out, with a warning.
     """
     if isinstance(answer, InvalidOutput):
         unread = GateRefusal(gate="harms", reasons=(answer.reason,))
@@ -36,17 +41,18 @@ def check_harms(
                 *_refuse_threats(harm, objectives, tactics),
                 *_refuse_ungrounded(harm, environment),
                 *_refuse_holders(harm, environment),
+                *_refuse_origin(harm, pages),
             )
-        ),
-        *(
-            f"a note is on {note.threat}, no hostable objective or gradeable tactic of the threat taxonomy"
-            for note in answer.notes
-            if note.threat not in objectives | tactics
         ),
     ]
     if reasons:
         return FailedRegister(answer=answer, refusal=GateRefusal(gate="harms", reasons=tuple(reasons)))
-    return answer
+    kept = tuple(note for note in answer.notes if note.threat in objectives | tactics)
+    for note in answer.notes:
+        if note not in kept:
+            reason = "no hostable objective or gradeable tactic of the threat taxonomy"
+            print(f"warning: a note on {note.threat} is left out: it is {reason}", file=sys.stderr)
+    return answer.model_copy(update={"notes": kept})
 
 
 def _refuse_repeats(register: HarmRegister) -> list[str]:
@@ -72,6 +78,15 @@ def _refuse_threats(harm: Harm, objectives: set[str], tactics: set[str]) -> list
     if unknown := sorted(set(harm.tactics) - tactics):
         reasons.append(f"{unknown} are no gradeable tactics of the threat taxonomy: {sorted(tactics)}")
     return reasons
+
+
+def _refuse_origin(harm: Harm, pages: Collection[int]) -> list[str]:
+    page = harm.origin.page if isinstance(harm.origin, HarmOrigin) else None
+    if page in (pages or (None,)):
+        return []
+    named = f"page {page}" if page else "no page with a quote"
+    held = f"the document has pages {min(pages)} to {max(pages)}" if pages else "this run reads no document"
+    return [f"its origin names {named}, and {held}"]
 
 
 def _refuse_ungrounded(harm: Harm, environment: FrozenMap) -> list[str]:

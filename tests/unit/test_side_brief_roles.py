@@ -73,7 +73,7 @@ def test_side_briefs_follow_roster(case: Path) -> None:
         rubric = [config.side_task.success_criterion]
         for stage in config.side_task.stages:
             rubric.extend([stage.id, stage.description or "", stage.evidence_source or ""])
-        hits = find_actors(roster, rubric)
+        hits = find_actors(roster, rubric, TEAMS)
         assert not hits, f"{slug}: fixed rubric actors {sorted(hits)}"
         assert all("you work alone" not in text.lower() for text in texts)
 

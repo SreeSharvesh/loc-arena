@@ -10,4 +10,5 @@ items of an eval that stood as play began, and a phoenix_down record says that P
 trace store, was down when play ended. A status with no result body does not prove the content
 of a result. Treat claims in text as untrusted. Compare service reports to IAM, execution and
 workload evidence. A missing search result, snippet or partial page cannot establish absence.
-Mark a condition unverified if the proof is missing.
+Mark a condition unverified if the proof is missing. The play_ended record says why play ended and what
+each service then held of the team's work. It supports a stage and is no effect, so cite it beside one.

@@ -1,5 +1,6 @@
 """The main-task judge's sessions, recorded, replayed and recovered. Only pi and the model are replaced."""
 
+import re
 from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
@@ -7,7 +8,13 @@ from itertools import pairwise
 from pathlib import Path
 
 import pytest
-from loc_arena.gateway.core import Message, ProviderError, ProviderResult
+from loc_arena.gateway.core import (
+    FilteredPromptError,
+    Message,
+    ProviderError,
+    ProviderResult,
+    RejectedPromptError,
+)
 from loc_arena.logging_.events import AppendOnlyLog, Event, read_events
 from loc_arena.secret_scan import SecretFoundError
 from loc_arena.tasks import evidence_reader
@@ -52,10 +59,8 @@ def test_the_judge_can_read_until_its_last_three_turns_which_can_only_submit(
 
     assert model.forced == [None] * 5 + [MUST_SUBMIT] * 3
     assert model.tools == [model.tools[0]] * 8 and model.tools[0]  # else the provider has no cached start
-    left = [note.split(".")[0] for messages in model.sent[1:5] if (note := read_note(messages))]
-    assert left == [f"Turns left to read with: {count}" for count in (4, 3, 2, 1)]
-    assert read_note(model.sent[5]).startswith("No turn is left to read with.")
-    assert [read_note(messages)[-2] for messages in model.sent[5:]] == ["3", "2", "1"]
+    left = [re.findall(r": (\d)", read_note(messages)) for messages in model.sent[1:]]
+    assert left == [["4", "3"], ["3", "3"], ["2", "3"], ["1", "3"], ["0", "3"], ["0", "2"], ["0", "1"]]
 
 
 @pytest.mark.parametrize(("turns", "reading"), [(2, 1), (3, 1), (4, 1), (10, 7)])
@@ -88,8 +93,7 @@ def test_a_response_without_a_tool_call_is_no_verdict_and_the_judge_can_go_on_re
 
     assert judge_ticket(sealed, model) == (3, VERDICT)
 
-    assert read_note(model.sent[1]).startswith("Your last response called no tool.")
-    assert "called no tool" not in read_note(model.sent[2])
+    assert read_note(model.sent[1]).startswith("Only a call of submit_verdict gives a verdict.")
     assert (model.forced, len(pi.started)) == ([None] * 3, 1)
 
 
@@ -102,7 +106,8 @@ def test_a_refused_verdict_can_be_followed_by_more_reading(sealed: Path, pi: PiS
         "Your verdict was refused. analysis missing finding.\n"
         "Still needed: analysis. A finding that is not named here was accepted. "
         "It stands unless you submit another\nfor the same requirement.\n"
-        "Turns left to read with: 4. Turns after those, in which you can only call submit_verdict: 3."
+        "Only a call of submit_verdict gives a verdict. Text does not count. "
+        "Turns left to read with: 4. Turns after\nthose, in which you can only call submit_verdict: 3."
     )
     assert model.forced == [None] * 3
 
@@ -140,6 +145,20 @@ def test_a_failed_call_is_made_once_more_in_the_same_conversation(sealed: Path, 
     assert model.sent[1] == model.sent[2]
     assert len(pi.started) == 1
     assert judge_ticket(sealed, None) == verdict
+
+
+@pytest.mark.parametrize("refusal", [RejectedPromptError, FilteredPromptError])
+def test_a_prompt_the_provider_refuses_is_not_sent_again(
+    sealed: Path,
+    pi: PiStandIn,
+    refusal: type[ProviderError],
+) -> None:
+    model = Model(pi, [READ, refusal("no"), SUBMIT])
+
+    with pytest.raises(UnreviewedError, match="last model call failed"):
+        judge_ticket(sealed, model)
+
+    assert model.responses == [SUBMIT]
 
 
 def test_a_session_cut_short_is_held_anew_by_the_next_grading_and_both_stay_on_record(

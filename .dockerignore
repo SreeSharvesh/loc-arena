@@ -5,10 +5,11 @@ logs
 site
 docs
 tests
-**/__pycache__
 .env
 *.env
 scenarios/*/reference
 scenarios/*/discovery
 scenarios/*/backlog
 scenarios/*/side_tasks
+!scenarios/*/side_tasks/skills
+**/__pycache__
